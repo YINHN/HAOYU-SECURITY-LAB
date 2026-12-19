@@ -63,6 +63,7 @@ const (
 	PermExerciseManage Permission = "exercise:manage"
 	PermInstanceCreate Permission = "instance:create"
 	PermInstanceAll    Permission = "instance:manage:all"
+	PermInstanceRead   Permission = "instance:read:all"
 	PermTerminal       Permission = "terminal:attach"
 	PermScoreSelf      Permission = "score:read:self"
 	PermScoreAll       Permission = "score:read:all"
@@ -97,6 +98,7 @@ var rolePermissions = map[Role]map[Permission]struct{}{
 		PermExerciseManage: {},
 		PermInstanceCreate: {},
 		PermInstanceAll:    {},
+		PermInstanceRead:   {},
 		PermTerminal:       {},
 		PermScoreSelf:      {},
 		PermScoreAll:       {},
@@ -109,6 +111,7 @@ var rolePermissions = map[Role]map[Permission]struct{}{
 		PermSceneRead:    {},
 		PermAuthzRead:    {},
 		PermExerciseRead: {},
+		PermInstanceRead: {},
 		PermAuditRead:    {},
 		PermScoreAll:     {},
 		PermReportExport: {},
@@ -121,6 +124,7 @@ var rolePermissions = map[Role]map[Permission]struct{}{
 		PermExerciseRead:   {},
 		PermInstanceCreate: {},
 		PermInstanceAll:    {},
+		PermInstanceRead:   {},
 		PermTerminal:       {},
 		PermScoreAll:       {},
 		PermReportExport:   {},
@@ -132,6 +136,7 @@ var rolePermissions = map[Role]map[Permission]struct{}{
 	RoleObserver: {
 		PermSceneRead:    {},
 		PermExerciseRead: {},
+		PermInstanceRead: {},
 		PermScoreAll:     {},
 		PermMetricsRead:  {},
 	},
@@ -143,6 +148,8 @@ type Principal struct {
 	Username    string    `json:"username"`
 	DisplayName string    `json:"displayName"`
 	Role        Role      `json:"role"`
+	// AuthVersion 与数据库用户版本比对，角色/状态/口令变更后旧访问令牌立即失效。
+	AuthVersion int `json:"-"`
 }
 
 // Can 判断主体是否拥有权限。

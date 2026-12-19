@@ -134,8 +134,8 @@ func (a *API) Router() http.Handler {
 		r.With(auth.Require(auth.PermReportReview)).Post("/api/v1/instances/{id}/report/review", a.handleReviewReport)
 		r.With(auth.Require(auth.PermExerciseManage)).Post("/api/v1/instances/{id}/violations", a.handleRecordViolation)
 		r.With(auth.Require(auth.PermExerciseRead)).Get("/api/v1/instances/{id}/violations", a.handleListViolations)
-		r.With(auth.Require(auth.PermScoreSelf)).Get("/api/v1/instances/{id}/score", a.handleGetScore)
-		r.With(auth.Require(auth.PermScoreSelf)).Get("/api/v1/instances/{id}/process", a.handleProcessEvents)
+		r.With(auth.RequireAny(auth.PermScoreSelf, auth.PermScoreAll)).Get("/api/v1/instances/{id}/score", a.handleGetScore)
+		r.With(auth.RequireAny(auth.PermScoreSelf, auth.PermScoreAll)).Get("/api/v1/instances/{id}/process", a.handleProcessEvents)
 		r.With(auth.Require(auth.PermTerminal)).Post("/api/v1/instances/{id}/terminal-ticket", a.handleTerminalTicket)
 		r.With(auth.Require(auth.PermTerminal)).Get("/api/v1/instances/{id}/jumpbox", a.handleJumpboxCredentials)
 

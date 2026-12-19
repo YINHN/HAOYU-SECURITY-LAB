@@ -5,9 +5,11 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -30,6 +32,30 @@ type Package struct {
 // Pack 将目录打包为离线可导入的 .hyslpkg（tar.gz），并计算校验和。
 func Pack(dir, outPath string) (*Package, error) {
 	manifestPath := filepath.Join(dir, ManifestFileName)
+	if _, err := os.Stat(manifestPath); errors.Is(err, os.ErrNotExist) {
+		// 允许目录下只有一个顶层子目录，且 scene.yaml 位于该子目录。
+		entries, readErr := os.ReadDir(dir)
+		if readErr != nil {
+			return nil, readErr
+		}
+		var candidate string
+		for _, entry := range entries {
+			if !entry.IsDir() {
+				continue
+			}
+			nested := filepath.Join(dir, entry.Name(), ManifestFileName)
+			if _, statErr := os.Stat(nested); statErr == nil {
+				if candidate != "" {
+					return nil, fmt.Errorf("场景目录包含多个 %s，无法确定入口", ManifestFileName)
+				}
+				candidate = nested
+			}
+		}
+		if candidate == "" || len(entries) != 1 {
+			return nil, fmt.Errorf("读取 %s 失败: 场景根目录需包含 %s 或单一顶层目录", manifestPath, ManifestFileName)
+		}
+		manifestPath = candidate
+	}
 	raw, err := os.ReadFile(manifestPath)
 	if err != nil {
 		return nil, fmt.Errorf("读取 %s 失败: %w", manifestPath, err)
@@ -124,7 +150,9 @@ func ReadPackage(path string) (*Package, error) {
 	}
 	defer func() { _ = gz.Close() }()
 
-	var rawManifest []byte
+	var rootManifest, nestedManifest []byte
+	nestedDir := ""
+	topLevel := map[string]struct{}{}
 	files := make([]string, 0, 16)
 	tr := tar.NewReader(gz)
 	for {
@@ -135,21 +163,53 @@ func ReadPackage(path string) (*Package, error) {
 		if err != nil {
 			return nil, fmt.Errorf("场景包内容损坏: %w", err)
 		}
-		name := filepath.ToSlash(header.Name)
-		if strings.HasPrefix(name, "/") || strings.Contains(name, "..") {
+		name := pathpkg.Clean(strings.TrimPrefix(filepath.ToSlash(header.Name), "./"))
+		if name == "." {
+			continue
+		}
+		if strings.HasPrefix(name, "/") || name == ".." || strings.HasPrefix(name, "../") {
 			return nil, fmt.Errorf("场景包包含非法路径: %s", name)
 		}
 		files = append(files, name)
-		if name == ManifestFileName {
+		parts := strings.Split(name, "/")
+		topLevel[parts[0]] = struct{}{}
+		switch {
+		case name == ManifestFileName:
 			content, err := io.ReadAll(io.LimitReader(tr, 1<<20))
 			if err != nil {
 				return nil, err
 			}
-			rawManifest = content
+			rootManifest = content
+		case len(parts) == 2 && parts[1] == ManifestFileName:
+			if nestedManifest != nil {
+				return nil, fmt.Errorf("场景包包含多个 %s，无法确定入口", ManifestFileName)
+			}
+			content, err := io.ReadAll(io.LimitReader(tr, 1<<20))
+			if err != nil {
+				return nil, err
+			}
+			nestedManifest = content
+			nestedDir = parts[0]
 		}
 	}
+	if rootManifest != nil && nestedManifest != nil {
+		return nil, fmt.Errorf("场景包同时包含根目录与子目录 %s，无法确定入口", ManifestFileName)
+	}
+	rawManifest := rootManifest
+	if rawManifest == nil && nestedManifest != nil {
+		if len(topLevel) != 1 {
+			return nil, fmt.Errorf("场景包使用顶层目录时不能包含其它顶层文件或目录")
+		}
+		for _, name := range files {
+			if name == nestedDir || strings.HasPrefix(name, nestedDir+"/") {
+				continue
+			}
+			return nil, fmt.Errorf("场景包使用顶层目录时不能包含其它顶层文件: %s", name)
+		}
+		rawManifest = nestedManifest
+	}
 	if rawManifest == nil {
-		return nil, fmt.Errorf("场景包缺少 %s", ManifestFileName)
+		return nil, fmt.Errorf("场景包缺少 %s（支持根目录或单一顶层目录）", ManifestFileName)
 	}
 	manifest, err := ParseManifest(rawManifest)
 	if err != nil {

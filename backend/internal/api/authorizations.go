@@ -169,12 +169,25 @@ func (a *API) handleRevokeAuthorization(w http.ResponseWriter, r *http.Request) 
 		httpx.WriteError(w, r, err)
 		return
 	}
-	detail := map[string]any{"reason": req.Reason, "after": map[string]any{"status": store.AuthzRevoked}}
+	destroyed, cleanupErr := a.instances.DestroyByAuthorization(r.Context(), id, "授权撤销强制销毁")
+	cleanupPending := cleanupErr != nil
+	if cleanupPending {
+		a.log.Warn("authorization instances cleanup pending", "authorization", id, "error", cleanupErr)
+	} else if err := a.db.MarkAuthorizationDestroyed(r.Context(), id); err != nil {
+		a.log.Warn("mark authorization cleanup done failed", "authorization", id, "error", err)
+	}
+	detail := map[string]any{
+		"reason": req.Reason, "destroyedInstances": destroyed, "cleanupPending": cleanupPending,
+		"after": map[string]any{"status": store.AuthzRevoked},
+	}
 	if before != nil {
 		detail["before"] = map[string]any{"status": before.Status}
 	}
 	a.audit(r, &principal, "authz.revoke", "authorization", id.String(), "success", detail)
-	httpx.Write(w, r, http.StatusOK, map[string]any{"authorizationId": id, "status": store.AuthzRevoked})
+	httpx.Write(w, r, http.StatusOK, map[string]any{
+		"authorizationId": id, "status": store.AuthzRevoked,
+		"destroyedInstances": destroyed, "cleanupPending": cleanupPending,
+	})
 }
 
 func (a *API) handleListAuthorizations(w http.ResponseWriter, r *http.Request) {

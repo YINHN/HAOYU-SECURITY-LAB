@@ -109,9 +109,9 @@ func (a *API) handleMe(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// validUsername 限制用户名为字母、数字、点、下划线与短横线，长度 3~64。
+// validUsername 限制用户名为字母、数字、点、下划线与短横线，长度 3~32，与数据库约束一致。
 func validUsername(username string) bool {
-	if len(username) < 3 || len(username) > 64 {
+	if len(username) < 3 || len(username) > 32 {
 		return false
 	}
 	for _, ch := range username {
@@ -136,7 +136,7 @@ func (a *API) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	req.DisplayName = strings.TrimSpace(req.DisplayName)
 	if !validUsername(req.Username) {
 		httpx.WriteError(w, r, httpx.New(httpx.CodeValidation, map[string]string{
-			"field": "username", "hint": "用户名需为 3~64 位字母、数字、点、下划线或短横线",
+			"field": "username", "hint": "用户名需为 3~32 位字母、数字、点、下划线或短横线",
 		}))
 		return
 	}

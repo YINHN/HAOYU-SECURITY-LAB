@@ -12,16 +12,16 @@ import (
 
 // Version 是注册表中不可变的场景版本视图。
 type Version struct {
-	ID          string    `json:"id"`
-	SceneID     string    `json:"sceneId"`
-	SceneKey    string    `json:"sceneKey"`
-	Semver      string    `json:"semver"`
-	SHA256      string    `json:"sha256"`
-	State       string    `json:"state"`
-	GrayPercent int       `json:"grayPercent"`
-	PackagePath string    `json:"-"`
-	PublishedAt time.Time `json:"publishedAt"`
-	Manifest    *Manifest `json:"manifest"`
+	ID          string            `json:"id"`
+	SceneID     string            `json:"sceneId"`
+	SceneKey    string            `json:"sceneKey"`
+	Semver      string            `json:"semver"`
+	SHA256      string            `json:"sha256"`
+	State       string            `json:"state"`
+	GrayPercent int               `json:"grayPercent"`
+	PackagePath string            `json:"-"`
+	PublishedAt time.Time         `json:"publishedAt"`
+	Manifest    *Manifest         `json:"manifest"`
 	Objectives  []ObjectiveRecord `json:"objectives"`
 	Targets     []TargetRecord    `json:"targets"`
 }
@@ -64,8 +64,12 @@ type Snapshot struct {
 // Resolve 选出应使用的版本；bucket 由调用方按用户哈希给出，用于灰度分流。
 func (s *Snapshot) Resolve(key string, bucket int) (*Version, bool) {
 	entry, ok := s.entries[key]
-	if !ok || entry.Live == nil {
+	if !ok || (entry.Live == nil && entry.Gray == nil) {
 		return nil, false
+	}
+	// 尚无正式上架版本时允许灰度版本兜底，避免灰度期无法开局。
+	if entry.Live == nil {
+		return entry.Gray, true
 	}
 	if entry.Gray != nil && entry.Gray.GrayPercent > 0 && bucket >= 0 && bucket < entry.Gray.GrayPercent {
 		return entry.Gray, true
@@ -150,10 +154,10 @@ func (r *Registry) StartWatcher(ctx context.Context, interval time.Duration) {
 func (r *Registry) Stats() map[string]any {
 	snapshot := r.Snapshot()
 	return map[string]any{
-		"scenes":          len(snapshot.entries),
-		"loadedAt":        snapshot.loadedAt,
-		"reloadTotal":     r.reloadTotal.Load(),
-		"reloadFailure":   r.reloadFailure.Load(),
+		"scenes":        len(snapshot.entries),
+		"loadedAt":      snapshot.loadedAt,
+		"reloadTotal":   r.reloadTotal.Load(),
+		"reloadFailure": r.reloadFailure.Load(),
 	}
 }
 
@@ -184,6 +188,11 @@ func BuildSnapshot(live map[string][]*Version) *Snapshot {
 		}
 	}
 	return &Snapshot{entries: entries, loadedAt: time.Now()}
+}
+
+// ManifestFromJSON 解析数据库中的 manifest 快照，供详情接口回退草稿/试跑版本。
+func ManifestFromJSON(raw []byte) (*Manifest, error) {
+	return manifestFromJSON(raw)
 }
 
 // manifestFromJSON 解析数据库中的 manifest 快照。

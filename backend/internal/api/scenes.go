@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/httpx"
+	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/scene"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/store"
 )
 
@@ -55,6 +56,11 @@ func (a *API) handleGetScene(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	versions, err := a.db.ListSceneVersions(r.Context(), row.ID)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
 	response := map[string]any{
 		"scene": map[string]any{
 			"key": row.Key, "name": row.Name, "type": row.Type, "knowledgeDomain": row.KnowledgeDomain,
@@ -65,11 +71,18 @@ func (a *API) handleGetScene(w http.ResponseWriter, r *http.Request) {
 	}
 	if entry, ok := a.registry.Snapshot().Get(key); ok {
 		response["manifest"] = buildSceneSummary(entry)
-	}
-	versions, err := a.db.ListSceneVersions(r.Context(), row.ID)
-	if err != nil {
-		httpx.WriteError(w, r, err)
-		return
+	} else if len(versions) > 0 {
+		// 草稿/试跑版本尚未进入注册表：详情回退到最新版本的 manifest，保证管理端可预览。
+		manifest, err := scene.ManifestFromJSON(versions[0].Manifest)
+		if err != nil {
+			httpx.WriteError(w, r, httpx.Wrap(httpx.CodeInternal, err, nil))
+			return
+		}
+		response["manifest"] = buildManifestSummary(key, manifest)
+		response["manifestVersion"] = map[string]any{
+			"id": versions[0].ID, "semver": versions[0].Semver, "state": versions[0].State,
+			"uploadedAt": versions[0].UploadedAt,
+		}
 	}
 	versionItems := make([]map[string]any, 0, len(versions))
 	for i := range versions {

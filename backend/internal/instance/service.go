@@ -46,6 +46,10 @@ func NewService(db *store.DB, rt runtime.Runtime, registry *scene.Registry, hub 
 	}
 }
 
+func playableVersionState(state string) bool {
+	return state == store.VersionPublished || state == store.VersionGray
+}
+
 // CreateRequest 是创建实例的入参。
 type CreateRequest struct {
 	Actor      auth.Principal
@@ -98,6 +102,10 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*store.Instanc
 	version, ok := s.scenes.Snapshot().Resolve(req.SceneKey, scene.Bucket(req.Actor.UserID.String()))
 	if !ok {
 		return nil, httpx.Newf(httpx.CodeNotFound, "场景 %s 未上架", req.SceneKey)
+	}
+	// 开局只允许正式上架或灰度版本，草稿/试跑等版本必须不可开局。
+	if !playableVersionState(version.State) {
+		return nil, httpx.Newf(httpx.CodeSceneState, "场景版本状态为 %s，不可开局", version.State)
 	}
 	targetKey := req.TargetKey
 	if targetKey == "" {
@@ -243,7 +251,7 @@ func (s *Service) fail(ctx context.Context, instanceID uuid.UUID, err error) {
 
 // Stop 停止实例但保留容器，便于复盘。
 func (s *Service) Stop(ctx context.Context, actor auth.Principal, instanceID uuid.UUID) (*store.Instance, error) {
-	item, err := s.loadAccessible(ctx, actor, instanceID)
+	item, err := s.loadManageable(ctx, actor, instanceID)
 	if err != nil {
 		return nil, err
 	}
@@ -265,7 +273,7 @@ func (s *Service) Stop(ctx context.Context, actor auth.Principal, instanceID uui
 
 // Start 启动已停止的实例容器（停止后保留容器，便于复盘时恢复作业）。
 func (s *Service) Start(ctx context.Context, actor auth.Principal, instanceID uuid.UUID) (*store.Instance, error) {
-	item, err := s.loadAccessible(ctx, actor, instanceID)
+	item, err := s.loadManageable(ctx, actor, instanceID)
 	if err != nil {
 		return nil, err
 	}
@@ -291,14 +299,35 @@ func (s *Service) Start(ctx context.Context, actor auth.Principal, instanceID uu
 
 // Destroy 销毁实例并删除容器，授权到期时由系统强制调用。
 func (s *Service) Destroy(ctx context.Context, actor auth.Principal, instanceID uuid.UUID, reason string) (*store.Instance, error) {
-	item, err := s.loadAccessible(ctx, actor, instanceID)
+	item, err := s.loadManageable(ctx, actor, instanceID)
 	if err != nil {
 		return nil, err
 	}
 	return s.destroy(ctx, item, reason)
 }
 
-// destroy 执行容器回收与状态落库。
+// DestroyByAuthorization 销毁授权书关联演练下的全部实例，返回成功销毁数量。
+func (s *Service) DestroyByAuthorization(ctx context.Context, authorizationID uuid.UUID, reason string) (int, error) {
+	items, err := s.db.InstancesByAuthorization(ctx, authorizationID)
+	if err != nil {
+		return 0, err
+	}
+	destroyed := 0
+	var firstErr error
+	for i := range items {
+		if _, err := s.destroy(ctx, &items[i], reason); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			s.log.Warn("destroy authorization instance failed", "instance", items[i].ID, "error", err)
+			continue
+		}
+		destroyed++
+	}
+	return destroyed, firstErr
+}
+
+// destroy 执行容器回收与状态落库；容器删除失败时保留 destroying 状态等待清扫器重试。
 func (s *Service) destroy(ctx context.Context, item *store.Instance, reason string) (*store.Instance, error) {
 	if item.Status == store.InstanceDestroyed {
 		return item, nil
@@ -308,7 +337,8 @@ func (s *Service) destroy(ctx context.Context, item *store.Instance, reason stri
 	}
 	if item.ContainerID != nil {
 		if err := s.rt.Remove(ctx, *item.ContainerID); err != nil {
-			s.log.Warn("remove container failed, will retry on next sweep", "instance", item.ID, "error", err)
+			s.log.Warn("remove container failed, keep destroying for retry", "instance", item.ID, "error", err)
+			return nil, httpx.Wrap(httpx.CodeRuntimeUnavail, err, nil)
 		}
 	}
 	if err := s.db.MarkDestroyed(ctx, item.ID, reason); err != nil && !errors.Is(err, store.ErrConflict) {
@@ -319,8 +349,8 @@ func (s *Service) destroy(ctx context.Context, item *store.Instance, reason stri
 	return s.db.InstanceByID(ctx, item.ID)
 }
 
-// loadAccessible 校验实例访问权限：本人或具备全局实例权限。
-func (s *Service) loadAccessible(ctx context.Context, actor auth.Principal, instanceID uuid.UUID) (*store.Instance, error) {
+// loadManageable 校验实例写权限：本人或具备全局实例管理权限。
+func (s *Service) loadManageable(ctx context.Context, actor auth.Principal, instanceID uuid.UUID) (*store.Instance, error) {
 	item, err := s.db.InstanceByID(ctx, instanceID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -334,18 +364,38 @@ func (s *Service) loadAccessible(ctx context.Context, actor auth.Principal, inst
 	return item, nil
 }
 
-// List 按角色返回可见实例：普通队员只看自己。
+// loadReadable 校验实例读权限：本人、全局管理或只读观察权限。
+func (s *Service) loadReadable(ctx context.Context, actor auth.Principal, instanceID uuid.UUID) (*store.Instance, error) {
+	item, err := s.db.InstanceByID(ctx, instanceID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, httpx.New(httpx.CodeNotFound, nil)
+		}
+		return nil, err
+	}
+	if item.OwnerID != actor.UserID && !actor.Can(auth.PermInstanceAll) && !actor.Can(auth.PermInstanceRead) {
+		return nil, httpx.New(httpx.CodeAuthForbidden, nil)
+	}
+	return item, nil
+}
+
+// List 按角色返回可见实例：普通队员只看自己，审计员/观察者可读全部。
 func (s *Service) List(ctx context.Context, actor auth.Principal, exerciseID *uuid.UUID) ([]store.Instance, error) {
 	filter := store.InstanceFilter{ExerciseID: exerciseID, Limit: 200}
-	if !actor.Can(auth.PermInstanceAll) {
+	if !actor.Can(auth.PermInstanceAll) && !actor.Can(auth.PermInstanceRead) {
 		filter.OwnerID = &actor.UserID
 	}
 	return s.db.ListInstances(ctx, filter)
 }
 
-// Get 返回单个实例详情。
+// Get 返回单个实例详情（只读，审计员与观察者可用）。
 func (s *Service) Get(ctx context.Context, actor auth.Principal, instanceID uuid.UUID) (*store.Instance, error) {
-	return s.loadAccessible(ctx, actor, instanceID)
+	return s.loadReadable(ctx, actor, instanceID)
+}
+
+// GetManageable 返回可执行终端/变更操作的实例；审计员与观察者不可用。
+func (s *Service) GetManageable(ctx context.Context, actor auth.Principal, instanceID uuid.UUID) (*store.Instance, error) {
+	return s.loadManageable(ctx, actor, instanceID)
 }
 
 // SubmitResult 是关卡提交结果。
@@ -359,7 +409,7 @@ type SubmitResult struct {
 
 // SubmitFlag 校验关卡答案并触发评分重算。
 func (s *Service) SubmitFlag(ctx context.Context, actor auth.Principal, instanceID uuid.UUID, objectiveKey, value string) (*SubmitResult, error) {
-	item, err := s.loadAccessible(ctx, actor, instanceID)
+	item, err := s.loadManageable(ctx, actor, instanceID)
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +427,7 @@ func (s *Service) SubmitFlag(ctx context.Context, actor auth.Principal, instance
 		return nil, err
 	}
 	correct := auth.HashFlag(objective.Key, strings.TrimSpace(value)) == objective.FlagHash
-	inserted, err := s.db.InsertSubmission(ctx, &store.Submission{
+	created, newlyCorrect, finalCorrect, err := s.db.InsertSubmission(ctx, &store.Submission{
 		InstanceID: instanceID, ObjectiveID: objective.ID, ActorID: actor.UserID,
 		ValueHash: auth.HashFlag(objective.Key, value), Correct: correct,
 	})
@@ -386,15 +436,18 @@ func (s *Service) SubmitFlag(ctx context.Context, actor auth.Principal, instance
 	}
 	_ = s.db.AppendProcessEvent(ctx, &store.ProcessEvent{
 		InstanceID: instanceID, ActorID: &actor.UserID, Channel: "browser_terminal", Kind: "flag.submit",
-		Payload: mustJSON(map[string]any{"objective": objectiveKey, "correct": correct}),
+		Payload: mustJSON(map[string]any{"objective": objectiveKey, "correct": correct, "achieved": finalCorrect}),
 	})
-	result := &SubmitResult{Correct: correct, ObjectiveID: objective.Key, Points: objective.Points, Repeated: !inserted}
+	result := &SubmitResult{
+		Correct: finalCorrect, ObjectiveID: objective.Key, Points: objective.Points,
+		Repeated: !created && !newlyCorrect,
+	}
 	sheet, scoreErr := s.ComputeScore(ctx, actor, instanceID)
 	if scoreErr == nil && sheet != nil {
 		result.Total = sheet.Total
 	}
 	s.hub.Broadcast("instances", "instance.flag_submitted", map[string]any{
-		"instanceId": instanceID, "objective": objective.Key, "correct": correct,
+		"instanceId": instanceID, "objective": objective.Key, "correct": finalCorrect, "newlyCorrect": newlyCorrect,
 	})
 	return result, nil
 }
@@ -445,9 +498,9 @@ func (s *Service) ListViolations(ctx context.Context, actor auth.Principal, inst
 	return s.db.ListViolations(ctx, instanceID)
 }
 
-// ComputeScore 按统一口径重算并保存评分明细。
+// ComputeScore 按统一口径重算并保存评分明细（复盘只读角色也可触发）。
 func (s *Service) ComputeScore(ctx context.Context, actor auth.Principal, instanceID uuid.UUID) (*store.ScoreSheet, error) {
-	item, err := s.loadAccessible(ctx, actor, instanceID)
+	item, err := s.loadReadable(ctx, actor, instanceID)
 	if err != nil {
 		return nil, err
 	}
@@ -567,7 +620,7 @@ func (s *Service) computeFor(ctx context.Context, item *store.Instance, subjectI
 
 // SubmitReport 提交/更新演练报告。
 func (s *Service) SubmitReport(ctx context.Context, actor auth.Principal, instanceID uuid.UUID, content json.RawMessage) (*store.Report, error) {
-	item, err := s.loadAccessible(ctx, actor, instanceID)
+	item, err := s.loadManageable(ctx, actor, instanceID)
 	if err != nil {
 		return nil, err
 	}
@@ -647,26 +700,37 @@ func (s *Service) sweep(ctx context.Context) {
 	if _, err := s.db.ExpireAuthorizations(ctx, now); err != nil {
 		s.log.Warn("expire authorizations failed", "error", err)
 	}
-	expired, err := s.db.ExpiredSignedAuthorizations(ctx, now)
+	pending, err := s.db.AuthorizationsPendingDestroy(ctx)
 	if err != nil {
 		s.log.Warn("sweep authorizations failed", "error", err)
 	}
-	for _, authz := range expired {
+	for _, authz := range pending {
 		instances, err := s.db.InstancesByAuthorization(ctx, authz.ID)
 		if err != nil {
 			s.log.Warn("load authorization instances failed", "authz", authz.Code, "error", err)
 			continue
 		}
+		failed := false
 		for i := range instances {
-			if _, err := s.destroy(ctx, &instances[i], "授权到期强制销毁"); err != nil {
+			if _, err := s.destroy(ctx, &instances[i], "授权失效强制销毁"); err != nil {
+				failed = true
 				s.log.Warn("force destroy failed", "instance", instances[i].ID, "error", err)
 			}
 		}
+		if failed {
+			// 保留 closed_at 为空，下个周期继续重试。
+			continue
+		}
 		if err := s.db.MarkAuthorizationDestroyed(ctx, authz.ID); err != nil {
 			s.log.Warn("mark authorization destroyed failed", "authz", authz.Code, "error", err)
+			continue
 		}
-		s.recordSystemAudit(ctx, "authz.expired_destroyed", "authorization", authz.ID.String(), map[string]any{
-			"code": authz.Code, "destroyedInstances": len(instances), "windowEnd": authz.WindowEnd,
+		action := "authz.expired_destroyed"
+		if authz.Status == store.AuthzRevoked {
+			action = "authz.revoked_destroyed"
+		}
+		s.recordSystemAudit(ctx, action, "authorization", authz.ID.String(), map[string]any{
+			"code": authz.Code, "destroyedInstances": len(instances), "status": authz.Status, "windowEnd": authz.WindowEnd,
 		})
 	}
 

@@ -71,6 +71,7 @@ type User struct {
 	Role         string     `json:"role"`
 	PasswordHash string     `json:"-"`
 	Status       string     `json:"status"`
+	AuthVersion  int        `json:"-"`
 	CreatedAt    time.Time  `json:"createdAt"`
 	UpdatedAt    time.Time  `json:"updatedAt"`
 	LastLoginAt  *time.Time `json:"lastLoginAt,omitempty"`

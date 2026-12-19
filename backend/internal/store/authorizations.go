@@ -93,9 +93,9 @@ func (db *DB) SignAuthorization(ctx context.Context, id, signerID uuid.UUID, sig
 	return nil
 }
 
-// RevokeAuthorization 撤销授权书。
+// RevokeAuthorization 撤销授权书；closed_at 留给实例销毁完成后再写入。
 func (db *DB) RevokeAuthorization(ctx context.Context, id uuid.UUID) error {
-	tag, err := db.pool.Exec(ctx, `UPDATE authorizations SET status = 'revoked', closed_at = now(), updated_at = now()
+	tag, err := db.pool.Exec(ctx, `UPDATE authorizations SET status = 'revoked', updated_at = now()
 		WHERE id = $1 AND status IN ('draft', 'signed')`, id)
 	if err != nil {
 		return err
@@ -106,10 +106,12 @@ func (db *DB) RevokeAuthorization(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-// MarkAuthorizationDestroyed 记录授权到期销毁完成。
+// MarkAuthorizationDestroyed 记录授权关联实例销毁完成；撤销状态保留 revoked，仅写入 closed_at。
 func (db *DB) MarkAuthorizationDestroyed(ctx context.Context, id uuid.UUID) error {
-	_, err := db.pool.Exec(ctx, `UPDATE authorizations SET status = 'destroyed', closed_at = now(), updated_at = now()
-		WHERE id = $1 AND status IN ('signed', 'expired')`, id)
+	_, err := db.pool.Exec(ctx, `UPDATE authorizations
+		SET status = CASE WHEN status = 'revoked' THEN 'revoked' ELSE 'destroyed' END,
+			closed_at = now(), updated_at = now()
+		WHERE id = $1 AND status IN ('signed', 'expired', 'revoked')`, id)
 	return err
 }
 
@@ -124,10 +126,10 @@ func (db *DB) ExpireAuthorizations(ctx context.Context, now time.Time) (int64, e
 	return tag.RowsAffected(), nil
 }
 
-// ExpiredSignedAuthorizations 返回刚过期、需要强制销毁实例的授权书。
-func (db *DB) ExpiredSignedAuthorizations(ctx context.Context, now time.Time) ([]Authorization, error) {
+// AuthorizationsPendingDestroy 返回已过期或已撤销、但实例销毁尚未完成（closed_at 为空）的授权书。
+func (db *DB) AuthorizationsPendingDestroy(ctx context.Context) ([]Authorization, error) {
 	rows, err := db.pool.Query(ctx, `SELECT `+authzColumns+` FROM authorizations
-		WHERE status = 'expired' AND closed_at IS NULL AND window_end <= $1`, now)
+		WHERE status IN ('expired', 'revoked') AND closed_at IS NULL ORDER BY updated_at`)
 	if err != nil {
 		return nil, err
 	}

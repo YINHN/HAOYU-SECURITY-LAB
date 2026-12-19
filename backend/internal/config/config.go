@@ -113,6 +113,7 @@ type RuntimeConfig struct {
 	Driver          string   `yaml:"driver" env:"HYSL_RUNTIME_DRIVER"`
 	DockerHost      string   `yaml:"docker_host" env:"HYSL_RUNTIME_DOCKER_HOST"`
 	PublicHost      string   `yaml:"public_host" env:"HYSL_RUNTIME_PUBLIC_HOST"`
+	BindHost        string   `yaml:"bind_host" env:"HYSL_RUNTIME_BIND_HOST"`
 	Network         string   `yaml:"network" env:"HYSL_RUNTIME_NETWORK"`
 	MaxInstances    int      `yaml:"max_instances" env:"HYSL_RUNTIME_MAX_INSTANCES"`
 	MaxPerUser      int      `yaml:"max_instances_per_user" env:"HYSL_RUNTIME_MAX_PER_USER"`
@@ -153,14 +154,14 @@ func Default() *Config {
 	return &Config{
 		Env: "dev",
 		HTTP: HTTPConfig{
-			Addr:              ":8080",
-			PublicBaseURL:     "http://127.0.0.1:8080",
-			ReadHeaderTimeout: Duration(10 * time.Second),
-			ReadTimeout:       Duration(30 * time.Second),
-			WriteTimeout:      Duration(0),
-			IdleTimeout:       Duration(120 * time.Second),
-			ShutdownTimeout:   Duration(15 * time.Second),
-			MaxBodyBytes:      512 << 20,
+			Addr:               ":8080",
+			PublicBaseURL:      "http://127.0.0.1:8080",
+			ReadHeaderTimeout:  Duration(10 * time.Second),
+			ReadTimeout:        Duration(30 * time.Second),
+			WriteTimeout:       Duration(0),
+			IdleTimeout:        Duration(120 * time.Second),
+			ShutdownTimeout:    Duration(15 * time.Second),
+			MaxBodyBytes:       512 << 20,
 			TrustedProxyHeader: "X-Forwarded-For",
 		},
 		Log: LogConfig{Level: "info", Format: "json"},
@@ -187,6 +188,7 @@ func Default() *Config {
 			Driver:          "docker",
 			DockerHost:      "unix:///var/run/docker.sock",
 			PublicHost:      "127.0.0.1",
+			BindHost:        "127.0.0.1",
 			Network:         "hysl-targets",
 			MaxInstances:    60,
 			MaxPerUser:      6,

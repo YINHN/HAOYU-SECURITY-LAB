@@ -18,10 +18,10 @@ import (
 
 // Service 提供登录、令牌轮换与鉴权中间件的依赖。
 type Service struct {
-	db      *store.DB
-	redis   *redis.Client
-	cfg     config.AuthConfig
-	log     *slog.Logger
+	db    *store.DB
+	redis *redis.Client
+	cfg   config.AuthConfig
+	log   *slog.Logger
 }
 
 // NewService 构造鉴权服务。
@@ -138,7 +138,7 @@ func (s *Service) EnsureBootstrapAccounts(ctx context.Context, accounts []Bootst
 
 func (s *Service) issuePair(ctx context.Context, user *store.User, userAgent, clientIP string) (*TokenPair, error) {
 	now := time.Now()
-	access, expires, err := s.IssueAccess(user.ID, user.Username, user.DisplayName, Role(user.Role), now)
+	access, expires, err := s.IssueAccess(user.ID, user.Username, user.DisplayName, Role(user.Role), user.AuthVersion, now)
 	if err != nil {
 		return nil, err
 	}
@@ -186,5 +186,8 @@ func (s *Service) ResolvePrincipal(ctx context.Context, userID uuid.UUID) (Princ
 	if user.Status != "active" {
 		return Principal{}, httpx.New(httpx.CodeAuthUserDisabled, nil)
 	}
-	return Principal{UserID: user.ID, Username: user.Username, DisplayName: user.DisplayName, Role: Role(user.Role)}, nil
+	return Principal{
+		UserID: user.ID, Username: user.Username, DisplayName: user.DisplayName,
+		Role: Role(user.Role), AuthVersion: user.AuthVersion,
+	}, nil
 }

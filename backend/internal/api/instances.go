@@ -260,7 +260,7 @@ func (a *API) handleTerminalTicket(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	item, err := a.instances.Get(r.Context(), principal, id)
+	item, err := a.instances.GetManageable(r.Context(), principal, id)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -311,7 +311,7 @@ func (a *API) handleJumpboxCredentials(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	item, err := a.instances.Get(r.Context(), principal, id)
+	item, err := a.instances.GetManageable(r.Context(), principal, id)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return

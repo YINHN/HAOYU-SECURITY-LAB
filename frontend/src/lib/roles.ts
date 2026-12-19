@@ -22,6 +22,7 @@ export const ROLE_GRANTS: Record<Role, string[]> = {
     "exercise:manage",
     "instance:create",
     "instance:manage:all",
+    "instance:read:all",
     "terminal:attach",
     "score:read:self",
     "score:read:all",
@@ -30,7 +31,7 @@ export const ROLE_GRANTS: Record<Role, string[]> = {
     "report:export",
     "metrics:read",
   ],
-  auditor: ["scene:read", "authz:read", "exercise:read", "audit:read", "score:read:all", "report:export", "metrics:read"],
+  auditor: ["scene:read", "authz:read", "exercise:read", "instance:read:all", "audit:read", "score:read:all", "report:export", "metrics:read"],
   admin: [
     "scene:read",
     "scene:publish",
@@ -38,6 +39,7 @@ export const ROLE_GRANTS: Record<Role, string[]> = {
     "exercise:read",
     "instance:create",
     "instance:manage:all",
+    "instance:read:all",
     "terminal:attach",
     "score:read:all",
     "report:export",
@@ -46,7 +48,7 @@ export const ROLE_GRANTS: Record<Role, string[]> = {
     "metrics:read",
     "studio:use",
   ],
-  observer: ["scene:read", "exercise:read", "score:read:all", "metrics:read"],
+  observer: ["scene:read", "exercise:read", "instance:read:all", "score:read:all", "metrics:read"],
 };
 
 export const ROLE_LANDING: Record<Role, string> = {
@@ -60,9 +62,9 @@ export const ROLE_LANDING: Record<Role, string> = {
 export const ROLE_DUTIES: Record<Role, string> = {
   trainee: "开局、作业、提交关卡与报告；仅能访问自己的实例与评分。",
   commander: "创建与签署授权书、开局指挥、复核报告与封存评分。",
-  auditor: "只读审计日志与评分明细，校验哈希链完整性。",
+  auditor: "只读审计日志、实例与评分明细，校验哈希链完整性。",
   admin: "场景包上传、灰度与上架，平台运行维护；可在管理端直接开局、停止与销毁实例，不参与授权与指挥。",
-  observer: "只读查看态势大屏、公开目录与聚合指标。",
+  observer: "只读查看态势大屏、实例、公开目录与聚合指标。",
 };
 
 // 关键权限点的中文说明，用于登录页与权限提示。
@@ -76,6 +78,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   "exercise:manage": "演练指挥",
   "instance:create": "实例开局",
   "instance:manage:all": "全量实例管理",
+  "instance:read:all": "全量实例只读",
   "terminal:attach": "终端接入",
   "score:read:self": "本人评分",
   "score:read:all": "全量评分",

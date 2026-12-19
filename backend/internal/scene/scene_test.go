@@ -54,16 +54,25 @@ func TestParseManifestValid(t *testing.T) {
 
 func TestParseManifestRejectsBrokenMetadata(t *testing.T) {
 	cases := map[string]string{
-		"非法 key":     strings.Replace(manifestSample, "key: unit-demo", "key: Unit_Demo", 1),
-		"非法知识域":      strings.Replace(manifestSample, "knowledgeDomain: K1", "knowledgeDomain: K11", 1),
-		"非法深度":       strings.Replace(manifestSample, "depth: L2", "depth: L5", 1),
-		"缺少禁止行为":     strings.Replace(manifestSample, "prohibitedActions: [禁止越界]", "prohibitedActions: []", 1),
+		"非法 key":    strings.Replace(manifestSample, "key: unit-demo", "key: Unit_Demo", 1),
+		"非法知识域":     strings.Replace(manifestSample, "knowledgeDomain: K1", "knowledgeDomain: K11", 1),
+		"非法深度":      strings.Replace(manifestSample, "depth: L2", "depth: L5", 1),
+		"缺少禁止行为":    strings.Replace(manifestSample, "prohibitedActions: [禁止越界]", "prohibitedActions: []", 1),
 		"缺少 target": strings.Replace(manifestSample, "targets:", "targetsRemoved:", 1),
 	}
 	for name, raw := range cases {
 		if _, err := ParseManifest([]byte(raw)); err == nil {
 			t.Errorf("%s 应校验失败", name)
 		}
+	}
+}
+
+func TestResolveGrayFallbackWithoutLive(t *testing.T) {
+	gray := &Version{ID: "gray", SceneKey: "demo", State: "gray", GrayPercent: 10}
+	snapshot := BuildSnapshot(map[string][]*Version{"demo": {gray}})
+	version, ok := snapshot.Resolve("demo", 99)
+	if !ok || version == nil || version.ID != "gray" {
+		t.Fatalf("无 Live 时应由 Gray 兜底: %+v %v", version, ok)
 	}
 }
 

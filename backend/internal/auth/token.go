@@ -16,9 +16,10 @@ type TokenTTL time.Duration
 
 // claims 是访问令牌载荷，仅放鉴权必需信息，不放敏感数据。
 type claims struct {
-	Role     string `json:"role"`
-	Name     string `json:"name"`
-	Username string `json:"username"`
+	Role        string `json:"role"`
+	Name        string `json:"name"`
+	Username    string `json:"username"`
+	AuthVersion int    `json:"ver"`
 	jwt.RegisteredClaims
 }
 
@@ -31,12 +32,13 @@ type TokenPair struct {
 }
 
 // IssueAccess 签发访问令牌。
-func (s *Service) IssueAccess(userID uuid.UUID, username, displayName string, role Role, now time.Time) (string, time.Time, error) {
+func (s *Service) IssueAccess(userID uuid.UUID, username, displayName string, role Role, authVersion int, now time.Time) (string, time.Time, error) {
 	expires := now.Add(s.cfg.AccessTTL.Std())
 	payload := claims{
-		Role:     string(role),
-		Name:     displayName,
-		Username: username,
+		Role:        string(role),
+		Name:        displayName,
+		Username:    username,
+		AuthVersion: authVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    s.cfg.Issuer,
 			Subject:   userID.String(),
@@ -80,5 +82,8 @@ func (s *Service) ParseAccess(raw string) (Principal, error) {
 	if !role.Valid() {
 		return Principal{}, httpx.New(httpx.CodeAuthInvalid, nil)
 	}
-	return Principal{UserID: userID, Username: payload.Username, DisplayName: payload.Name, Role: role}, nil
+	return Principal{
+		UserID: userID, Username: payload.Username, DisplayName: payload.Name,
+		Role: role, AuthVersion: payload.AuthVersion,
+	}, nil
 }

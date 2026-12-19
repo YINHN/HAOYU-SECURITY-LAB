@@ -57,7 +57,7 @@ func (a *API) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 	}
 	principal := auth.Principal{UserID: userID, Username: ticket.Username, Role: auth.Role(ticket.Role)}
 
-	item, err := a.instances.Get(r.Context(), principal, instanceID)
+	item, err := a.instances.GetManageable(r.Context(), principal, instanceID)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return

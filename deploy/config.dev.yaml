@@ -36,6 +36,7 @@ runtime:
   driver: docker
   docker_host: "unix:///var/run/docker.sock"
   public_host: "127.0.0.1"
+  bind_host: "127.0.0.1"
   network: "hysl-targets"
   max_instances: 60
   max_instances_per_user: 6

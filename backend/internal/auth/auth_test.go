@@ -34,7 +34,7 @@ func TestPasswordMinLength(t *testing.T) {
 func TestTokenRoundTrip(t *testing.T) {
 	svc := &Service{cfg: config.AuthConfig{Issuer: "hysl", JWTSecret: "0123456789abcdef0123456789abcdef", AccessTTL: config.Duration(15 * time.Minute)}}
 	userID := uuid.New()
-	token, expires, err := svc.IssueAccess(userID, "alice", "爱丽丝", RoleTrainee, time.Now())
+	token, expires, err := svc.IssueAccess(userID, "alice", "爱丽丝", RoleTrainee, 3, time.Now())
 	if err != nil {
 		t.Fatalf("issue: %v", err)
 	}
@@ -45,14 +45,14 @@ func TestTokenRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	if principal.UserID != userID || principal.Username != "alice" || principal.Role != RoleTrainee {
+	if principal.UserID != userID || principal.Username != "alice" || principal.Role != RoleTrainee || principal.AuthVersion != 3 {
 		t.Fatalf("主体信息不匹配: %+v", principal)
 	}
 }
 
 func TestParseRejectsTamperedToken(t *testing.T) {
 	svc := &Service{cfg: config.AuthConfig{Issuer: "hysl", JWTSecret: "0123456789abcdef0123456789abcdef", AccessTTL: config.Duration(15 * time.Minute)}}
-	token, _, err := svc.IssueAccess(uuid.New(), "bob", "鲍勃", RoleAuditor, time.Now())
+	token, _, err := svc.IssueAccess(uuid.New(), "bob", "鲍勃", RoleAuditor, 0, time.Now())
 	if err != nil {
 		t.Fatalf("issue: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestAdminInstanceLifecycleMatrix(t *testing.T) {
 	// 管理员需要完整覆盖：场景上架、开局、实例启停/销毁、终端接入与实例列表。
 	required := []Permission{
 		PermSceneRead, PermScenePublish,
-		PermExerciseRead, PermInstanceCreate, PermInstanceAll, PermTerminal,
+		PermExerciseRead, PermInstanceCreate, PermInstanceAll, PermInstanceRead, PermTerminal,
 	}
 	for _, perm := range required {
 		if !admin.Can(perm) {
@@ -78,6 +78,18 @@ func TestAdminInstanceLifecycleMatrix(t *testing.T) {
 	for _, perm := range denied {
 		if admin.Can(perm) {
 			t.Fatalf("管理员不应拥有权限 %s", perm)
+		}
+	}
+}
+
+func TestReadOnlyInstanceRoles(t *testing.T) {
+	for _, role := range []Role{RoleAuditor, RoleObserver} {
+		p := Principal{Role: role}
+		if !p.Can(PermInstanceRead) {
+			t.Fatalf("%s 应可只读实例", role)
+		}
+		if p.Can(PermInstanceAll) || p.Can(PermInstanceCreate) || p.Can(PermTerminal) {
+			t.Fatalf("%s 不应具备实例写权限", role)
 		}
 	}
 }
@@ -96,15 +108,19 @@ func TestRolePermissionMatrix(t *testing.T) {
 		{RoleCommander, PermReportExport, true},
 		{RoleAuditor, PermAuditRead, true},
 		{RoleAuditor, PermInstanceCreate, false},
+		{RoleAuditor, PermInstanceRead, true},
 		{RoleAuditor, PermReportExport, true},
 		{RoleAdmin, PermScenePublish, true},
 		{RoleAdmin, PermInstanceCreate, true},
 		{RoleAdmin, PermInstanceAll, true},
+		{RoleAdmin, PermInstanceRead, true},
 		{RoleAdmin, PermAuthzSign, false},
 		{RoleAdmin, PermAuditRead, true},
 		{RoleObserver, PermMetricsRead, true},
 		{RoleObserver, PermInstanceCreate, false},
+		{RoleObserver, PermInstanceRead, true},
 		{RoleObserver, PermReportExport, false},
+		{RoleTrainee, PermInstanceRead, false},
 	}
 	for _, tc := range cases {
 		p := Principal{Role: tc.role}

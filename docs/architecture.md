@@ -236,6 +236,7 @@ HAOYU-SECURITY-LAB/
 | `exercise:manage` | | ✓ | | | |
 | `instance:create` | ✓ | ✓ | | ✓ | |
 | `instance:manage:all` | | ✓ | | ✓ | |
+| `instance:read:all` | | ✓ | ✓ | ✓ | ✓ |
 | `report:submit` / `report:export` | ✓ | ✓ | 仅 `report:export` | 仅 `report:export` | |
 | `audit:read` | | | ✓ | ✓ | |
 | `metrics:read` | | ✓ | ✓ | ✓ | ✓ |

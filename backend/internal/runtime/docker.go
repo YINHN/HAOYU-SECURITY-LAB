@@ -21,15 +21,21 @@ type Docker struct {
 	base       string
 	client     *http.Client
 	publicHost string
+	bindHost   string
 	network    string
 	log        *slog.Logger
 }
 
 // NewDocker 构造 Docker 运行时。dockerHost 支持 unix:// 与 tcp://。
-func NewDocker(dockerHost, publicHost, network string, logger *slog.Logger) (*Docker, error) {
+// bindHost 限制容器端口只监听本地或专用网卡，避免直接暴露到 0.0.0.0。
+func NewDocker(dockerHost, publicHost, bindHost, network string, logger *slog.Logger) (*Docker, error) {
 	dockerHost = strings.TrimSpace(dockerHost)
 	if dockerHost == "" {
 		dockerHost = "unix:///var/run/docker.sock"
+	}
+	bindHost = strings.TrimSpace(bindHost)
+	if bindHost == "" {
+		bindHost = "127.0.0.1"
 	}
 
 	dialer := &net.Dialer{Timeout: 5 * time.Second}
@@ -43,10 +49,10 @@ func NewDocker(dockerHost, publicHost, network string, logger *slog.Logger) (*Do
 			MaxIdleConns:    16,
 			IdleConnTimeout: 90 * time.Second,
 		}
-		return &Docker{base: "http://docker", client: &http.Client{Transport: transport}, publicHost: publicHost, network: network, log: logger}, nil
+		return &Docker{base: "http://docker", client: &http.Client{Transport: transport}, publicHost: publicHost, bindHost: bindHost, network: network, log: logger}, nil
 	case strings.HasPrefix(dockerHost, "tcp://"), strings.HasPrefix(dockerHost, "http://"):
 		addr := strings.TrimPrefix(strings.TrimPrefix(dockerHost, "tcp://"), "http://")
-		return &Docker{base: "http://" + addr, client: &http.Client{Transport: &http.Transport{MaxIdleConns: 16}, Timeout: 30 * time.Second}, publicHost: publicHost, network: network, log: logger}, nil
+		return &Docker{base: "http://" + addr, client: &http.Client{Transport: &http.Transport{MaxIdleConns: 16}, Timeout: 30 * time.Second}, publicHost: publicHost, bindHost: bindHost, network: network, log: logger}, nil
 	default:
 		return nil, fmt.Errorf("不支持的 docker_host: %q", dockerHost)
 	}
@@ -116,10 +122,10 @@ func (d *Docker) Create(ctx context.Context, spec Spec) (*Handle, error) {
 		env = append(env, key+"="+value)
 	}
 	hostConfig := map[string]any{
-		"PortBindings": map[string]any{portKey: []map[string]string{{"HostIp": "0.0.0.0", "HostPort": ""}}},
-		"AutoRemove":   false,
+		"PortBindings":  map[string]any{portKey: []map[string]string{{"HostIp": d.bindHost, "HostPort": ""}}},
+		"AutoRemove":    false,
 		"RestartPolicy": map[string]string{"Name": "no"},
-		"NetworkMode":  d.networkOrDefault(),
+		"NetworkMode":   d.networkOrDefault(),
 	}
 	if spec.CPU > 0 {
 		hostConfig["NanoCpus"] = int64(spec.CPU * 1e9)

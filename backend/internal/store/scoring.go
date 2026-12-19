@@ -10,18 +10,34 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// InsertSubmission 写入关卡提交；同一实例+关卡+人只保留首次成绩。
-func (db *DB) InsertSubmission(ctx context.Context, s *Submission) (bool, error) {
+// InsertSubmission 写入关卡提交并按「正确优先」合并：
+// 首次错误不锁定成绩，后续提交正确会改判并参与计分；已正确后重复提交不会回退。
+// 返回 created（是否首次提交）、newlyCorrect（本次是否完成改判）、finalCorrect（最终是否已通关）。
+func (db *DB) InsertSubmission(ctx context.Context, s *Submission) (bool, bool, bool, error) {
 	if s.ID == uuid.Nil {
 		s.ID = uuid.New()
 	}
-	tag, err := db.pool.Exec(ctx, `INSERT INTO submissions (id, instance_id, objective_id, actor_id, value_hash, correct)
-		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (instance_id, objective_id, actor_id) DO NOTHING`,
-		s.ID, s.InstanceID, s.ObjectiveID, s.ActorID, s.ValueHash, s.Correct)
+	var finalCorrect, previousCorrect, first bool
+	err := db.pool.QueryRow(ctx, `WITH previous AS (
+			SELECT correct FROM submissions
+			WHERE instance_id = $2 AND objective_id = $3 AND actor_id = $4
+		), upsert AS (
+			INSERT INTO submissions (id, instance_id, objective_id, actor_id, value_hash, correct)
+			VALUES ($1, $2, $3, $4, $5, $6)
+			ON CONFLICT (instance_id, objective_id, actor_id) DO UPDATE SET
+				value_hash = EXCLUDED.value_hash,
+				correct = submissions.correct OR EXCLUDED.correct,
+				created_at = CASE WHEN EXCLUDED.correct AND NOT submissions.correct THEN now() ELSE submissions.created_at END
+			RETURNING correct
+		)
+		SELECT upsert.correct, COALESCE(previous.correct, false), previous.correct IS NULL
+		FROM upsert LEFT JOIN previous ON TRUE`,
+		s.ID, s.InstanceID, s.ObjectiveID, s.ActorID, s.ValueHash, s.Correct).
+		Scan(&finalCorrect, &previousCorrect, &first)
 	if err != nil {
-		return false, err
+		return false, false, false, err
 	}
-	return tag.RowsAffected() > 0, nil
+	return first, finalCorrect && !previousCorrect, finalCorrect, nil
 }
 
 // ListSubmissions 列出实例下某人的提交记录。

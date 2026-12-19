@@ -13,11 +13,11 @@ import (
 // userAdminLock 串行化管理员角色/状态变更，避免并发操作把启用管理员降为零。
 const userAdminLock int64 = 732_302
 
-const userColumns = `id, username, display_name, role, password_hash, status, created_at, updated_at, last_login_at`
+const userColumns = `id, username, display_name, role, password_hash, status, auth_version, created_at, updated_at, last_login_at`
 
 func scanUser(row pgx.Row) (*User, error) {
 	var u User
-	if err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &u.PasswordHash, &u.Status, &u.CreatedAt, &u.UpdatedAt, &u.LastLoginAt); err != nil {
+	if err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &u.PasswordHash, &u.Status, &u.AuthVersion, &u.CreatedAt, &u.UpdatedAt, &u.LastLoginAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -187,7 +187,7 @@ func (db *DB) UpdateUserRole(ctx context.Context, id uuid.UUID, role string) (*U
 				return ErrConflict
 			}
 		}
-		if _, err := tx.Exec(ctx, `UPDATE users SET role = $2, updated_at = now() WHERE id = $1`, id, role); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE users SET role = $2, auth_version = auth_version + 1, updated_at = now() WHERE id = $1`, id, role); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = now()
@@ -228,7 +228,7 @@ func (db *DB) UpdateUserStatus(ctx context.Context, id uuid.UUID, status string)
 				return ErrConflict
 			}
 		}
-		if _, err := tx.Exec(ctx, `UPDATE users SET status = $2, updated_at = now() WHERE id = $1`, id, status); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE users SET status = $2, auth_version = auth_version + 1, updated_at = now() WHERE id = $1`, id, status); err != nil {
 			return err
 		}
 		if status == "disabled" {
@@ -283,7 +283,7 @@ func (db *DB) RotateRefreshToken(ctx context.Context, tokenHash string) (*User, 
 
 // UpdatePassword 更新用户口令哈希。
 func (db *DB) UpdatePassword(ctx context.Context, id uuid.UUID, passwordHash string) error {
-	tag, err := db.pool.Exec(ctx, `UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1`, id, passwordHash)
+	tag, err := db.pool.Exec(ctx, `UPDATE users SET password_hash = $2, auth_version = auth_version + 1, updated_at = now() WHERE id = $1`, id, passwordHash)
 	if err != nil {
 		return err
 	}

@@ -112,21 +112,21 @@ func roleLabels() map[string]string {
 
 // sceneSummary 是场景列表项。
 type sceneSummary struct {
-	Key             string              `json:"key"`
-	Name            string              `json:"name"`
-	Type            string              `json:"type"`
-	KnowledgeDomain string              `json:"knowledgeDomain"`
-	DomainLabel     string              `json:"domainLabel"`
-	Depth           string              `json:"depth"`
-	DepthLabel      string              `json:"depthLabel"`
-	Summary         string              `json:"summary"`
-	SkillPoints     []string            `json:"skillPoints"`
-	Targets         []scene.Target      `json:"targets"`
-	Objectives      []objectiveView     `json:"objectives"`
-	AttackPath      []scene.Stage       `json:"attackPath"`
-	Compliance      scene.Compliance    `json:"compliance"`
-	Live            *versionView        `json:"live,omitempty"`
-	Gray            *versionView        `json:"gray,omitempty"`
+	Key             string           `json:"key"`
+	Name            string           `json:"name"`
+	Type            string           `json:"type"`
+	KnowledgeDomain string           `json:"knowledgeDomain"`
+	DomainLabel     string           `json:"domainLabel"`
+	Depth           string           `json:"depth"`
+	DepthLabel      string           `json:"depthLabel"`
+	Summary         string           `json:"summary"`
+	SkillPoints     []string         `json:"skillPoints"`
+	Targets         []scene.Target   `json:"targets"`
+	Objectives      []objectiveView  `json:"objectives"`
+	AttackPath      []scene.Stage    `json:"attackPath"`
+	Compliance      scene.Compliance `json:"compliance"`
+	Live            *versionView     `json:"live,omitempty"`
+	Gray            *versionView     `json:"gray,omitempty"`
 }
 
 type versionView struct {
@@ -150,11 +150,21 @@ func buildSceneSummary(entry *scene.Entry) sceneSummary {
 	if version == nil {
 		version = entry.Gray
 	}
-	summary := sceneSummary{Key: entry.SceneKey}
 	if version == nil || version.Manifest == nil {
+		return sceneSummary{Key: entry.SceneKey}
+	}
+	summary := buildManifestSummary(entry.SceneKey, version.Manifest)
+	summary.Live = toVersionView(entry.Live)
+	summary.Gray = toVersionView(entry.Gray)
+	return summary
+}
+
+// buildManifestSummary 从 manifest 构建详情；草稿/试跑版本没有注册表条目时直接回退到最新版本快照。
+func buildManifestSummary(key string, manifest *scene.Manifest) sceneSummary {
+	summary := sceneSummary{Key: key}
+	if manifest == nil {
 		return summary
 	}
-	manifest := version.Manifest
 	domains := scene.KnowledgeDomains()
 	depths := scene.DepthLevels()
 	summary.Name = manifest.Name
@@ -175,8 +185,6 @@ func buildSceneSummary(entry *scene.Entry) sceneSummary {
 		})
 	}
 	summary.Objectives = objectives
-	summary.Live = toVersionView(entry.Live)
-	summary.Gray = toVersionView(entry.Gray)
 	return summary
 }
 

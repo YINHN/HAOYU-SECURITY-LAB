@@ -189,7 +189,7 @@ func buildRuntime(cfg *config.Config, logger *slog.Logger) (runtime.Runtime, err
 		logger.Warn("runtime disabled: 实例无法真正编排，仅用于控制面联调")
 		return runtime.Disabled{}, nil
 	case "docker":
-		return runtime.NewDocker(cfg.Runtime.DockerHost, cfg.Runtime.PublicHost, cfg.Runtime.Network, logger)
+		return runtime.NewDocker(cfg.Runtime.DockerHost, cfg.Runtime.PublicHost, cfg.Runtime.BindHost, cfg.Runtime.Network, logger)
 	default:
 		return nil, fmt.Errorf("不支持的 runtime.driver: %s", cfg.Runtime.Driver)
 	}
