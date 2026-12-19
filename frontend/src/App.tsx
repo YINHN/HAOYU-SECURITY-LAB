@@ -5,6 +5,7 @@ import { useAuth } from "./lib/auth";
 import { BRAND } from "./lib/brand";
 import LoginPage from "./pages/Login";
 import PortalPage from "./pages/Portal";
+import TutorialPage from "./pages/Tutorial";
 
 // 大屏（ECharts）、工作台（xterm）等按需加载，保证门户首屏轻量。
 const ScreenPage = lazy(() => import("./pages/Screen"));
@@ -84,6 +85,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<PortalPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/tutorial" element={<TutorialPage />} />
       <Route element={<Guard />}>
         <Route
           element={
