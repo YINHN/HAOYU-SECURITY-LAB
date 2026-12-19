@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import * as echarts from "echarts";
 import { Badge, Empty, Panel, PanelHeader, Stat } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
-import { instanceStatusLabels, relativeTime, statusTone } from "../lib/format";
+import { instanceStatusLabels, relativeTime } from "../lib/format";
+import { realtimeLabel } from "../lib/analysis";
 import { useRealtime } from "../lib/realtime";
 
 type OverviewPayload = {
@@ -71,11 +72,22 @@ export default function ScreenPage() {
     chart.setOption({
       backgroundColor: "transparent",
       grid: { left: 48, right: 16, top: 24, bottom: 32 },
-      tooltip: { trigger: "axis", backgroundColor: "#0d1421", borderColor: "#26344a", textStyle: { color: "#d7e3f5", fontSize: 11 } },
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: "#0d1421",
+        borderColor: "#26344a",
+        textStyle: { color: "#d7e3f5", fontSize: 11 },
+        formatter: (params: Array<{ dataIndex: number; value: number }>) => {
+          const item = params[0];
+          if (!item) return "";
+          const [code] = entries[item.dataIndex] ?? ["", 0];
+          return `${code} ${domainLabels[code] ?? code}<br/>已上架 ${item.value} 个场景`;
+        },
+      },
       xAxis: {
         type: "category",
-        data: entries.map(([key]) => domainLabels[key] ?? key),
-        axisLabel: { color: "#7688a6", fontSize: 10, interval: 0, rotate: 30 },
+        data: entries.map(([key]) => key),
+        axisLabel: { color: "#7688a6", fontSize: 10, interval: 0 },
         axisLine: { lineStyle: { color: "#26344a" } },
       },
       yAxis: {
@@ -203,13 +215,13 @@ export default function ScreenPage() {
             {events.map((event, index) => (
               <div key={`${event.at}-${index}`} className="flex items-start justify-between gap-3 px-5 py-2.5">
                 <div className="min-w-0">
-                  <p className="truncate font-mono text-xs text-mist-200">{event.type}</p>
+                  <p className="truncate font-mono text-xs text-mist-200">{realtimeLabel(event.type)}</p>
                   <p className="truncate text-[11px] text-mist-600">
                     {event.data ? JSON.stringify(event.data) : "—"}
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
-                  <Badge tone={statusTone(event.topic === "audit" ? "active" : "gray")}>{event.topic}</Badge>
+                  <Badge tone={event.topic === "audit" ? "amber" : "cyan"}>{event.topic}</Badge>
                   <p className="mt-1 text-[10px] text-mist-600">{relativeTime(event.at)}</p>
                 </div>
               </div>

@@ -1,0 +1,566 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { api, errorMessage, useApiMode } from "../lib/api";
+import { useAuth } from "../lib/auth";
+import { DOMAINS, domainOfSkill } from "../lib/domains";
+import {
+  archiveNumber,
+  elapsedSeconds,
+  formatClock,
+  hintPenalty,
+  loadHints,
+  processKindLabel,
+  ringSummary,
+} from "../lib/analysis";
+import { buildReportHtml, downloadHtml, printHtml } from "../lib/export";
+import { emptyReport, loadReport, saveLocalReport } from "../lib/report";
+import { formatDateTime, instanceStatusLabels, statusTone } from "../lib/format";
+import { ScoreRing, RingLegend } from "../components/ScoreRing";
+import { DomainMatrix } from "../components/DomainMatrix";
+import { Badge, Button, ErrorNote, Field, Input, Panel, PanelHeader, Stat, cn } from "../components/ui";
+import type { Instance, ProcessEvent, ReportContent, SceneDetail, ScoreSheet } from "../lib/types";
+
+const REPORT_SECTIONS: Array<{ key: keyof ReportContent; title: string; hint: string }> = [
+  { key: "attackPath", title: "一、攻击路径", hint: "按阶段描述入口、利用、横向与影响范围，标注对应关卡与技能点。" },
+  { key: "evidence", title: "二、关键证据", hint: "列出关键请求/响应、命令输出与过程记录编号，确保证据可复核。" },
+  { key: "remediation", title: "三、修复方案", hint: "给出可落地的修复项与优先级，并说明验证方式。" },
+  { key: "retrospective", title: "四、复盘总结", hint: "复盘决策点与改进项，避免只描述工具与结果。" },
+];
+
+export default function ReviewPage() {
+  const { instanceId = "" } = useParams();
+  const { user, can } = useAuth();
+  const mode = useApiMode();
+  const [instance, setInstance] = useState<Instance | null>(null);
+  const [scene, setScene] = useState<SceneDetail | null>(null);
+  const [score, setScore] = useState<ScoreSheet | null>(null);
+  const [events, setEvents] = useState<ProcessEvent[]>([]);
+  const [report, setReport] = useState<ReportContent>(emptyReport());
+  const [cursor, setCursor] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(2);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [reviewScore, setReviewScore] = useState("85");
+
+  const loadInstance = useCallback(async () => {
+    try {
+      const data = await api.get<{ instance: Instance }>(`/api/v1/instances/${instanceId}`);
+      setInstance(data.instance);
+      setError(null);
+      return data.instance;
+    } catch (loadError) {
+      setError(errorMessage(loadError));
+      return null;
+    }
+  }, [instanceId]);
+
+  const loadScore = useCallback(async () => {
+    try {
+      const data = await api.get<{ score: ScoreSheet | null }>(`/api/v1/instances/${instanceId}/score`);
+      setScore(data.score ?? null);
+      if (data.score?.detail.reportReviewed) {
+        setReviewScore(String(Math.round((data.score.reportScore / 20) * 100)));
+      }
+    } catch {
+      setScore(null);
+    }
+  }, [instanceId]);
+
+  const loadProcess = useCallback(async () => {
+    try {
+      const data = await api.get<{ events: ProcessEvent[] }>(`/api/v1/instances/${instanceId}/process`);
+      const list = (data.events ?? []).slice().sort((a, b) => a.id - b.id);
+      setEvents(list);
+      setCursor(list.length > 0 ? list.length - 1 : 0);
+    } catch {
+      setEvents([]);
+    }
+  }, [instanceId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadInstance().then((item) => {
+      if (!item || cancelled) return;
+      // 实例加载会触发服务模式判定，随后再读取报告，确保 mock 适配层已接管。
+      setReport(loadReport(instanceId));
+      api
+        .get<SceneDetail>(`/api/v1/scenes/${encodeURIComponent(item.sceneKey)}`)
+        .then((data) => {
+          if (!cancelled) setScene(data);
+        })
+        .catch(() => undefined);
+    });
+    loadScore();
+    loadProcess();
+    return () => {
+      cancelled = true;
+    };
+  }, [instanceId, loadInstance, loadScore, loadProcess]);
+
+  useEffect(() => {
+    if (!playing || events.length === 0) return;
+    const timer = window.setInterval(() => {
+      setCursor((current) => {
+        if (current >= events.length - 1) {
+          setPlaying(false);
+          return events.length - 1;
+        }
+        return current + 1;
+      });
+    }, Math.max(180, 1100 / speed));
+    return () => window.clearInterval(timer);
+  }, [playing, events.length, speed]);
+
+  const manifest = scene?.manifest ?? null;
+  const hints = useMemo(() => loadHints(instanceId), [instanceId]);
+  const penalty = hintPenalty(hints);
+  const summary = useMemo(() => ringSummary(score, manifest, penalty), [score, manifest, penalty]);
+  const archive = useMemo(() => archiveNumber(instanceId, instance?.stoppedAt ?? instance?.createdAt), [instanceId, instance]);
+
+  const coverage = useMemo(() => {
+    const covered = new Set(score?.detail.coveredSkillPoints ?? []);
+    const declared = new Set(score?.detail.declaredSkillPoints ?? manifest?.skillPoints ?? []);
+    const values: Record<string, number> = {};
+    DOMAINS.forEach((domain) => {
+      const coveredHit = [...covered].some((skill) => domainOfSkill(skill) === domain.code);
+      const declaredHit = [...declared].some((skill) => domainOfSkill(skill) === domain.code);
+      const isSceneDomain = (manifest?.knowledgeDomain ?? scene?.scene.knowledgeDomain) === domain.code;
+      values[domain.code] = coveredHit || (isSceneDomain && (score?.levelScore ?? 0) > 0) ? 2 : declaredHit ? 1 : 0;
+    });
+    return values;
+  }, [score, manifest, scene]);
+
+  const currentEvent = events[cursor];
+  const elapsed = instance ? elapsedSeconds(instance.startedAt, instance.stoppedAt) : 0;
+  const reportReady = REPORT_SECTIONS.every((section) => String(report[section.key] ?? "").trim().length >= 10);
+
+  async function run(action: () => Promise<string | void>) {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const message = await action();
+      if (message) setNotice(message);
+      await Promise.all([loadInstance(), loadScore(), loadProcess()]);
+    } catch (actionError) {
+      setError(errorMessage(actionError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function updateSection(key: keyof ReportContent, value: string) {
+    setReport((current) => ({ ...current, [key]: value }));
+  }
+
+  function saveDraft() {
+    saveLocalReport(instanceId, report);
+    setNotice("报告草稿已保存在本机浏览器");
+  }
+
+  async function submitReport() {
+    await run(async () => {
+      const signature = {
+        name: report.signature?.name || user?.displayName || "",
+        org: report.signature?.org || "浩宇软件 安全部",
+        signedAt: new Date().toISOString(),
+      };
+      const content: ReportContent = { ...report, signature };
+      await api.post(`/api/v1/instances/${instanceId}/report`, { content });
+      setReport(content);
+      saveLocalReport(instanceId, content);
+      return "报告已提交，等待演练负责人复核";
+    });
+  }
+
+  async function submitReview() {
+    const value = Number(reviewScore);
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+      setError("复核分需为 0–100 的数字");
+      return;
+    }
+    await run(async () => {
+      await api.post(`/api/v1/instances/${instanceId}/report/review`, { score: value });
+      return `报告复核已完成：${value} 分`;
+    });
+  }
+
+  function exportPayload() {
+    return {
+      instance: instance!,
+      manifest,
+      score,
+      archive,
+      actorName: report.signature?.name || user?.displayName || "演练队员",
+      actorRole: "演练队员",
+      report,
+      events,
+      ring: { weighted: summary.weighted, segments: summary.segments.map((item) => ({ label: item.label, weight: item.weight, raw: item.raw, max: item.max, ratio: item.ratio })) },
+      coverage,
+      generatedAt: formatDateTime(new Date().toISOString()),
+    };
+  }
+
+  if (!instance) {
+    return (
+      <div className="space-y-4">
+        {error ? <ErrorNote>{error}</ErrorNote> : null}
+        <Link to="/console" className="text-xs text-cyber-300 hover:text-cyber-100">← 返回演练大厅</Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <Link to="/console" className="font-mono text-[10px] uppercase tracking-[0.25em] text-mist-600 transition-colors hover:text-cyber-300">
+            ← 演练大厅 / 演练复盘
+          </Link>
+          <h1 className="mt-2 flex flex-wrap items-center gap-2 text-2xl font-semibold text-mist-100">
+            {manifest?.name ?? instance.sceneKey}
+            <Badge tone={statusTone(instance.status)}>{instanceStatusLabels[instance.status] ?? instance.status}</Badge>
+            {mode === "mock" ? <span className="rounded border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 font-mono text-[9px] text-amber-400">MOCK</span> : null}
+          </h1>
+          <p className="mt-1 font-mono text-[11px] text-mist-600">
+            {archive} · {instance.id.slice(0, 8)} · {user?.displayName}（{user?.roleLabel}）
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" size="sm" onClick={() => window.print()}>
+            打印当前视图
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              downloadHtml(`${archive}.html`, buildReportHtml(exportPayload()));
+              setNotice("HTML 归档已导出");
+            }}
+          >
+            导出 HTML
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => {
+              printHtml(buildReportHtml(exportPayload()));
+              setNotice("已打开打印视图，可在浏览器中另存为 PDF");
+            }}
+          >
+            导出 PDF
+          </Button>
+        </div>
+      </header>
+
+      {error ? <ErrorNote>{error}</ErrorNote> : null}
+      {notice ? <div className="rounded-lg border border-jade-400/30 bg-jade-400/10 px-3 py-2 text-xs text-jade-400">{notice}</div> : null}
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="加权达成度" value={`${summary.weighted.toFixed(1)}`} hint="关卡 5 : 过程 3 : 报告 2" tone="jade" />
+        <Stat label="原始总分" value={score ? score.total.toFixed(2) : "—"} hint={score ? `${score.depth} ×${score.depthCoefficient}` : "暂无评分"} />
+        <Stat label="演练用时" value={formatClock(elapsed)} hint={`过程记录 ${events.length} 条`} />
+        <Stat label="归档编号" value={<span className="text-base">{archive}</span>} hint="HYSL-AR-YYYYMMDD-NNN" />
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-[0.95fr_1.05fr]">
+        <Panel>
+          <PanelHeader title="加权得分环" description="按关卡 5 : 过程 3 : 报告 2 折算为 100 分制达成度，原始总分保留平台口径。" />
+          <div className="flex flex-col items-center gap-5 p-5 sm:flex-row sm:items-center sm:justify-around">
+            <ScoreRing segments={summary.segments} weighted={summary.weighted} total={score?.total ?? 0} size={230} />
+            <div className="w-full max-w-[240px]">
+              <RingLegend segments={summary.segments} />
+              <div className="mt-4 rounded-lg border border-line bg-ink-900/60 px-3 py-2 text-[10px] leading-5 text-mist-600">
+                提示扣分 <span className="font-mono text-amber-400">-{penalty}</span>（{hints.length} 次），已并入关卡分；报告分按复核分 / 100 × 20。
+              </div>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel>
+          <PanelHeader title="评分明细" description="公式：关卡分 × 深度系数 + 技能点覆盖 − 扣分 + 过程分 + 报告分。" />
+          <div className="grid gap-2 p-5 sm:grid-cols-3">
+            {[
+              { label: "关卡分", value: score?.levelScore ?? 0, hint: `${score?.detail.achievedObjectives?.length ?? 0} 个关卡达成` },
+              { label: "深度系数", value: score ? `×${score.depthCoefficient}` : "—", hint: score?.depth ?? "—" },
+              { label: "技能点覆盖", value: score?.skillCoverage ?? 0, hint: "上限 20" },
+              { label: "扣分", value: `-${(score?.deductions ?? 0) + penalty}`, hint: `禁止行为 ${score?.detail.prohibitedViolations ?? 0} 次` },
+              { label: "过程分", value: score?.processScore ?? 0, hint: "上限 10" },
+              { label: "报告分", value: score?.reportScore ?? 0, hint: "上限 20" },
+            ].map((item) => (
+              <div key={item.label} className="rounded-lg border border-line bg-ink-900/60 px-3 py-2.5">
+                <p className="text-[10px] text-mist-600">{item.label}</p>
+                <p className="mt-1 font-mono text-lg text-mist-100">{item.value}</p>
+                <p className="mt-0.5 text-[10px] text-mist-600">{item.hint}</p>
+              </div>
+            ))}
+          </div>
+          <div className="border-t border-line px-5 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="text-mist-500">评分口径与明细随归档一并留存，封存后不可改写。</span>
+              <span className="font-mono text-mist-600">computed {formatDateTime(score?.computedAt)}</span>
+            </div>
+            {score?.sealedAt ? (
+              <p className="mt-2 rounded border border-jade-400/30 bg-jade-400/10 px-2 py-1 font-mono text-[10px] text-jade-400">
+                评分已封存 · {formatDateTime(score.sealedAt)}
+              </p>
+            ) : null}
+          </div>
+        </Panel>
+      </div>
+
+      <Panel>
+        <PanelHeader
+          title="K1–K10 覆盖矩阵"
+          description="按场景声明的技能点与实际覆盖计算；已覆盖为实心，部分覆盖表示已声明但未达成。"
+          actions={<span className="font-mono text-[10px] text-mist-600">scene {manifest?.knowledgeDomain ?? "—"} · {manifest?.depth ?? "—"}</span>}
+        />
+        <div className="space-y-4 p-5">
+          <DomainMatrix values={coverage} mode="coverage" />
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(score?.detail.declaredSkillPoints ?? manifest?.skillPoints ?? []).map((skill) => {
+              const covered = (score?.detail.coveredSkillPoints ?? []).includes(skill);
+              return (
+                <div key={skill} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-ink-900/60 px-3 py-2">
+                  <span className="font-mono text-[11px] text-mist-300">{skill}</span>
+                  <span className={cn("font-mono text-[10px]", covered ? "text-jade-400" : "text-mist-600")}>
+                    {covered ? "已覆盖" : "未覆盖"} · {domainOfSkill(skill)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </Panel>
+
+      <Panel>
+        <PanelHeader
+          title="时间线回放"
+          description="过程记录按发生顺序回放，覆盖浏览器终端与跳板机双通道。"
+          actions={
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="ghost" onClick={() => setPlaying((value) => !value)} disabled={events.length === 0}>
+                {playing ? "暂停" : "播放"}
+              </Button>
+              <select
+                value={speed}
+                onChange={(event) => setSpeed(Number(event.target.value))}
+                className="h-8 rounded-lg border border-line-strong bg-ink-900 px-2 text-xs text-mist-300"
+              >
+                <option value={1}>1×</option>
+                <option value={2}>2×</option>
+                <option value={4}>4×</option>
+              </select>
+            </div>
+          }
+        />
+        <div className="grid gap-4 p-5 lg:grid-cols-[1.1fr_0.9fr]">
+          <div>
+            <input
+              type="range"
+              min={0}
+              max={Math.max(0, events.length - 1)}
+              value={cursor}
+              onChange={(event) => {
+                setPlaying(false);
+                setCursor(Number(event.target.value));
+              }}
+              className="w-full accent-cyan-400"
+            />
+            <div className="mt-1 flex justify-between font-mono text-[10px] text-mist-600">
+              <span>{events[0] ? formatDateTime(events[0].occurredAt) : "—"}</span>
+              <span>
+                {events.length === 0 ? 0 : cursor + 1} / {events.length}
+              </span>
+              <span>{events[events.length - 1] ? formatDateTime(events[events.length - 1].occurredAt) : "—"}</span>
+            </div>
+            <div className="mt-3 max-h-[220px] space-y-1 overflow-auto pr-1">
+              {events.map((event, index) => (
+                <button
+                  key={event.id}
+                  onClick={() => {
+                    setPlaying(false);
+                    setCursor(index);
+                  }}
+                  className={cn(
+                    "flex w-full items-center gap-3 rounded-lg border px-2.5 py-1.5 text-left transition-colors",
+                    index === cursor ? "border-cyber-500/50 bg-cyber-500/10" : "border-transparent hover:bg-ink-800/60",
+                  )}
+                >
+                  <span className="w-14 shrink-0 font-mono text-[9px] text-mist-600">{formatDateTime(event.occurredAt).slice(11)}</span>
+                  <span
+                    className={cn(
+                      "shrink-0 rounded px-1 py-0.5 font-mono text-[9px]",
+                      event.channel === "jumpbox" ? "bg-amber-400/10 text-amber-400" : "bg-cyber-500/10 text-cyber-300",
+                    )}
+                  >
+                    {event.channel === "jumpbox" ? "JUMP" : "WEB"}
+                  </span>
+                  <span className="truncate text-[11px] text-mist-300">{processKindLabel(event.kind)}</span>
+                </button>
+              ))}
+              {events.length === 0 ? <p className="px-2 text-xs text-mist-600">暂无可回放的过程记录。</p> : null}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-line bg-ink-900/60 p-4">
+            {currentEvent ? (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-cyber-300">{processKindLabel(currentEvent.kind)}</span>
+                  <span className="font-mono text-[10px] text-mist-600">#{currentEvent.id}</span>
+                </div>
+                <p className="mt-2 font-mono text-[11px] text-mist-400">{formatDateTime(currentEvent.occurredAt)}</p>
+                <p className="mt-1 text-[11px] text-mist-500">
+                  通道 {currentEvent.channel === "jumpbox" ? "跳板机 SSH" : "浏览器终端"} · 记录 {currentEvent.id}
+                </p>
+                {currentEvent.payload.command ? (
+                  <pre className="mt-3 overflow-auto rounded-lg border border-line bg-ink-950 px-3 py-2 font-mono text-[11px] leading-5 text-jade-400">
+                    $ {String(currentEvent.payload.command)}
+                  </pre>
+                ) : null}
+                <pre className="mt-3 max-h-[180px] overflow-auto rounded-lg border border-line bg-ink-950 px-3 py-2 font-mono text-[10px] leading-5 text-mist-400">
+                  {JSON.stringify(currentEvent.payload, null, 2)}
+                </pre>
+              </>
+            ) : (
+              <p className="text-xs text-mist-600">选择左侧记录查看详情。</p>
+            )}
+          </div>
+        </div>
+      </Panel>
+
+      <Panel>
+        <PanelHeader
+          title="四段式演练报告"
+          description="攻击路径、关键证据、修复方案、复盘总结四段不可缺失；提交后由演练负责人复核给分。"
+          actions={
+            can("report:submit") ? (
+              <div className="flex gap-2">
+                <Button size="sm" variant="ghost" onClick={saveDraft}>保存草稿</Button>
+                <Button size="sm" disabled={busy || !reportReady} onClick={submitReport}>提交报告</Button>
+              </div>
+            ) : (
+              <Badge tone="neutral">只读</Badge>
+            )
+          }
+        />
+        <div className="grid gap-4 p-5 lg:grid-cols-2">
+          {REPORT_SECTIONS.map((section) => (
+            <div key={section.key} className="rounded-xl border border-line bg-ink-900/60 p-4">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-mist-100">{section.title}</p>
+                <span className="font-mono text-[10px] text-mist-600">{String(report[section.key] ?? "").length} 字</span>
+              </div>
+              <p className="mt-1 text-[10px] leading-5 text-mist-600">{section.hint}</p>
+              <textarea
+                className={cn(
+                  "mt-3 min-h-[150px] w-full rounded-lg border border-line-strong bg-ink-950 px-3 py-2 text-xs leading-6 text-mist-200 outline-none focus:border-cyber-500/60",
+                  !can("report:submit") && "cursor-not-allowed opacity-70",
+                )}
+                value={String(report[section.key] ?? "")}
+                onChange={(event) => updateSection(section.key, event.target.value)}
+                readOnly={!can("report:submit")}
+                placeholder={`请输入${section.title.slice(2)}…`}
+              />
+            </div>
+          ))}
+        </div>
+        {!reportReady ? (
+          <p className="px-5 pb-4 text-[11px] text-amber-400">四段内容均需不少于 10 个字符才可提交。</p>
+        ) : null}
+      </Panel>
+
+      <Panel className="print-report">
+        <PanelHeader
+          title="末页 · 签章区"
+          description="签章随报告归档；归档编号一经生成即固定，用于审计检索。"
+          actions={<Badge tone="jade">archive</Badge>}
+        />
+        <div className="grid gap-4 p-5 lg:grid-cols-[1.1fr_0.9fr]">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="演练队员签名">
+              <Input
+                value={report.signature?.name ?? user?.displayName ?? ""}
+                readOnly={!can("report:submit")}
+                onChange={(event) =>
+                  setReport((current) => ({
+                    ...current,
+                    signature: {
+                      name: event.target.value,
+                      org: current.signature?.org ?? "浩宇软件 安全部",
+                      signedAt: current.signature?.signedAt ?? new Date().toISOString(),
+                    },
+                  }))
+                }
+              />
+            </Field>
+            <Field label="所属单位">
+              <Input
+                value={report.signature?.org ?? "浩宇软件 安全部"}
+                readOnly={!can("report:submit")}
+                onChange={(event) =>
+                  setReport((current) => ({
+                    ...current,
+                    signature: {
+                      name: current.signature?.name ?? user?.displayName ?? "",
+                      org: event.target.value,
+                      signedAt: current.signature?.signedAt ?? new Date().toISOString(),
+                    },
+                  }))
+                }
+              />
+            </Field>
+            <div className="rounded-xl border border-line bg-ink-900/70 p-4">
+              <p className="text-[10px] text-mist-600">演练负责人复核</p>
+              <p className="mt-1 text-sm text-mist-100">{score?.detail.reportReviewed ? "已复核" : "待复核"}</p>
+              <p className="mt-1 font-mono text-[10px] text-mist-600">
+                报告分 {score?.reportScore.toFixed(2) ?? "0.00"} / 20
+              </p>
+              {can("report:review") ? (
+                <div className="mt-3 flex items-end gap-2">
+                  <Input
+                    value={reviewScore}
+                    onChange={(event) => setReviewScore(event.target.value)}
+                    className="h-8 w-20 text-xs"
+                    inputMode="numeric"
+                  />
+                  <Button size="sm" disabled={busy} onClick={submitReview}>
+                    提交复核
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+            <div className="rounded-xl border border-line bg-ink-900/70 p-4">
+              <p className="text-[10px] text-mist-600">合规审计员见证</p>
+              <p className="mt-1 text-sm text-mist-100">审计链只读</p>
+              <p className="mt-1 font-mono text-[10px] text-mist-600">归档编号 {archive}</p>
+              <p className="mt-1 font-mono text-[10px] text-mist-600">
+                签名时间 {formatDateTime(report.signature?.signedAt)}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-cyber-500/30 bg-cyber-500/5 p-4">
+            <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-cyber-300">archive stamp</p>
+            <p className="mt-3 font-mono text-xl text-mist-100">{archive}</p>
+            <div className="mt-3 space-y-1 font-mono text-[10px] leading-5 text-mist-500">
+              <p>场景 {manifest?.name ?? instance.sceneKey}</p>
+              <p>知识域 {manifest?.knowledgeDomain ?? "—"} / 深度 {manifest?.depth ?? "—"}</p>
+              <p>实例 {instance.id.slice(0, 8)} · 用时 {formatClock(elapsed)}</p>
+              <p>评分 {score ? score.total.toFixed(2) : "—"} · 加权 {summary.weighted.toFixed(1)}</p>
+            </div>
+            <div className="mt-4 border-t border-cyber-500/20 pt-3 text-[10px] leading-5 text-mist-600">
+              本页与报告四段合并归档；导出 HTML / PDF 时包含编号、得分、覆盖矩阵与签章。
+            </div>
+          </div>
+        </div>
+      </Panel>
+
+      <p className="text-center font-mono text-[10px] leading-5 text-mist-600">
+        归档编号规则 HYSL-AR-YYYYMMDD-NNN · 审计日志仅追加 · 评分封存后不可改写
+      </p>
+    </div>
+  );
+}

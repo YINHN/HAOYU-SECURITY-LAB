@@ -1,17 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, clearSession, loadSession, saveSession, type Session } from "./api";
+import { ROLE_LABELS, ROLE_LANDING } from "./roles";
+import { clearMockUser } from "./mock";
+import type { Role, User } from "./types";
 
-export type Role = "trainee" | "commander" | "auditor" | "admin" | "observer";
-
-export type User = {
-  id: string;
-  username: string;
-  displayName: string;
-  role: Role;
-  roleLabel: string;
-  status: string;
-  lastLoginAt?: string;
-};
+export type { Role, User };
 
 type LoginResponse = {
   token: Session;
@@ -23,9 +16,10 @@ type AuthState = {
   user: User | null;
   grants: string[];
   loading: boolean;
-  login: (username: string, password: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
   can: (permission: string) => boolean;
+  landing: string;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -45,11 +39,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const data = await api.get<{ user: User; grants: string[] }>("/api/v1/auth/me");
         if (!cancelled) {
-          setUser(data.user);
+          setUser({
+            ...data.user,
+            roleLabel: data.user.roleLabel ?? ROLE_LABELS[data.user.role] ?? data.user.role,
+          });
           setGrants(data.grants ?? []);
         }
       } catch {
         clearSession();
+        clearMockUser();
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -69,8 +67,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (username: string, password: string) => {
     const data = await api.post<LoginResponse>("/api/v1/auth/login", { username, password });
     saveSession(data.token);
-    setUser(data.user);
+    const nextUser: User = {
+      ...data.user,
+      roleLabel: data.user.roleLabel ?? ROLE_LABELS[data.user.role] ?? data.user.role,
+    };
+    setUser(nextUser);
     setGrants(data.grants ?? []);
+    return nextUser;
   }, []);
 
   const logout = useCallback(async () => {
@@ -83,6 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // 登出失败不阻塞本地清理
     } finally {
       clearSession();
+      clearMockUser();
       setUser(null);
       setGrants([]);
     }
@@ -90,9 +94,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const can = useCallback((permission: string) => grants.includes(permission), [grants]);
 
+  const landing = user ? ROLE_LANDING[user.role] ?? "/console" : "/login";
+
   const value = useMemo<AuthState>(
-    () => ({ user, grants, loading, login, logout, can }),
-    [user, grants, loading, login, logout, can],
+    () => ({ user, grants, loading, login, logout, can, landing }),
+    [user, grants, loading, login, logout, can, landing],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
