@@ -62,6 +62,8 @@ main() {
 
   step "确保数据目录存在"
   ensure_data_dirs
+  ensure_env_default "${HYSL_ETC}/hysl.env" "HYSL_STORAGE_RECORDING_DIR" "${HYSL_DATA}/recordings"
+  ensure_env_default "${HYSL_ETC}/hysl.env" "HYSL_RECORDING_RETENTION" "720h"
   log "数据目录：${HYSL_DATA}（含 recordings）"
 
   PREV_DIR="$(readlink -f "${HYSL_CURRENT}")"

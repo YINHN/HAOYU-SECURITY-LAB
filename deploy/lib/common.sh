@@ -241,6 +241,8 @@ ensure_secrets() {
     ensure_role_secret "${env_file}" "TRAINEE" "trainee1"
     ensure_role_secret "${env_file}" "AUDITOR" "auditor1"
     ensure_role_secret "${env_file}" "OBSERVER" "observer1"
+    ensure_env_default "${env_file}" "HYSL_STORAGE_RECORDING_DIR" "${HYSL_DATA}/recordings"
+    ensure_env_default "${env_file}" "HYSL_RECORDING_RETENTION" "720h"
   else
     step "生成运行密钥与配置"
     local backup_suffix
@@ -432,6 +434,15 @@ set_env_kv() {
     sed -i "s|^${key}=.*|${key}=${value}|" "${file}"
   else
     printf '%s=%s\n' "${key}" "${value}" >> "${file}"
+  fi
+}
+
+# 仅在 env 文件缺少该键时追加，保留用户已有配置
+ensure_env_default() {
+  local file="$1" key="$2" value="$3"
+  if ! grep -q "^${key}=" "${file}"; then
+    printf '%s=%s\n' "${key}" "${value}" >> "${file}"
+    log "已补充 ${key}=${value}"
   fi
 }
 
