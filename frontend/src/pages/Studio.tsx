@@ -234,6 +234,20 @@ export default function StudioPage() {
                   </Button>
                   <Button
                     size="sm"
+                    variant="ghost"
+                    disabled={busy || version.state !== "deprecated"}
+                    title="仅曾上架且已下架的历史版本可回滚"
+                    onClick={() =>
+                      run(async () => {
+                        await api.post(`/api/v1/scenes/versions/${version.id}/rollback`);
+                        return `v${version.semver} 已回滚上架，流量原子切换`;
+                      })
+                    }
+                  >
+                    回滚
+                  </Button>
+                  <Button
+                    size="sm"
                     variant="danger"
                     disabled={busy || version.state === "deprecated"}
                     onClick={() =>

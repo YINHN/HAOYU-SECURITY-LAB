@@ -115,6 +115,21 @@ func (db *DB) objectivesByVersionIDs(ctx context.Context, ids []uuid.UUID) (map[
 	return out, rows.Err()
 }
 
+// TargetByVersionAndKey 按版本与靶标 key 查询，用于校验作业通道。
+func (db *DB) TargetByVersionAndKey(ctx context.Context, versionID uuid.UUID, key string) (*Target, error) {
+	var t Target
+	err := db.pool.QueryRow(ctx, `SELECT id, scene_version_id, key, name, image, scheme, internal_port, network, channel, healthcheck
+		FROM targets WHERE scene_version_id = $1 AND key = $2`, versionID, key).
+		Scan(&t.ID, &t.SceneVersionID, &t.Key, &t.Name, &t.Image, &t.Scheme, &t.InternalPort, &t.Network, &t.Channel, &t.Healthcheck)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return &t, nil
+}
+
 // SceneByKey 按场景 key 查询。
 func (db *DB) SceneByKey(ctx context.Context, key string) (*Scene, error) {
 	return scanScene(db.pool.QueryRow(ctx, `SELECT `+sceneColumns+` FROM scenes WHERE key = $1`, key))
@@ -311,6 +326,41 @@ func (db *DB) PublishVersion(ctx context.Context, versionID uuid.UUID, semver st
 				return ErrNotFound
 			}
 			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE scene_versions SET state = 'deprecated'
+			WHERE scene_id = $1 AND state = 'published' AND id <> $2`, sceneID, versionID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE scene_versions SET state = 'published', gray_percent = 0, published_at = now(), promoted_at = now()
+			WHERE id = $1`, versionID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE scenes SET status = 'published', current_version = $2, updated_at = now() WHERE id = $1`, sceneID, semver)
+		return err
+	})
+}
+
+// RollbackVersion 将线上版本回滚到某个曾上架的历史版本。
+// 仅 published_at 非空的 deprecated 版本可回滚；当前 published 自动降级为 deprecated，流量原子切换。
+func (db *DB) RollbackVersion(ctx context.Context, versionID uuid.UUID) error {
+	return db.InTx(ctx, func(tx pgx.Tx) error {
+		var sceneID uuid.UUID
+		var semver, state, sceneStatus string
+		var publishedAt *time.Time
+		if err := tx.QueryRow(ctx, `SELECT sv.scene_id, sv.semver, sv.state, sv.published_at, s.status
+			FROM scene_versions sv JOIN scenes s ON s.id = sv.scene_id
+			WHERE sv.id = $1 FOR UPDATE`, versionID).
+			Scan(&sceneID, &semver, &state, &publishedAt, &sceneStatus); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		if sceneStatus == "offline" {
+			return ErrConflict
+		}
+		if state != VersionDeprecated || publishedAt == nil {
+			return ErrConflict
 		}
 		if _, err := tx.Exec(ctx, `UPDATE scene_versions SET state = 'deprecated'
 			WHERE scene_id = $1 AND state = 'published' AND id <> $2`, sceneID, versionID); err != nil {

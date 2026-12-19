@@ -105,19 +105,19 @@ func (a *Authorization) Effective(now time.Time) bool {
 
 // Scene 是场景元数据。
 type Scene struct {
-	ID              uuid.UUID  `json:"id"`
-	Key             string     `json:"key"`
-	Name            string     `json:"name"`
-	Type            string     `json:"type"`
-	KnowledgeDomain string     `json:"knowledgeDomain"`
-	Depth           string     `json:"depth"`
-	Summary         string     `json:"summary"`
-	SkillPoints     []string   `json:"skillPoints"`
-	AttackPath      []byte     `json:"attackPath"`
-	Status          string     `json:"status"`
-	CurrentVersion  *string    `json:"currentVersion,omitempty"`
-	CreatedAt       time.Time  `json:"createdAt"`
-	UpdatedAt       time.Time  `json:"updatedAt"`
+	ID              uuid.UUID `json:"id"`
+	Key             string    `json:"key"`
+	Name            string    `json:"name"`
+	Type            string    `json:"type"`
+	KnowledgeDomain string    `json:"knowledgeDomain"`
+	Depth           string    `json:"depth"`
+	Summary         string    `json:"summary"`
+	SkillPoints     []string  `json:"skillPoints"`
+	AttackPath      []byte    `json:"attackPath"`
+	Status          string    `json:"status"`
+	CurrentVersion  *string   `json:"currentVersion,omitempty"`
+	CreatedAt       time.Time `json:"createdAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
 }
 
 // SceneVersion 是场景的语义化版本。
@@ -232,6 +232,21 @@ type Report struct {
 	ReviewedBy  *uuid.UUID `json:"reviewedBy,omitempty"`
 	ReviewScore *float64   `json:"reviewScore,omitempty"`
 	ReviewedAt  *time.Time `json:"reviewedAt,omitempty"`
+	ArchiveNo   *string    `json:"archiveNo,omitempty"`
+	ArchivedAt  *time.Time `json:"archivedAt,omitempty"`
+	HTMLPath    *string    `json:"-"`
+	PDFPath     *string    `json:"-"`
+	ExportedAt  *time.Time `json:"exportedAt,omitempty"`
+}
+
+// Violation 是禁止行为违规记录，由演练负责人复核裁定。
+type Violation struct {
+	ID         uuid.UUID `json:"id"`
+	InstanceID uuid.UUID `json:"instanceId"`
+	ActorID    uuid.UUID `json:"actorId"`
+	Action     string    `json:"action"`
+	Detail     string    `json:"detail"`
+	OccurredAt time.Time `json:"occurredAt"`
 }
 
 // ScoreSheet 是评分明细。

@@ -68,6 +68,7 @@ const (
 	PermScoreAll       Permission = "score:read:all"
 	PermReportSubmit   Permission = "report:submit"
 	PermReportReview   Permission = "report:review"
+	PermReportExport   Permission = "report:export"
 	PermAuditRead      Permission = "audit:read"
 	PermUserManage     Permission = "user:manage"
 	PermMetricsRead    Permission = "metrics:read"
@@ -78,13 +79,14 @@ const (
 // 注意：审计日志没有任何写权限，管理员同样只读。
 var rolePermissions = map[Role]map[Permission]struct{}{
 	RoleTrainee: {
-		PermSceneRead:    {},
-		PermAuthzRead:    {},
-		PermExerciseRead: {},
+		PermSceneRead:      {},
+		PermAuthzRead:      {},
+		PermExerciseRead:   {},
 		PermInstanceCreate: {},
-		PermTerminal:     {},
-		PermScoreSelf:    {},
-		PermReportSubmit: {},
+		PermTerminal:       {},
+		PermScoreSelf:      {},
+		PermReportSubmit:   {},
+		PermReportExport:   {},
 	},
 	RoleCommander: {
 		PermSceneRead:      {},
@@ -100,6 +102,7 @@ var rolePermissions = map[Role]map[Permission]struct{}{
 		PermScoreAll:       {},
 		PermReportSubmit:   {},
 		PermReportReview:   {},
+		PermReportExport:   {},
 		PermMetricsRead:    {},
 	},
 	RoleAuditor: {
@@ -108,6 +111,7 @@ var rolePermissions = map[Role]map[Permission]struct{}{
 		PermExerciseRead: {},
 		PermAuditRead:    {},
 		PermScoreAll:     {},
+		PermReportExport: {},
 		PermMetricsRead:  {},
 	},
 	RoleAdmin: {
@@ -118,6 +122,7 @@ var rolePermissions = map[Role]map[Permission]struct{}{
 		PermInstanceAll:  {},
 		PermTerminal:     {},
 		PermScoreAll:     {},
+		PermReportExport: {},
 		PermAuditRead:    {},
 		PermUserManage:   {},
 		PermMetricsRead:  {},

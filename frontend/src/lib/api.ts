@@ -133,3 +133,40 @@ export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   return "未知错误";
 }
+
+// downloadFile 携带访问令牌下载归档文件（HTML/PDF），401 时先尝试刷新令牌。
+export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  const doFetch = (token?: string) =>
+    fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+  let response = await doFetch(loadSession()?.accessToken);
+  if (response.status === 401 && loadSession()) {
+    if (await refreshSession()) {
+      response = await doFetch(loadSession()?.accessToken);
+    }
+  }
+  if (!response.ok) {
+    let code = `HTTP-${response.status}`;
+    let message = `下载失败（HTTP ${response.status}）`;
+    const contentType = response.headers.get("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      const payload = (await response.json()) as Envelope<unknown>;
+      code = payload.code ?? code;
+      message = payload.message ?? message;
+    }
+    throw new ApiError(code, message, response.status);
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  const filename = match?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}

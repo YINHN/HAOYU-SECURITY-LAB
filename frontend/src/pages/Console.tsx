@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { TerminalPanel } from "../components/Terminal";
 import { Badge, Button, Empty, ErrorNote, Field, Input, Panel, PanelHeader, Select, Stat, cn } from "../components/ui";
-import { api, errorMessage } from "../lib/api";
+import { ApiError, api, downloadFile, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import {
   authorizationStatusLabels,
@@ -42,6 +42,7 @@ type InstanceRow = {
   expiresAt: string;
   createdAt: string;
   destroyReason?: string | null;
+  jumpboxAvailable?: boolean;
 };
 
 type AuthorizationRow = {
@@ -71,6 +72,37 @@ type ScoreRow = {
   detail?: Record<string, unknown>;
 };
 
+type PreflightCheck = { key: string; label: string; passed: boolean; detail: string };
+
+type PreflightResult = {
+  exerciseId: string;
+  sceneKey: string;
+  passed: boolean;
+  checks: PreflightCheck[];
+  targets: string[];
+};
+
+type ReportRow = {
+  id: string;
+  content: Record<string, unknown>;
+  submittedAt: string;
+  reviewScore?: number | null;
+  archiveNo?: string | null;
+  archivedAt?: string | null;
+  exportedAt?: string | null;
+  htmlUrl?: string;
+  pdfUrl?: string;
+};
+
+type JumpboxCredentials = {
+  host: string;
+  port: string;
+  username: string;
+  password: string;
+  sshCommand: string;
+  expiresAt: string;
+};
+
 export default function ConsolePage() {
   const { can, user } = useAuth();
   const [tab, setTab] = useState<"range" | "authz">("range");
@@ -85,7 +117,13 @@ export default function ConsolePage() {
   const [flagObjective, setFlagObjective] = useState("");
   const [flagValue, setFlagValue] = useState("");
   const [reportTarget, setReportTarget] = useState<InstanceRow | null>(null);
-  const [reportText, setReportText] = useState("");
+  const [reportRow, setReportRow] = useState<ReportRow | null>(null);
+  const [reportSummary, setReportSummary] = useState("");
+  const [reportAttackPath, setReportAttackPath] = useState("");
+  const [reportEvidence, setReportEvidence] = useState("");
+  const [reportRemediation, setReportRemediation] = useState("");
+  const [preflight, setPreflight] = useState<PreflightResult | null>(null);
+  const [jumpbox, setJumpbox] = useState<{ instance: InstanceRow; credentials: JumpboxCredentials } | null>(null);
   const [score, setScore] = useState<{ instance: InstanceRow; row: ScoreRow } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -173,6 +211,59 @@ export default function ConsolePage() {
     }
   }
 
+  // 开局前先展示服务端合规检查，全部通过后才允许创建实例。
+  async function openPreflight() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const data = await api.get<{ preflight: PreflightResult }>(
+        `/api/v1/exercises/${exerciseId}/preflight?sceneKey=${encodeURIComponent(sceneKey)}`,
+      );
+      setPreflight(data.preflight);
+    } catch (preflightError) {
+      setError(errorMessage(preflightError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openReport(instance: InstanceRow) {
+    setReportTarget(instance);
+    setReportRow(null);
+    setReportSummary("");
+    setReportAttackPath("");
+    setReportEvidence("");
+    setReportRemediation("");
+    try {
+      const data = await api.get<{ report: ReportRow }>(`/api/v1/instances/${instance.id}/report`);
+      setReportRow(data.report);
+      const content = data.report.content ?? {};
+      setReportSummary(textValue(content.summary));
+      setReportAttackPath(textValue(content.attackPath));
+      setReportEvidence(textValue(content.evidence));
+      setReportRemediation(textValue(content.remediation));
+    } catch (loadError) {
+      if (!(loadError instanceof ApiError) || loadError.status !== 404) {
+        setError(errorMessage(loadError));
+      }
+    }
+  }
+
+  async function exportReport(instance: InstanceRow) {
+    return run(async () => {
+      const data = await api.post<{ export: { archiveNo: string; htmlUrl: string; pdfUrl: string } }>(
+        `/api/v1/instances/${instance.id}/report/export`,
+      );
+      setReportRow((previous) =>
+        previous
+          ? { ...previous, archiveNo: data.export.archiveNo, htmlUrl: data.export.htmlUrl, pdfUrl: data.export.pdfUrl }
+          : previous,
+      );
+      return `报告已归档：${data.export.archiveNo}`;
+    });
+  }
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -242,14 +333,9 @@ export default function ConsolePage() {
               <div className="flex items-end">
                 <Button
                   disabled={busy || !exerciseId || !sceneKey || !can("instance:create")}
-                  onClick={() =>
-                    run(async () => {
-                      await api.post("/api/v1/instances", { exerciseId, sceneKey });
-                      return "实例创建成功，正在编排容器";
-                    })
-                  }
+                  onClick={openPreflight}
                 >
-                  创建实例
+                  开局前校验
                 </Button>
               </div>
             </div>
@@ -300,6 +386,22 @@ export default function ConsolePage() {
                     >
                       浏览器终端
                     </Button>
+                    {instance.jumpboxAvailable ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={instance.status !== "running"}
+                        onClick={() =>
+                          run(async () => {
+                            const data = await api.get<JumpboxCredentials>(`/api/v1/instances/${instance.id}/jumpbox`);
+                            setJumpbox({ instance, credentials: data });
+                            return undefined;
+                          })
+                        }
+                      >
+                        跳板机凭证
+                      </Button>
+                    ) : null}
                     <Button size="sm" variant="ghost" disabled={instance.status !== "running"} onClick={() => {
                       setFlagTarget(instance);
                       setFlagObjective(objectiveOptions[0]?.key ?? "");
@@ -307,8 +409,8 @@ export default function ConsolePage() {
                     }}>
                       提交关卡
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => { setReportTarget(instance); setReportText(""); }}>
-                      报告
+                    <Button size="sm" variant="ghost" onClick={() => openReport(instance)}>
+                      报告与归档
                     </Button>
                     <Button
                       size="sm"
@@ -331,12 +433,42 @@ export default function ConsolePage() {
                       onClick={() =>
                         run(async () => {
                           await api.post(`/api/v1/instances/${instance.id}/stop`);
-                          return "实例已停止";
+                          return "实例已停止，容器保留以便复盘";
                         })
                       }
                     >
                       停止
                     </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={instance.status !== "stopped"}
+                      onClick={() =>
+                        run(async () => {
+                          await api.post(`/api/v1/instances/${instance.id}/start`);
+                          return "实例已重新启动";
+                        })
+                      }
+                    >
+                      启动
+                    </Button>
+                    {can("exercise:manage") && instance.status !== "destroyed" ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          const action = window.prompt("违规行为（如：访问授权网段外资产）");
+                          if (!action) return;
+                          const detail = window.prompt("补充说明（可选）", "") ?? "";
+                          run(async () => {
+                            await api.post(`/api/v1/instances/${instance.id}/violations`, { action, detail });
+                            return "违规已记录，扣分与评分已重算";
+                          });
+                        }}
+                      >
+                        记录违规
+                      </Button>
+                    ) : null}
                     <Button
                       size="sm"
                       variant="danger"
@@ -487,6 +619,85 @@ export default function ConsolePage() {
         <TerminalPanel instanceId={terminal.id} sceneKey={terminal.sceneKey} onClose={() => setTerminal(null)} />
       ) : null}
 
+      {preflight ? (
+        <Modal title={`开局前校验 · ${preflight.sceneKey}`} onClose={() => setPreflight(null)}>
+          <div className="space-y-2">
+            {preflight.checks.map((check) => (
+              <div key={check.key} className="flex gap-3 rounded-lg border border-line bg-ink-850 px-3 py-2">
+                <Badge tone={check.passed ? "jade" : "rose"}>{check.passed ? "通过" : "阻断"}</Badge>
+                <div className="min-w-0">
+                  <p className="text-xs text-mist-100">{check.label}</p>
+                  <p className="mt-0.5 text-[11px] leading-5 text-mist-500">{check.detail}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <span className={`text-xs ${preflight.passed ? "text-jade-400" : "text-rose-400"}`}>
+              {preflight.passed ? "全部合规检查通过" : "存在阻断项，服务端将拒绝开局"}
+            </span>
+            <Button
+              disabled={busy || !preflight.passed}
+              onClick={() =>
+                run(async () => {
+                  await api.post("/api/v1/instances", { exerciseId: preflight.exerciseId, sceneKey: preflight.sceneKey });
+                  setPreflight(null);
+                  return "实例创建成功，正在编排容器";
+                })
+              }
+            >
+              确认开局
+            </Button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {jumpbox ? (
+        <Modal title={`跳板机凭证 · ${jumpbox.instance.sceneKey}`} onClose={() => setJumpbox(null)}>
+          <dl className="space-y-2 text-xs">
+            {[
+              ["主机", jumpbox.credentials.host],
+              ["端口", jumpbox.credentials.port],
+              ["用户名", jumpbox.credentials.username],
+              ["口令", jumpbox.credentials.password],
+              ["到期", formatDateTime(jumpbox.credentials.expiresAt)],
+            ].map(([label, value]) => (
+              <div key={label} className="flex justify-between gap-4 rounded-lg border border-line bg-ink-850 px-3 py-2">
+                <dt className="text-mist-500">{label}</dt>
+                <dd className="font-mono text-mist-100">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <pre className="mt-3 overflow-auto rounded-lg border border-line bg-ink-900 p-3 font-mono text-[11px] text-cyber-300">
+            {jumpbox.credentials.sshCommand}
+          </pre>
+          <div className="mt-3 flex gap-2">
+            <Button
+              size="sm"
+              onClick={() => {
+                navigator.clipboard?.writeText(jumpbox.credentials.sshCommand);
+                setNotice("SSH 命令已复制到剪贴板");
+              }}
+            >
+              复制命令
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                navigator.clipboard?.writeText(jumpbox.credentials.password);
+                setNotice("跳板机口令已复制到剪贴板");
+              }}
+            >
+              复制口令
+            </Button>
+          </div>
+          <p className="mt-3 text-[11px] leading-5 text-mist-600">
+            跳板机凭证与浏览器终端共用同一过程留痕；凭证随实例到期自动失效。
+          </p>
+        </Modal>
+      ) : null}
+
       {flagTarget ? (
         <Modal title={`提交关卡 · ${flagTarget.sceneKey}`} onClose={() => setFlagTarget(null)}>
           <div className="space-y-3">
@@ -530,27 +741,89 @@ export default function ConsolePage() {
       {reportTarget ? (
         <Modal title={`演练报告 · ${reportTarget.sceneKey}`} onClose={() => setReportTarget(null)}>
           <div className="space-y-3">
-            <Field label="报告正文" hint="建议包含攻击路径、关键证据、修复建议；提交后由演练负责人复核给分。">
+            {reportRow?.archiveNo ? (
+              <div className="rounded-lg border border-jade-400/30 bg-jade-400/10 px-3 py-2.5">
+                <p className="text-[11px] text-mist-500">归档编号</p>
+                <p className="font-mono text-sm text-jade-400">{reportRow.archiveNo}</p>
+                <p className="mt-1 text-[11px] text-mist-500">
+                  提交 {formatDateTime(reportRow.submittedAt)} · 复核分{" "}
+                  {reportRow.reviewScore == null ? "待复核" : reportRow.reviewScore}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    disabled={busy || !reportRow.htmlUrl}
+                    onClick={() => downloadFile(reportRow.htmlUrl!, `${reportRow.archiveNo}.html`).catch((error) => setError(errorMessage(error)))}
+                  >
+                    下载 HTML
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy || !reportRow.pdfUrl}
+                    onClick={() => downloadFile(reportRow.pdfUrl!, `${reportRow.archiveNo}.pdf`).catch((error) => setError(errorMessage(error)))}
+                  >
+                    下载 PDF
+                  </Button>
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => exportReport(reportTarget)}>
+                    重新导出
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+            <Field label="概述" hint="简要说明本次演练的目标、结果与结论（≥10 字）。">
               <textarea
-                className="min-h-[160px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
-                value={reportText}
-                onChange={(event) => setReportText(event.target.value)}
+                className="min-h-[72px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
+                value={reportSummary}
+                onChange={(event) => setReportSummary(event.target.value)}
               />
             </Field>
-            <Button
-              disabled={busy || reportText.trim().length < 10}
-              onClick={() =>
-                run(async () => {
-                  await api.post(`/api/v1/instances/${reportTarget.id}/report`, {
-                    content: { summary: reportText, submittedAt: new Date().toISOString() },
-                  });
-                  setReportTarget(null);
-                  return "报告已提交，等待复核";
-                })
-              }
-            >
-              提交报告
-            </Button>
+            <Field label="攻击路径" hint="按阶段记录侦察、利用、后渗透与权限维持。">
+              <textarea
+                className="min-h-[64px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
+                value={reportAttackPath}
+                onChange={(event) => setReportAttackPath(event.target.value)}
+              />
+            </Field>
+            <Field label="关键证据" hint="命令回显、文件内容、关卡 flag 等可复核证据。">
+              <textarea
+                className="min-h-[64px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
+                value={reportEvidence}
+                onChange={(event) => setReportEvidence(event.target.value)}
+              />
+            </Field>
+            <Field label="修复建议" hint="针对暴露面给出可执行的加固建议。">
+              <textarea
+                className="min-h-[64px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
+                value={reportRemediation}
+                onChange={(event) => setReportRemediation(event.target.value)}
+              />
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                disabled={busy || reportSummary.trim().length < 10}
+                onClick={() =>
+                  run(async () => {
+                    const data = await api.post<{ report: ReportRow }>(`/api/v1/instances/${reportTarget.id}/report`, {
+                      content: {
+                        summary: reportSummary,
+                        attackPath: reportAttackPath,
+                        evidence: reportEvidence,
+                        remediation: reportRemediation,
+                        submittedAt: new Date().toISOString(),
+                      },
+                    });
+                    setReportRow(data.report);
+                    return `报告已提交并归档：${data.report.archiveNo ?? "编号生成中"}`;
+                  })
+                }
+              >
+                提交报告
+              </Button>
+              <Button variant="ghost" disabled={busy || !reportRow} onClick={() => exportReport(reportTarget)}>
+                生成归档文件
+              </Button>
+            </div>
           </div>
         </Modal>
       ) : null}
@@ -583,6 +856,15 @@ export default function ConsolePage() {
       ) : null}
     </div>
   );
+}
+
+function textValue(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => (typeof item === "string" ? item : JSON.stringify(item))).join("\n");
+  }
+  if (value == null) return "";
+  return JSON.stringify(value, null, 2);
 }
 
 function Modal({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {

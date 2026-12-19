@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-VERSION ?= 0.5.0
+VERSION ?= 1.0.0
 GO ?= go
 NPM ?= npm
 BIN_DIR := bin

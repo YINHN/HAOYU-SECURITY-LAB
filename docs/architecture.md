@@ -1,4 +1,4 @@
-# 浩宇攻防实验室 · 架构设计（v0.5）
+# 浩宇攻防实验室 · 架构设计（V1.0）
 
 > 范围：企业内部安全团队日常练兵的授权攻防靶场。本文覆盖技术选型、模块划分、数据模型与接口约定、单机部署与升级、工程规范，以及可运行骨架的落地情况。
 >
@@ -59,11 +59,13 @@
 
 ### 2.1 关键数据流
 
-1. **开局**：队员 → `POST /instances` → 校验演练 `active`、授权书 `signed` 且当前时间落在窗口内、参与人包含本人、靶标网段被授权网段覆盖 → 写 `pending` 记录 → 异步编排（创建容器 → 启动 → 解析宿主端口 → `running`）→ WebSocket 广播 `instance.running`。
-2. **作业**：`POST /instances/{id}/terminal-ticket` 换取 45 秒一次性票据 → `WS /ws/v1/terminal/{id}?ticket=` → 服务端 `docker exec`（TTY）双向桥接；打开/关闭写入过程记录。
-3. **评分**：`POST /instances/{id}/flags` → flag 哈希比对 → 记录提交（唯一约束去重）→ 重算评分明细并落库；报告复核后再次重算。
-4. **审计**：所有敏感动作写 `audit_logs`，写入前在事务内取 `pg_advisory_xact_lock`，读取链尾哈希计算本条哈希，保证单机严格串行、可验证。
-5. **场景上架**：`hysl pack` → `POST /scenes/packages` → 试跑 → 灰度 → 上架；每次状态变更后重建内存快照并原子替换，**不重启进程**。
+1. **开局前校验**：队员 → `GET /exercises/{id}/preflight?sceneKey=` → 逐项返回演练时间窗、授权书状态、授权时间窗、参与人、全部靶标网段、禁止行为声明六项结果；存在阻断项时不创建实例。
+2. **开局**：队员 → `POST /instances` → 复用同一套预检规则再校验一次（防绕过前端）→ 写 `pending` 记录 → 异步编排（创建容器 → 启动 → 解析宿主端口 → `running`）→ WebSocket 广播 `instance.running`。
+3. **作业**：`POST /instances/{id}/terminal-ticket` 换取 45 秒一次性票据 → `WS /ws/v1/terminal/{id}?ticket=` → 服务端 `docker exec`（TTY）双向桥接；跳板机通道走 `GET /instances/{id}/jumpbox` 下发凭证；两条通道均写入过程记录。
+4. **评分**：`POST /instances/{id}/flags` → flag 哈希比对 → 记录提交（唯一约束去重）→ 重算评分明细并落库；负责人记录禁止行为违规、复核报告后再次重算，封存后拒绝任何成绩变更。
+5. **复盘归档**：提交报告即分配归档编号 `HYSL-RPT-<YYYYMMDD>-<五位序号>`；导出时由服务端渲染同一份数据快照为 HTML 与 PDF，写入 `storage.report_dir`，并记录内容指纹。
+6. **审计**：所有敏感动作写 `audit_logs`，写入前在事务内取 `pg_advisory_xact_lock`，读取链尾哈希计算本条哈希，保证单机严格串行、可验证。
+7. **场景上架**：`hysl pack` → `POST /scenes/packages` → 试跑 → 灰度 → 上架/回滚；每次状态变更后重建内存快照并原子替换，**不重启进程**。
 
 ### 2.2 容量与性能假设
 
@@ -126,7 +128,8 @@ HAOYU-SECURITY-LAB/
 | `instances` | 实例 | `status` 七态；`expires_at ≤ min(实例 TTL, 演练结束, 授权结束)` |
 | `process_events` | 过程记录 | 双通道 `browser_terminal / jumpbox`；过程分与回放数据源 |
 | `submissions` | 关卡提交 | `(instance_id, objective_id, actor_id)` 唯一，防刷分 |
-| `reports` | 演练报告 | 复核分 0–100，重新提交会清空复核 |
+| `reports` | 演练报告 | 复核分 0–100，重新提交会清空复核；`archive_no` 全局唯一，`html_path/pdf_path` 指向归档文件 |
+| `compliance_violations` | 禁止行为违规 | 负责人复核裁定；按实例累计，直接进入扣分 |
 | `score_sheets` | 评分明细 | 公式各分项 + `detail jsonb`；`sealed_at` 后不可改写 |
 | `audit_logs` | 审计 | 触发器禁止 `UPDATE/DELETE/TRUNCATE`；`prev_hash → hash` 链式 |
 
@@ -136,6 +139,8 @@ HAOYU-SECURITY-LAB/
 - 当前时间必须同时落在演练窗口与授权窗口内。
 - 操作者必须在 `participants` 中。
 - 靶标声明的 `network` 必须被授权书某个 CIDR 覆盖（`target.network ⊆ authz.target_cidrs`），否则拒绝（`HYSL-AUTHZ-3003`）。
+- 授权书与场景都必须声明禁止行为；授权书是执行边界的唯一依据，场景模板措辞不同时不阻断，但在预检明细中提示「执行以授权书为准」。
+- 预检接口返回逐项结果，`POST /instances` 复用同一套规则二次校验，前端无法绕过；编排超时（默认 3×provision_timeout，最少 10 分钟）由清扫器置为 `failed`，避免占满配额。
 - 后台清扫器每 20 秒：过期授权 → `expired` → 销毁其全部实例 → 标记授权 `destroyed`；演练 `end_at` 到点自动 `closed` 并回收实例；实例 `expires_at` 到点强制销毁。**授权不存在续期接口。**
 
 **评分口径（`internal/scoring`，含单测）**
@@ -149,6 +154,13 @@ HAOYU-SECURITY-LAB/
 报告分（上限 20）= 复核分 / 100 × 20
 总分下限 0，保留两位小数，明细随评分单返回
 ```
+
+**报告归档（`reports` + `internal/report`）**
+
+- 首次提交报告时分配归档编号：`HYSL-RPT-<YYYYMMDD>-<五位全局序号>`；重提交保留原编号，但清空复核分。
+- 导出接口把演练、场景、授权、关卡、过程、违规、评分与报告正文组装为同一份快照，生成 HTML 与 PDF 两份文件；文件名即归档编号。
+- PDF 内嵌 Droid Sans Fallback（Apache-2.0）子集，离线环境无需系统字体；HTML 带打印样式。
+- 报告内容参与 SHA-256 指纹计算（不含生成时间），重复导出同一份归档得到相同指纹；`score_sheets.sealed_at` 后禁止再改分、提交关卡或报告。
 
 ---
 
@@ -178,19 +190,27 @@ HAOYU-SECURITY-LAB/
 | POST | `/api/v1/scenes/versions/{id}/gray` | `scene:publish` | 灰度 `{percent}`，按用户稳定分桶 |
 | POST | `/api/v1/scenes/versions/{id}/publish` | `scene:publish` | 上架，旧版本自动降级 |
 | POST | `/api/v1/scenes/versions/{id}/deprecate` | `scene:publish` | 版本下线 |
+| POST | `/api/v1/scenes/versions/{id}/rollback` | `scene:publish` | 回滚到曾上架的历史版本，流量原子切换 |
 | POST | `/api/v1/scenes/{key}/offline` | `scene:publish` | 场景整体下线 |
 | GET/POST | `/api/v1/authorizations` | `authz:read` / `authz:create` | 授权书列表 / 创建草稿 |
 | POST | `/api/v1/authorizations/{id}/sign` | `authz:sign` | 签署（写内容哈希） |
 | POST | `/api/v1/authorizations/{id}/revoke` | `authz:sign` | 撤销 |
 | GET/POST | `/api/v1/exercises` | `exercise:read` / `exercise:manage` | 演练列表 / 创建 |
 | POST | `/api/v1/exercises/{id}/activate` | `exercise:manage` | 开局（须已签署且在窗口内） |
+| GET | `/api/v1/exercises/{id}/preflight?sceneKey=` | `exercise:read` | 开局前六项合规检查（返回逐项结果） |
 | POST | `/api/v1/exercises/{id}/scores/seal` | `exercise:manage` | 封存评分 |
 | GET/POST | `/api/v1/instances` | `exercise:read` / `instance:create` | 实例列表 / 创建 |
 | POST | `/api/v1/instances/{id}/terminal-ticket` | `terminal:attach` | 换取终端票据 |
 | GET | `/api/v1/instances/{id}/jumpbox` | `terminal:attach` | 跳板机凭证（第二通道） |
 | POST | `/api/v1/instances/{id}/flags` | `instance:create` | 提交关卡 `{objective,value}` |
-| POST | `/api/v1/instances/{id}/report` | `report:submit` | 提交报告 |
+| POST | `/api/v1/instances/{id}/start` | 本人或 `instance:manage:all` | 启动已停止实例（保留容器便于复盘） |
+| POST | `/api/v1/instances/{id}/report` | `report:submit` | 提交报告并分配归档编号 |
+| GET | `/api/v1/instances/{id}/report` | `report:export` | 查看报告与归档状态 |
+| POST | `/api/v1/instances/{id}/report/export` | `report:export` | 生成 HTML/PDF 双份归档文件 |
+| GET | `/api/v1/instances/{id}/report/export/{html\|pdf}` | `report:export` | 下载归档文件（附件） |
 | POST | `/api/v1/instances/{id}/report/review` | `report:review` | 复核报告给分 |
+| POST | `/api/v1/instances/{id}/violations` | `exercise:manage` | 记录禁止行为违规并重算扣分 |
+| GET | `/api/v1/instances/{id}/violations` | 本人 / `instance:manage:all` | 违规记录列表 |
 | GET | `/api/v1/instances/{id}/score` | `score:read:self` | 评分明细 |
 | GET | `/api/v1/instances/{id}/process` | `score:read:self` | 过程记录（回放） |
 | POST | `/api/v1/realtime/ticket` | `metrics:read` | 事件通道票据 |
@@ -215,6 +235,7 @@ HAOYU-SECURITY-LAB/
 | `exercise:manage` | | ✓ | | | |
 | `instance:create` | ✓ | ✓ | | | |
 | `instance:manage:all` | | ✓ | | ✓ | |
+| `report:submit` / `report:export` | ✓ | ✓ | 仅 `report:export` | 仅 `report:export` | |
 | `audit:read` | | | ✓ | ✓ | |
 | `metrics:read` | | ✓ | ✓ | ✓ | ✓ |
 | `user:manage` / `studio:use` | | | | ✓ | |
@@ -269,21 +290,24 @@ HAOYU-SECURITY-LAB/
 
 ---
 
-## 8. 骨架落地与验证
+## 8. V1.0 验证结果
 
 | 验证项 | 结果 |
 | --- | --- |
 | `go build ./...` / `go vet ./...` | 通过（Go 1.27.1） |
-| `go test ./...` | 通过：auth（口令/JWT/权限矩阵）、scene（清单/打包/semver）、scoring（公式四组用例） |
-| 服务启动 | `hysl-server serve` 成功；`/healthz` 200，`/readyz` 报告 postgres/redis ok |
-| 数据库迁移 | 内嵌迁移自动执行，14 张表 + 审计不可变触发器 |
-| 演示数据 | `seed-demo` 导入示例场景并上架、签署授权书、开局演练 |
-| 登录与 RBAC | 五角色登录成功；队员调用上架接口返回 `HYSL-AUTH-2004` |
-| 合规守卫 | 运行时关闭时开局返回 `HYSL-INST-5003`；未上架场景返回 `HYSL-VAL-1002` |
-| 审计链 | 连续写入后 `/audit/verify` 返回 `valid=true` |
-| 前端构建 | `npm run build` 通过（Node 24.13.0），按路由拆包（门户首屏约 290 KB / gzip 91 KB） |
+| `go test ./...` | 通过：auth（口令/JWT/权限矩阵）、scene（清单/打包/semver）、scoring（公式四组用例）、instance（开局预检六项与措辞差异用例）、report（HTML/PDF 渲染与指纹） |
+| 数据库迁移 | 0001 + 0002 幂等执行成功，15 张表 + 审计不可变触发器 |
+| 端到端冒烟 | 嵌入式 PostgreSQL + miniredis 下 33 项全部通过：登录/RBAC、开局预检、运行时关闭拒绝开局、终端票据、跳板机凭证、报告提交与归档、HTML/PDF 下载、违规扣分、报告复核、场景上传/上架/回滚、授权到期强制销毁、审计链校验 |
+| 报告归档 | 归档编号 `HYSL-RPT-YYYYMMDD-NNNNN`；PDF 内嵌中文字体子集（约 30 KB/份）；同一快照重复导出指纹一致 |
+| 前端构建 | `npm run build` 通过（Node 22 验证，要求 Node ≥ 20），按路由拆包 |
 
-**尚未在骨架中联调的部分**：真实容器编排（当前验证环境无 Docker 守护进程，`runtime.driver=disabled`）、跳板机 SSH 镜像、K8s 之外的多机扩展。Docker 运行时通道已按 Engine API 实现（create/start/inspect/remove/exec+hijack），需在具备 Docker 的环境按 README 的冒烟步骤复核。
+**尚未在本地环境联调的部分**：真实 Docker 容器编排与 `docker exec` 终端（验证环境无 Docker 守护进程，`runtime.driver=disabled`）、跳板机 SSH 镜像、多机扩展。Docker 运行时已按 Engine API 实现（create/start/stop/inspect/remove/exec+hijack），需在具备 Docker 的目标机按 README 冒烟步骤复核。
+
+### 8.1 本次新增的迁移与接口
+
+- `0002_v1_reports.sql`：报告归档字段与序列、`compliance_violations` 表；纯增量，不影响旧版本二进制。
+- 新增接口：场景回滚、开局预检、实例启动、报告查看/导出/下载、违规记录；新增权限点 `report:export`。
+- 终端通道增加 1 MiB 读上限、90 秒读超时、25 秒 ping/pong 与写锁；跳板机凭证下发写入过程记录。
 
 ---
 
@@ -295,11 +319,12 @@ HAOYU-SECURITY-LAB/
 | 审计表仅追加带来长期增长 | 查询变慢、备份变大 | 按月分区 + 冷归档；`/audit/verify` 支持分段校验（当前支持 limit） |
 | 单机无 HA | 宿主机故障即中断 | 明确为演练环境可接受；备份脚本 + 15 分钟恢复演练；后续可扩展主备 |
 | 终端/跳板机全过程录屏级留痕 | 存储与时序压力 | 当前记录会话开闭与命令摘要；完整回放需产品确认留存周期 |
-| 禁止行为自动判定 | 扣分主观 | 当前由负责人复核裁定并写审计；后续接入网络流量与命令白名单规则（需场景侧声明） |
+| 禁止行为自动判定 | 扣分主观 | 当前由负责人通过违规记录接口裁定并写审计（直接进入扣分）；后续接入网络流量与命令白名单规则（需场景侧声明） |
+| 报告归档文件长期留存 | 磁盘增长 | 按归档编号命名、内容指纹可校验；建议接入对象存储与生命周期策略（待产品确认保留年限） |
 | 前端令牌存 localStorage | XSS 风险 | CSP 限制脚本源、无第三方脚本、短 TTL；后续可评估 BFF + HttpOnly Cookie |
 | 场景镜像供应链 | 恶意镜像风险 | 场景包 sha256 + 评审闸门；镜像需离线签名导入（待产品确认签名方案） |
 
-**待产品确认**：场景包镜像签名与 SBOM 要求、过程记录留存周期、报告模板字段、观察者可见数据范围（当前可看聚合指标与排行榜）、跨演练的队员能力画像。
+**待产品确认**：场景包镜像签名与 SBOM 要求、过程记录与报告归档留存周期、报告模板字段（当前为概述/攻击路径/证据/修复建议四段）、禁止行为文案与场景模板的对齐策略（当前不阻断、以授权书为准）、观察者可见数据范围（当前可看聚合指标与排行榜）、跨演练的队员能力画像。
 
 ---
 

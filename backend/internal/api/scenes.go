@@ -109,13 +109,13 @@ func (a *API) handleUploadScene(w http.ResponseWriter, r *http.Request) {
 		"semver": result.Version.Semver, "sha256": result.Package.SHA256, "size": result.Package.Size,
 	})
 	httpx.Write(w, r, http.StatusCreated, map[string]any{
-		"sceneId":   result.Scene.ID,
-		"sceneKey":  result.Scene.Key,
-		"versionId": result.Version.ID,
-		"semver":    result.Version.Semver,
-		"sha256":    result.Package.SHA256,
-		"size":      result.Package.Size,
-		"state":     result.Version.State,
+		"sceneId":    result.Scene.ID,
+		"sceneKey":   result.Scene.Key,
+		"versionId":  result.Version.ID,
+		"semver":     result.Version.Semver,
+		"sha256":     result.Package.SHA256,
+		"size":       result.Package.Size,
+		"state":      result.Version.State,
 		"objectives": len(result.Package.Manifest.Objectives),
 		"targets":    len(result.Package.Manifest.Targets),
 		"nextSteps":  []string{"POST /scenes/versions/{id}/trial", "POST /scenes/versions/{id}/gray", "POST /scenes/versions/{id}/publish"},
@@ -150,6 +150,13 @@ func (a *API) handlePublishScene(w http.ResponseWriter, r *http.Request) {
 func (a *API) handleDeprecateScene(w http.ResponseWriter, r *http.Request) {
 	a.mutateSceneVersion(w, r, "scene.deprecate", func(versionID uuid.UUID) error {
 		return a.publisher.Deprecate(r.Context(), versionID)
+	})
+}
+
+// handleRollbackScene 将线上版本回滚到某个曾上架的历史版本。
+func (a *API) handleRollbackScene(w http.ResponseWriter, r *http.Request) {
+	a.mutateSceneVersion(w, r, "scene.rollback", func(versionID uuid.UUID) error {
+		return a.publisher.Rollback(r.Context(), versionID)
 	})
 }
 

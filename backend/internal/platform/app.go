@@ -26,20 +26,29 @@ import (
 
 // App 是平台运行实例。
 type App struct {
-	cfg        *config.Config
-	log        *slog.Logger
-	db         *store.DB
-	rdb        *redis.Client
-	hub        *realtime.Hub
-	registry   *scene.Registry
-	instances  *instance.Service
-	server     *http.Server
-	cancel     context.CancelFunc
-	version    string
+	cfg       *config.Config
+	log       *slog.Logger
+	db        *store.DB
+	rdb       *redis.Client
+	hub       *realtime.Hub
+	registry  *scene.Registry
+	instances *instance.Service
+	server    *http.Server
+	cancel    context.CancelFunc
+	version   string
 }
 
 // New 装配所有组件。任何依赖失败都会返回错误，由 main 决定退出码。
 func New(ctx context.Context, cfg *config.Config, version string) (*App, error) {
+	// 后台协程（sweeper / 场景快照）绑定独立可取消上下文，Close 时统一退出。
+	runCtx, cancel := context.WithCancel(ctx)
+	ready := false
+	defer func() {
+		if !ready {
+			cancel()
+		}
+	}()
+
 	logger := observability.NewLogger(cfg.Log)
 	for _, dir := range []string{cfg.Storage.Root, cfg.Storage.PackageDir, cfg.Storage.ReportDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -87,7 +96,7 @@ func New(ctx context.Context, cfg *config.Config, version string) (*App, error) 
 	if err := registry.Reload(ctx); err != nil {
 		logger.Warn("initial scene registry load failed", "error", err)
 	}
-	registry.StartWatcher(ctx, 30*time.Second)
+	registry.StartWatcher(runCtx, 30*time.Second)
 
 	rt, err := buildRuntime(cfg, logger)
 	if err != nil {
@@ -103,8 +112,8 @@ func New(ctx context.Context, cfg *config.Config, version string) (*App, error) 
 	hub := realtime.NewHub(logger)
 	tickets := realtime.NewTickets(rdb, cfg.Auth.TicketTTL.Std())
 	publisher := scene.NewPublisher(db, registry, cfg.Storage.PackageDir, logger)
-	instances := instance.NewService(db, rt, registry, hub, cfg.Runtime, cfg.Scoring, logger)
-	instances.StartSweeper(ctx)
+	instances := instance.NewService(db, rt, registry, hub, cfg.Runtime, cfg.Scoring, cfg.Storage.ReportDir, logger)
+	instances.StartSweeper(runCtx)
 
 	handler := api.New(api.Deps{
 		Config: cfg, Logger: logger, DB: db, Auth: authService, Registry: registry,
@@ -112,8 +121,6 @@ func New(ctx context.Context, cfg *config.Config, version string) (*App, error) 
 		Runtime: rt, Version: version,
 	}).Router()
 
-	// cancel 用于在 Close 时终止后台协程（sweeper / registry watcher）。
-	_, cancel := context.WithCancel(context.Background())
 	app := &App{
 		cfg: cfg, log: logger, db: db, rdb: rdb, hub: hub, registry: registry,
 		instances: instances, cancel: cancel, version: version,
@@ -126,6 +133,7 @@ func New(ctx context.Context, cfg *config.Config, version string) (*App, error) 
 			IdleTimeout:       cfg.HTTP.IdleTimeout.Std(),
 		},
 	}
+	ready = true
 	return app, nil
 }
 

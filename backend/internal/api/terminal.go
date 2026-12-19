@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -72,6 +73,33 @@ func (a *API) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = conn.Close() }()
+	conn.SetReadLimit(1 << 20)
+	_ = conn.SetReadDeadline(time.Now().Add(90 * time.Second))
+	conn.SetPongHandler(func(string) error {
+		return conn.SetReadDeadline(time.Now().Add(90 * time.Second))
+	})
+	// 终端输出与错误消息共用一条写通道，避免并发写坏帧。
+	var writeMu sync.Mutex
+	write := func(messageType int, payload []byte) error {
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		return conn.WriteMessage(messageType, payload)
+	}
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		ticker := time.NewTicker(25 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+				_ = conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(10*time.Second))
+			}
+		}
+	}()
 
 	session, err := a.rt.Exec(r.Context(), *item.ContainerID, runtime.ExecOptions{Cols: 120, Rows: 32})
 	if err != nil {
@@ -101,6 +129,7 @@ func (a *API) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return
 			}
+			_ = conn.SetReadDeadline(time.Now().Add(90 * time.Second))
 			if messageType == websocket.TextMessage && len(payload) > 0 && payload[0] == '{' {
 				var command struct {
 					Type string `json:"type"`
@@ -130,7 +159,7 @@ func (a *API) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 		for {
 			n, err := session.Read(buffer)
 			if n > 0 {
-				if writeErr := conn.WriteMessage(websocket.BinaryMessage, buffer[:n]); writeErr != nil {
+				if writeErr := write(websocket.BinaryMessage, buffer[:n]); writeErr != nil {
 					return
 				}
 			}

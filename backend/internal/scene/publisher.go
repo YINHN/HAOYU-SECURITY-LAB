@@ -152,6 +152,24 @@ func (p *Publisher) Publish(ctx context.Context, versionID uuid.UUID) error {
 	return nil
 }
 
+// Rollback 回滚到曾上架的历史版本；仅 deprecated 且已发布过的版本可回滚。
+func (p *Publisher) Rollback(ctx context.Context, versionID uuid.UUID) error {
+	if err := p.db.RollbackVersion(ctx, versionID); err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			return httpx.New(httpx.CodeSceneState, map[string]string{
+				"hint": "仅已下架且曾上架的历史版本可回滚，场景下线状态不可回滚",
+			})
+		}
+		return err
+	}
+	if err := p.registry.Reload(ctx); err != nil {
+		p.log.Error("registry reload failed after rollback", "error", err)
+		return httpx.Wrap(httpx.CodeInternal, fmt.Errorf("回滚已写入但快照刷新失败: %w", err), nil)
+	}
+	p.log.Info("scene version rolled back", "version", versionID)
+	return nil
+}
+
 // Deprecate 下线单个版本。
 func (p *Publisher) Deprecate(ctx context.Context, versionID uuid.UUID) error {
 	if err := p.db.DeprecateVersion(ctx, versionID); err != nil {

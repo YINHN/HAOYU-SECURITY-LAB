@@ -94,6 +94,7 @@ func (a *API) Router() http.Handler {
 		r.With(auth.Require(auth.PermScenePublish)).Post("/api/v1/scenes/versions/{versionID}/gray", a.handleGrayScene)
 		r.With(auth.Require(auth.PermScenePublish)).Post("/api/v1/scenes/versions/{versionID}/publish", a.handlePublishScene)
 		r.With(auth.Require(auth.PermScenePublish)).Post("/api/v1/scenes/versions/{versionID}/deprecate", a.handleDeprecateScene)
+		r.With(auth.Require(auth.PermScenePublish)).Post("/api/v1/scenes/versions/{versionID}/rollback", a.handleRollbackScene)
 		r.With(auth.Require(auth.PermScenePublish)).Post("/api/v1/scenes/{key}/offline", a.handleOfflineScene)
 
 		// 授权书
@@ -112,16 +113,23 @@ func (a *API) Router() http.Handler {
 		r.With(auth.Require(auth.PermExerciseManage)).Post("/api/v1/exercises/{id}/destroy", a.handleDestroyExercise)
 		r.With(auth.Require(auth.PermExerciseManage)).Post("/api/v1/exercises/{id}/scores/seal", a.handleSealScores)
 		r.With(auth.Require(auth.PermScoreAll)).Get("/api/v1/exercises/{id}/scores", a.handleExerciseScores)
+		r.With(auth.Require(auth.PermExerciseRead)).Get("/api/v1/exercises/{id}/preflight", a.handlePreflight)
 
 		// 实例
 		r.With(auth.Require(auth.PermExerciseRead)).Get("/api/v1/instances", a.handleListInstances)
 		r.With(auth.Require(auth.PermInstanceCreate)).Post("/api/v1/instances", a.handleCreateInstance)
 		r.With(auth.Require(auth.PermSceneRead)).Get("/api/v1/instances/{id}", a.handleGetInstance)
 		r.With(auth.Require(auth.PermSceneRead)).Post("/api/v1/instances/{id}/stop", a.handleStopInstance)
+		r.With(auth.Require(auth.PermSceneRead)).Post("/api/v1/instances/{id}/start", a.handleStartInstance)
 		r.With(auth.Require(auth.PermSceneRead)).Post("/api/v1/instances/{id}/destroy", a.handleDestroyInstance)
 		r.With(auth.Require(auth.PermInstanceCreate)).Post("/api/v1/instances/{id}/flags", a.handleSubmitFlag)
 		r.With(auth.Require(auth.PermReportSubmit)).Post("/api/v1/instances/{id}/report", a.handleSubmitReport)
+		r.With(auth.Require(auth.PermReportExport)).Get("/api/v1/instances/{id}/report", a.handleGetReport)
+		r.With(auth.Require(auth.PermReportExport)).Post("/api/v1/instances/{id}/report/export", a.handleExportReport)
+		r.With(auth.Require(auth.PermReportExport)).Get("/api/v1/instances/{id}/report/export/{format}", a.handleDownloadReport)
 		r.With(auth.Require(auth.PermReportReview)).Post("/api/v1/instances/{id}/report/review", a.handleReviewReport)
+		r.With(auth.Require(auth.PermExerciseManage)).Post("/api/v1/instances/{id}/violations", a.handleRecordViolation)
+		r.With(auth.Require(auth.PermExerciseRead)).Get("/api/v1/instances/{id}/violations", a.handleListViolations)
 		r.With(auth.Require(auth.PermScoreSelf)).Get("/api/v1/instances/{id}/score", a.handleGetScore)
 		r.With(auth.Require(auth.PermScoreSelf)).Get("/api/v1/instances/{id}/process", a.handleProcessEvents)
 		r.With(auth.Require(auth.PermTerminal)).Post("/api/v1/instances/{id}/terminal-ticket", a.handleTerminalTicket)

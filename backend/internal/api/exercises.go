@@ -180,6 +180,27 @@ func (a *API) handleGetExercise(w http.ResponseWriter, r *http.Request) {
 	httpx.Write(w, r, http.StatusOK, response)
 }
 
+// handlePreflight 开局前核对演练状态、授权时间窗、参与人、目标网段与禁止行为。
+func (a *API) handlePreflight(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	id, err := parseUUIDParam(r, "id")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	sceneKey := strings.TrimSpace(r.URL.Query().Get("sceneKey"))
+	if sceneKey == "" {
+		httpx.WriteError(w, r, httpx.Newf(httpx.CodeValidation, "缺少 sceneKey 查询参数"))
+		return
+	}
+	result, err := a.instances.Preflight(r.Context(), principal, id, sceneKey)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.Write(w, r, http.StatusOK, map[string]any{"preflight": result})
+}
+
 // handleSealScores 封存评分，封存后任何角色不可改写。
 func (a *API) handleSealScores(w http.ResponseWriter, r *http.Request) {
 	principal := a.principal(r)

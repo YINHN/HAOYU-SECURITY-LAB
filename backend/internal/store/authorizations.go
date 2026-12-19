@@ -115,7 +115,8 @@ func (db *DB) MarkAuthorizationDestroyed(ctx context.Context, id uuid.UUID) erro
 
 // ExpireAuthorizations 把已过时间窗的授权书置为 expired，返回受影响条数。
 func (db *DB) ExpireAuthorizations(ctx context.Context, now time.Time) (int64, error) {
-	tag, err := db.pool.Exec(ctx, `UPDATE authorizations SET status = 'expired', closed_at = now(), updated_at = now()
+	// 仅标记过期，closed_at 留空表示尚未完成实例销毁。
+	tag, err := db.pool.Exec(ctx, `UPDATE authorizations SET status = 'expired', updated_at = now()
 		WHERE status = 'signed' AND window_end <= $1`, now)
 	if err != nil {
 		return 0, err

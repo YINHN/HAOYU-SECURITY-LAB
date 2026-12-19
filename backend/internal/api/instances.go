@@ -89,6 +89,23 @@ func (a *API) handleStopInstance(w http.ResponseWriter, r *http.Request) {
 	httpx.Write(w, r, http.StatusOK, map[string]any{"instance": instanceView(item)})
 }
 
+func (a *API) handleStartInstance(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	id, err := parseUUIDParam(r, "id")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	item, err := a.instances.Start(r.Context(), principal, id)
+	if err != nil {
+		a.audit(r, &principal, "instance.start", "instance", id.String(), "failure", map[string]any{"error": err.Error()})
+		httpx.WriteError(w, r, err)
+		return
+	}
+	a.audit(r, &principal, "instance.start", "instance", id.String(), "success", nil)
+	httpx.Write(w, r, http.StatusOK, map[string]any{"instance": instanceView(item)})
+}
+
 func (a *API) handleDestroyInstance(w http.ResponseWriter, r *http.Request) {
 	principal := a.principal(r)
 	id, err := parseUUIDParam(r, "id")
@@ -299,8 +316,21 @@ func (a *API) handleJumpboxCredentials(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	if item.JumpboxPassword == nil || item.AccessURL == nil {
+	if item.Status != store.InstanceRunning {
+		httpx.WriteError(w, r, httpx.Newf(httpx.CodeInstanceState, "实例状态为 %s，跳板机凭证不可用", item.Status))
+		return
+	}
+	target, err := a.db.TargetByVersionAndKey(r.Context(), item.SceneVersionID, item.TargetKey)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if target.Channel != "jumpbox" && target.Channel != "both" {
 		httpx.WriteError(w, r, httpx.Newf(httpx.CodeInstanceState, "该靶标未开放跳板机通道"))
+		return
+	}
+	if item.JumpboxPassword == nil || item.AccessURL == nil {
+		httpx.WriteError(w, r, httpx.Newf(httpx.CodeInstanceState, "跳板机凭证尚未下发"))
 		return
 	}
 	parsed, err := url.Parse(*item.AccessURL)
@@ -308,12 +338,24 @@ func (a *API) handleJumpboxCredentials(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	a.audit(r, &principal, "jumpbox.credentials_issued", "instance", id.String(), "success", nil)
+	host, port := parsed.Hostname(), parsed.Port()
+	if port == "" {
+		port = "22"
+	}
+	command := "ssh hysl@" + host + " -p " + port
+	if err := a.db.AppendProcessEvent(r.Context(), &store.ProcessEvent{
+		InstanceID: item.ID, ActorID: &principal.UserID, Channel: "jumpbox", Kind: "jumpbox.credentials",
+		Payload: mustJSONBytes(map[string]any{"host": host, "port": port, "username": "hysl"}),
+	}); err != nil {
+		a.log.Warn("record jumpbox event failed", "error", err)
+	}
+	a.audit(r, &principal, "jumpbox.credentials_issued", "instance", id.String(), "success", map[string]any{"host": host, "port": port})
 	httpx.Write(w, r, http.StatusOK, map[string]any{
-		"host": parsed.Hostname(), "port": parsed.Port(), "username": "hysl",
-		"password":  *item.JumpboxPassword,
-		"channel":   "jumpbox",
-		"expiresAt": item.ExpiresAt,
+		"host": host, "port": port, "username": "hysl",
+		"password":   *item.JumpboxPassword,
+		"channel":    "jumpbox",
+		"sshCommand": command,
+		"expiresAt":  item.ExpiresAt,
 	})
 }
 
@@ -323,7 +365,7 @@ func instanceView(item *store.Instance) map[string]any {
 		"targetKey": item.TargetKey, "ownerId": item.OwnerID, "status": item.Status,
 		"accessUrl": item.AccessURL, "expiresAt": item.ExpiresAt, "createdAt": item.CreatedAt,
 		"startedAt": item.StartedAt, "stoppedAt": item.StoppedAt, "destroyedAt": item.DestroyedAt,
-		"destroyReason": item.DestroyReason,
+		"destroyReason": item.DestroyReason, "jumpboxAvailable": item.JumpboxPassword != nil,
 	}
 	if item.Status == store.InstanceRunning {
 		view["terminalPath"] = "/ws/v1/terminal/" + item.ID.String()

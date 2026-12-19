@@ -72,13 +72,16 @@ func TestRolePermissionMatrix(t *testing.T) {
 		{RoleTrainee, PermAuditRead, false},
 		{RoleCommander, PermAuthzSign, true},
 		{RoleCommander, PermScoreAll, true},
+		{RoleCommander, PermReportExport, true},
 		{RoleAuditor, PermAuditRead, true},
 		{RoleAuditor, PermInstanceCreate, false},
+		{RoleAuditor, PermReportExport, true},
 		{RoleAdmin, PermScenePublish, true},
 		{RoleAdmin, PermAuthzSign, false},
 		{RoleAdmin, PermAuditRead, true},
 		{RoleObserver, PermMetricsRead, true},
 		{RoleObserver, PermInstanceCreate, false},
+		{RoleObserver, PermReportExport, false},
 	}
 	for _, tc := range cases {
 		p := Principal{Role: tc.role}

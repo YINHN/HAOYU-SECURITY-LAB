@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/netip"
 	"strings"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/config"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/httpx"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/realtime"
+	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/report"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/runtime"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/scene"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/scoring"
@@ -25,22 +25,23 @@ import (
 
 // Service 编排实例生命周期。
 type Service struct {
-	db        *store.DB
-	rt        runtime.Runtime
-	scenes    *scene.Registry
-	hub       *realtime.Hub
-	log       *slog.Logger
-	cfg       config.RuntimeConfig
-	scoreCfg  config.ScoringConfig
-	slots     chan struct{}
+	db       *store.DB
+	rt       runtime.Runtime
+	scenes   *scene.Registry
+	hub      *realtime.Hub
+	reports  *report.Generator
+	log      *slog.Logger
+	cfg      config.RuntimeConfig
+	scoreCfg config.ScoringConfig
+	slots    chan struct{}
 }
 
-// NewService 构造实例服务。
+// NewService 构造实例服务。reportDir 为归档报告输出目录。
 func NewService(db *store.DB, rt runtime.Runtime, registry *scene.Registry, hub *realtime.Hub,
-	cfg config.RuntimeConfig, scoreCfg config.ScoringConfig, logger *slog.Logger) *Service {
+	cfg config.RuntimeConfig, scoreCfg config.ScoringConfig, reportDir string, logger *slog.Logger) *Service {
 	return &Service{
 		db: db, rt: rt, scenes: registry, hub: hub, log: logger,
-		cfg: cfg, scoreCfg: scoreCfg,
+		cfg: cfg, scoreCfg: scoreCfg, reports: report.NewGenerator(reportDir),
 		slots: make(chan struct{}, 8), // 并发编排上限，避免瞬时打爆单机
 	}
 }
@@ -103,8 +104,9 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*store.Instanc
 	if !ok {
 		return nil, httpx.Newf(httpx.CodeValidation, "场景 %s 不存在靶标 %s", req.SceneKey, targetKey)
 	}
-	if err := ensureNetworkAuthorized(target.Network, authz.TargetCIDRs); err != nil {
-		return nil, err
+	// 开局前统一核对授权边界（时间窗、参与人、全部靶标网段、禁止行为对齐）。
+	if result := evaluatePreflight(now, exercise, authz, version, req.Actor); !result.Passed {
+		return nil, preflightError(result)
 	}
 
 	// 运行时不可用时快速失败，避免写入必然失败的实例记录。
@@ -258,6 +260,32 @@ func (s *Service) Stop(ctx context.Context, actor auth.Principal, instanceID uui
 	return s.db.InstanceByID(ctx, instanceID)
 }
 
+// Start 启动已停止的实例容器（停止后保留容器，便于复盘时恢复作业）。
+func (s *Service) Start(ctx context.Context, actor auth.Principal, instanceID uuid.UUID) (*store.Instance, error) {
+	item, err := s.loadAccessible(ctx, actor, instanceID)
+	if err != nil {
+		return nil, err
+	}
+	if item.Status != store.InstanceStopped {
+		return nil, httpx.Newf(httpx.CodeInstanceState, "实例状态为 %s，不可启动", item.Status)
+	}
+	if item.ContainerID == nil || item.AccessURL == nil {
+		return nil, httpx.New(httpx.CodeInstanceState, map[string]string{"hint": "容器已被回收，请重新创建实例"})
+	}
+	if err := s.rt.Start(ctx, *item.ContainerID); err != nil {
+		return nil, httpx.Wrap(httpx.CodeRuntimeUnavail, err, nil)
+	}
+	jumpboxPassword := ""
+	if item.JumpboxPassword != nil {
+		jumpboxPassword = *item.JumpboxPassword
+	}
+	if err := s.db.MarkRunning(ctx, instanceID, *item.ContainerID, *item.AccessURL, jumpboxPassword); err != nil {
+		return nil, err
+	}
+	s.hub.Broadcast("instances", "instance.started", map[string]any{"instanceId": instanceID, "accessUrl": *item.AccessURL})
+	return s.db.InstanceByID(ctx, instanceID)
+}
+
 // Destroy 销毁实例并删除容器，授权到期时由系统强制调用。
 func (s *Service) Destroy(ctx context.Context, actor auth.Principal, instanceID uuid.UUID, reason string) (*store.Instance, error) {
 	item, err := s.loadAccessible(ctx, actor, instanceID)
@@ -335,6 +363,9 @@ func (s *Service) SubmitFlag(ctx context.Context, actor auth.Principal, instance
 	if item.Status != store.InstanceRunning {
 		return nil, httpx.Newf(httpx.CodeInstanceState, "实例状态为 %s，无法提交关卡", item.Status)
 	}
+	if err := s.ensureNotSealed(ctx, item.ID, actor.UserID); err != nil {
+		return nil, err
+	}
 	objective, err := s.db.ObjectiveByKey(ctx, item.SceneVersionID, objectiveKey)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -365,6 +396,52 @@ func (s *Service) SubmitFlag(ctx context.Context, actor auth.Principal, instance
 	return result, nil
 }
 
+// RecordViolation 记录禁止行为违规并触发扣分重算（由演练负责人复核裁定）。
+func (s *Service) RecordViolation(ctx context.Context, actor auth.Principal, instanceID uuid.UUID, action, detail string) (*store.Violation, error) {
+	if strings.TrimSpace(action) == "" {
+		return nil, httpx.Newf(httpx.CodeValidation, "违规行为不能为空")
+	}
+	item, err := s.db.InstanceByID(ctx, instanceID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, httpx.New(httpx.CodeNotFound, nil)
+		}
+		return nil, err
+	}
+	if err := s.ensureNotSealed(ctx, item.ID, item.OwnerID); err != nil {
+		return nil, err
+	}
+	violation := &store.Violation{
+		InstanceID: instanceID, ActorID: actor.UserID,
+		Action: strings.TrimSpace(action), Detail: strings.TrimSpace(detail),
+	}
+	if err := s.db.InsertViolation(ctx, violation); err != nil {
+		return nil, err
+	}
+	if _, err := s.computeFor(ctx, item, item.OwnerID); err != nil {
+		s.log.Warn("recompute score after violation failed", "instance", instanceID, "error", err)
+	}
+	s.hub.Broadcast("instances", "instance.violation_recorded", map[string]any{
+		"instanceId": instanceID, "action": violation.Action,
+	})
+	return violation, nil
+}
+
+// ListViolations 返回实例的违规记录，供复盘与申诉核对。
+func (s *Service) ListViolations(ctx context.Context, actor auth.Principal, instanceID uuid.UUID) ([]store.Violation, error) {
+	item, err := s.db.InstanceByID(ctx, instanceID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, httpx.New(httpx.CodeNotFound, nil)
+		}
+		return nil, err
+	}
+	if item.OwnerID != actor.UserID && !actor.Can(auth.PermInstanceAll) && !actor.Can(auth.PermScoreAll) {
+		return nil, httpx.New(httpx.CodeAuthForbidden, nil)
+	}
+	return s.db.ListViolations(ctx, instanceID)
+}
+
 // ComputeScore 按统一口径重算并保存评分明细。
 func (s *Service) ComputeScore(ctx context.Context, actor auth.Principal, instanceID uuid.UUID) (*store.ScoreSheet, error) {
 	item, err := s.loadAccessible(ctx, actor, instanceID)
@@ -372,6 +449,21 @@ func (s *Service) ComputeScore(ctx context.Context, actor auth.Principal, instan
 		return nil, err
 	}
 	return s.computeFor(ctx, item, actor.UserID)
+}
+
+// ensureNotSealed 阻止封存后的任何成绩变更，保证评分不可改写。
+func (s *Service) ensureNotSealed(ctx context.Context, instanceID, actorID uuid.UUID) error {
+	sheet, err := s.db.ScoreSheetByInstanceActor(ctx, instanceID, actorID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+	if sheet.SealedAt != nil {
+		return httpx.New(httpx.CodeScoringLocked, nil)
+	}
+	return nil
 }
 
 // computeFor 为指定用户重算评分（复核报告后由负责人触发时，主体是实例所有者）。
@@ -408,6 +500,11 @@ func (s *Service) computeFor(ctx context.Context, item *store.Instance, subjectI
 		})
 	}
 
+	violations, err := s.db.CountViolations(ctx, item.ID)
+	if err != nil {
+		return nil, err
+	}
+
 	stats, err := s.db.ProcessStatsFor(ctx, item.ID, subjectID)
 	if err != nil {
 		return nil, err
@@ -431,11 +528,12 @@ func (s *Service) computeFor(ctx context.Context, item *store.Instance, subjectI
 		ProhibitedPenalty:   s.scoreCfg.ProhibitedPenalty,
 		DepthCoefficients:   s.scoreCfg.DepthCoefficients,
 	}, scoring.Input{
-		Depth:               manifest.Depth,
-		Objectives:          results,
-		DeclaredSkillPoints: manifest.SkillPoints,
-		Process:             processInput,
-		ReportScore:         reportScore,
+		Depth:                manifest.Depth,
+		Objectives:           results,
+		DeclaredSkillPoints:  manifest.SkillPoints,
+		ProhibitedViolations: violations,
+		Process:              processInput,
+		ReportScore:          reportScore,
 	})
 
 	detail, err := json.Marshal(output.Detail)
@@ -466,10 +564,14 @@ func (s *Service) SubmitReport(ctx context.Context, actor auth.Principal, instan
 	if len(content) == 0 || !json.Valid(content) {
 		return nil, httpx.Newf(httpx.CodeValidation, "报告内容必须是合法 JSON")
 	}
+	if err := s.ensureNotSealed(ctx, item.ID, item.OwnerID); err != nil {
+		return nil, err
+	}
 	if err := s.db.UpsertReport(ctx, &store.Report{InstanceID: item.ID, ActorID: actor.UserID, Content: content}); err != nil {
 		return nil, err
 	}
-	return s.db.ReportByInstanceActor(ctx, item.ID, actor.UserID)
+	// 首次提交即分配归档编号，后续重提交保留原编号。
+	return s.db.AssignReportArchive(ctx, item.ID, actor.UserID)
 }
 
 // ReviewReport 复核报告并回写报告分。
@@ -480,6 +582,9 @@ func (s *Service) ReviewReport(ctx context.Context, actor auth.Principal, instan
 	}
 	if score < 0 || score > 100 {
 		return nil, httpx.Newf(httpx.CodeValidation, "报告分必须在 0-100 之间")
+	}
+	if err := s.ensureNotSealed(ctx, item.ID, item.OwnerID); err != nil {
+		return nil, err
 	}
 	report, err := s.db.ReportByInstanceActor(ctx, item.ID, item.OwnerID)
 	if err != nil {
@@ -517,6 +622,21 @@ func (s *Service) StartSweeper(ctx context.Context) {
 func (s *Service) sweep(ctx context.Context) {
 	now := time.Now()
 
+	// 先回收长时间停留在编排中状态的实例，避免占满配额；至少保留 10 分钟编排窗口。
+	staleGrace := 3 * s.cfg.ProvisionTimout.Std()
+	if staleGrace < 10*time.Minute {
+		staleGrace = 10 * time.Minute
+	}
+	if stale, err := s.db.FailStaleProvisioning(ctx, now.Add(-staleGrace)); err != nil {
+		s.log.Warn("fail stale provisioning failed", "error", err)
+	} else if stale > 0 {
+		s.log.Warn("stale provisioning marked failed", "count", stale)
+	}
+
+	// 授权到期先置 expired，再销毁其全部实例，最后标记 destroyed（不可续期）。
+	if _, err := s.db.ExpireAuthorizations(ctx, now); err != nil {
+		s.log.Warn("expire authorizations failed", "error", err)
+	}
 	expired, err := s.db.ExpiredSignedAuthorizations(ctx, now)
 	if err != nil {
 		s.log.Warn("sweep authorizations failed", "error", err)
@@ -581,27 +701,6 @@ func (s *Service) recordSystemAudit(ctx context.Context, action, resourceType, r
 	}); err != nil {
 		s.log.Warn("system audit failed", "action", action, "error", err)
 	}
-}
-
-// ensureNetworkAuthorized 校验靶标网段被授权书覆盖。
-func ensureNetworkAuthorized(targetNetwork string, authorized []string) error {
-	if strings.TrimSpace(targetNetwork) == "" {
-		return httpx.Newf(httpx.CodeAuthzOutOfScope, "场景靶标未声明目标网段，无法完成授权核对")
-	}
-	target, err := netip.ParsePrefix(targetNetwork)
-	if err != nil {
-		return httpx.Newf(httpx.CodeInternal, "场景靶标网段非法: %s", targetNetwork)
-	}
-	for _, cidr := range authorized {
-		prefix, err := netip.ParsePrefix(strings.TrimSpace(cidr))
-		if err != nil {
-			continue
-		}
-		if prefix.Bits() <= target.Bits() && prefix.Contains(target.Addr()) {
-			return nil
-		}
-	}
-	return httpx.Newf(httpx.CodeAuthzOutOfScope, "靶标网段 %s 不在授权目标网段内", targetNetwork)
 }
 
 func containsUser(ids []uuid.UUID, target uuid.UUID) bool {

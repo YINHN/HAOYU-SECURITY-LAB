@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -89,19 +90,81 @@ func (db *DB) UpsertReport(ctx context.Context, r *Report) error {
 	return err
 }
 
-// ReportByInstanceActor 查询报告。
-func (db *DB) ReportByInstanceActor(ctx context.Context, instanceID, actorID uuid.UUID) (*Report, error) {
+const reportColumns = `id, instance_id, actor_id, content, submitted_at, reviewed_by, review_score, reviewed_at,
+	archive_no, archived_at, html_path, pdf_path, exported_at`
+
+func scanReport(row pgx.Row) (*Report, error) {
 	var r Report
-	err := db.pool.QueryRow(ctx, `SELECT id, instance_id, actor_id, content, submitted_at, reviewed_by, review_score, reviewed_at
-		FROM reports WHERE instance_id = $1 AND actor_id = $2`, instanceID, actorID).
-		Scan(&r.ID, &r.InstanceID, &r.ActorID, &r.Content, &r.SubmittedAt, &r.ReviewedBy, &r.ReviewScore, &r.ReviewedAt)
-	if err != nil {
+	if err := row.Scan(&r.ID, &r.InstanceID, &r.ActorID, &r.Content, &r.SubmittedAt, &r.ReviewedBy, &r.ReviewScore, &r.ReviewedAt,
+		&r.ArchiveNo, &r.ArchivedAt, &r.HTMLPath, &r.PDFPath, &r.ExportedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
 	return &r, nil
+}
+
+// ReportByInstanceActor 查询报告。
+func (db *DB) ReportByInstanceActor(ctx context.Context, instanceID, actorID uuid.UUID) (*Report, error) {
+	return scanReport(db.pool.QueryRow(ctx, `SELECT `+reportColumns+` FROM reports WHERE instance_id = $1 AND actor_id = $2`, instanceID, actorID))
+}
+
+// AssignReportArchive 为报告分配归档编号（幂等）：HYSL-RPT-<YYYYMMDD>-<五位序号>。
+func (db *DB) AssignReportArchive(ctx context.Context, instanceID, actorID uuid.UUID) (*Report, error) {
+	var seq int64
+	if err := db.pool.QueryRow(ctx, `SELECT nextval('report_archive_seq')`).Scan(&seq); err != nil {
+		return nil, err
+	}
+	archiveNo := fmt.Sprintf("HYSL-RPT-%s-%05d", time.Now().Format("20060102"), seq)
+	return scanReport(db.pool.QueryRow(ctx, `UPDATE reports
+		SET archive_no = COALESCE(archive_no, $3), archived_at = COALESCE(archived_at, now())
+		WHERE instance_id = $1 AND actor_id = $2
+		RETURNING `+reportColumns, instanceID, actorID, archiveNo))
+}
+
+// UpdateReportArtifacts 记录导出文件路径与导出时间。
+func (db *DB) UpdateReportArtifacts(ctx context.Context, reportID uuid.UUID, htmlPath, pdfPath string) (*Report, error) {
+	return scanReport(db.pool.QueryRow(ctx, `UPDATE reports
+		SET html_path = $2, pdf_path = $3, exported_at = now()
+		WHERE id = $1
+		RETURNING `+reportColumns, reportID, htmlPath, pdfPath))
+}
+
+// InsertViolation 写入禁止行为违规记录。
+func (db *DB) InsertViolation(ctx context.Context, v *Violation) error {
+	if v.ID == uuid.Nil {
+		v.ID = uuid.New()
+	}
+	return db.pool.QueryRow(ctx, `INSERT INTO compliance_violations (id, instance_id, actor_id, action, detail)
+		VALUES ($1, $2, $3, $4, $5) RETURNING occurred_at`,
+		v.ID, v.InstanceID, v.ActorID, v.Action, v.Detail).Scan(&v.OccurredAt)
+}
+
+// CountViolations 统计实例的违规次数，用于扣分。
+func (db *DB) CountViolations(ctx context.Context, instanceID uuid.UUID) (int, error) {
+	var count int
+	err := db.pool.QueryRow(ctx, `SELECT count(*) FROM compliance_violations WHERE instance_id = $1`, instanceID).Scan(&count)
+	return count, err
+}
+
+// ListViolations 列出实例的违规记录。
+func (db *DB) ListViolations(ctx context.Context, instanceID uuid.UUID) ([]Violation, error) {
+	rows, err := db.pool.Query(ctx, `SELECT id, instance_id, actor_id, action, detail, occurred_at
+		FROM compliance_violations WHERE instance_id = $1 ORDER BY occurred_at`, instanceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]Violation, 0, 8)
+	for rows.Next() {
+		var v Violation
+		if err := rows.Scan(&v.ID, &v.InstanceID, &v.ActorID, &v.Action, &v.Detail, &v.OccurredAt); err != nil {
+			return nil, err
+		}
+		items = append(items, v)
+	}
+	return items, rows.Err()
 }
 
 // ReviewReport 复核报告并给出报告分（0-100）。

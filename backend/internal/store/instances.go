@@ -13,6 +13,11 @@ import (
 const instanceColumns = `id, exercise_id, scene_version_id, scene_key, target_key, target_network, owner_id, status,
 	container_id, access_url, jumpbox_password, expires_at, created_at, started_at, stopped_at, destroyed_at, destroy_reason`
 
+// instanceColumnsQualified 用于 JOIN 查询，避免 id/created_at 等列名歧义。
+const instanceColumnsQualified = `i.id, i.exercise_id, i.scene_version_id, i.scene_key, i.target_key, i.target_network,
+	i.owner_id, i.status, i.container_id, i.access_url, i.jumpbox_password, i.expires_at, i.created_at, i.started_at,
+	i.stopped_at, i.destroyed_at, i.destroy_reason`
+
 func scanInstance(row pgx.Row) (*Instance, error) {
 	var i Instance
 	if err := row.Scan(&i.ID, &i.ExerciseID, &i.SceneVersionID, &i.SceneKey, &i.TargetKey, &i.TargetNetwork, &i.OwnerID,
@@ -168,6 +173,16 @@ func (db *DB) transition(ctx context.Context, id uuid.UUID, from []string, to, s
 	return nil
 }
 
+// FailStaleProvisioning 将长时间停留在 pending/provisioning 的实例置为 failed，避免占满配额。
+func (db *DB) FailStaleProvisioning(ctx context.Context, before time.Time) (int64, error) {
+	tag, err := db.pool.Exec(ctx, `UPDATE instances SET status = 'failed', destroy_reason = '编排超时（后台清扫）'
+		WHERE status IN ('pending', 'provisioning') AND created_at <= $1`, before)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
 // CountActiveInstances 统计未销毁实例总数，用于单机配额。
 func (db *DB) CountActiveInstances(ctx context.Context) (int, error) {
 	var count int
@@ -215,7 +230,7 @@ func (db *DB) InstancesByExercise(ctx context.Context, exerciseID uuid.UUID) ([]
 
 // InstancesByAuthorization 列出授权书关联演练下的全部实例（授权到期强制销毁用）。
 func (db *DB) InstancesByAuthorization(ctx context.Context, authorizationID uuid.UUID) ([]Instance, error) {
-	rows, err := db.pool.Query(ctx, `SELECT `+instanceColumns+` FROM instances i
+	rows, err := db.pool.Query(ctx, `SELECT `+instanceColumnsQualified+` FROM instances i
 		JOIN exercises e ON e.id = i.exercise_id
 		WHERE e.authorization_id = $1 AND i.status <> 'destroyed'`, authorizationID)
 	if err != nil {
