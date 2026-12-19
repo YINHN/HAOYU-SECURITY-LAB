@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+/* 设计令牌：深色作战室基调 + 青蓝主色 + 琥珀警示，视觉与可用性并重 */
+@theme {
+  --color-ink-950: #04070d;
+  --color-ink-900: #070b14;
+  --color-ink-850: #0a0f1a;
+  --color-ink-800: #0d1421;
+  --color-ink-700: #131c2c;
+  --color-line: #1c2739;
+  --color-line-strong: #26344a;
+  --color-mist-100: #eef4ff;
+  --color-mist-300: #b7c6e0;
+  --color-mist-500: #7688a6;
+  --color-mist-600: #5a6c88;
+  --color-cyber-300: #7ce7ff;
+  --color-cyber-400: #3dd6f5;
+  --color-cyber-500: #16b8dd;
+  --color-cyber-600: #0d90b0;
+  --color-jade-400: #4ade9f;
+  --color-amber-400: #fbbf5c;
+  --color-rose-400: #fb7185;
+  --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  --font-sans: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-ink-950);
+    color: var(--color-mist-100);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-cyber-400) 35%, transparent);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--color-ink-900);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-line-strong);
+    border-radius: 999px;
+  }
+}
+
+@layer utilities {
+  .grid-backdrop {
+    background-image:
+      linear-gradient(to right, rgba(38, 52, 74, 0.35) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(38, 52, 74, 0.35) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+
+  .glow-ring {
+    box-shadow:
+      0 0 0 1px rgba(61, 214, 245, 0.25),
+      0 0 40px -12px rgba(61, 214, 245, 0.55);
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .animate-rise {
+    animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* xterm 容器适配深色主题 */
+.xterm .xterm-viewport {
+  background-color: #05080f !important;
+}

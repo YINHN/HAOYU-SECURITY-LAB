@@ -1,0 +1,89 @@
+package auth
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/config"
+)
+
+func TestHashAndVerifyPassword(t *testing.T) {
+	hash, err := HashPassword("Str0ng-Passw0rd!")
+	if err != nil {
+		t.Fatalf("hash: %v", err)
+	}
+	if !VerifyPassword("Str0ng-Passw0rd!", hash) {
+		t.Fatal("正确口令校验失败")
+	}
+	if VerifyPassword("wrong-password", hash) {
+		t.Fatal("错误口令被接受")
+	}
+	if VerifyPassword("Str0ng-Passw0rd!", "$argon2id$v=19$m=65536,t=3,p=2$bad$bad") {
+		t.Fatal("损坏哈希被接受")
+	}
+}
+
+func TestPasswordMinLength(t *testing.T) {
+	if _, err := HashPassword("short"); err == nil {
+		t.Fatal("短口令应被拒绝")
+	}
+}
+
+func TestTokenRoundTrip(t *testing.T) {
+	svc := &Service{cfg: config.AuthConfig{Issuer: "hysl", JWTSecret: "0123456789abcdef0123456789abcdef", AccessTTL: config.Duration(15 * time.Minute)}}
+	userID := uuid.New()
+	token, expires, err := svc.IssueAccess(userID, "alice", "爱丽丝", RoleTrainee, time.Now())
+	if err != nil {
+		t.Fatalf("issue: %v", err)
+	}
+	if !expires.After(time.Now()) {
+		t.Fatal("过期时间应在未来")
+	}
+	principal, err := svc.ParseAccess(token)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if principal.UserID != userID || principal.Username != "alice" || principal.Role != RoleTrainee {
+		t.Fatalf("主体信息不匹配: %+v", principal)
+	}
+}
+
+func TestParseRejectsTamperedToken(t *testing.T) {
+	svc := &Service{cfg: config.AuthConfig{Issuer: "hysl", JWTSecret: "0123456789abcdef0123456789abcdef", AccessTTL: config.Duration(15 * time.Minute)}}
+	token, _, err := svc.IssueAccess(uuid.New(), "bob", "鲍勃", RoleAuditor, time.Now())
+	if err != nil {
+		t.Fatalf("issue: %v", err)
+	}
+	if _, err := svc.ParseAccess(token + "x"); err == nil {
+		t.Fatal("被篡改的令牌应校验失败")
+	}
+}
+
+func TestRolePermissionMatrix(t *testing.T) {
+	cases := []struct {
+		role Role
+		perm Permission
+		want bool
+	}{
+		{RoleTrainee, PermInstanceCreate, true},
+		{RoleTrainee, PermAuthzSign, false},
+		{RoleTrainee, PermAuditRead, false},
+		{RoleCommander, PermAuthzSign, true},
+		{RoleCommander, PermScoreAll, true},
+		{RoleAuditor, PermAuditRead, true},
+		{RoleAuditor, PermInstanceCreate, false},
+		{RoleAdmin, PermScenePublish, true},
+		{RoleAdmin, PermAuthzSign, false},
+		{RoleAdmin, PermAuditRead, true},
+		{RoleObserver, PermMetricsRead, true},
+		{RoleObserver, PermInstanceCreate, false},
+	}
+	for _, tc := range cases {
+		p := Principal{Role: tc.role}
+		if got := p.Can(tc.perm); got != tc.want {
+			t.Errorf("role=%s perm=%s got=%v want=%v", tc.role, tc.perm, got, tc.want)
+		}
+	}
+}

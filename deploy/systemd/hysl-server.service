@@ -1,0 +1,38 @@
+[Unit]
+Description=HAOYU Security Lab platform (hysl-server)
+Documentation=https://github.com/YINHN/HAOYU-SECURITY-LAB
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+User=hysl
+Group=hysl
+WorkingDirectory=/opt/hysl
+EnvironmentFile=/etc/hysl/hysl.env
+ExecStart=/opt/hysl/current/hysl-server serve -config /etc/hysl/config.yaml
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=3
+TimeoutStopSec=30
+KillSignal=SIGTERM
+
+# 资源与文件描述符：60 实例 + 终端长连接
+LimitNOFILE=65536
+LimitNPROC=8192
+
+# 单机加固
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/hysl /var/log/hysl
+ReadOnlyPaths=/opt/hysl /etc/hysl
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryMax=8G
+
+[Install]
+WantedBy=multi-user.target

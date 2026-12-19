@@ -1,0 +1,213 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/google/uuid"
+
+	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/httpx"
+	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/store"
+)
+
+func (a *API) handleListScenes(w http.ResponseWriter, r *http.Request) {
+	rows, err := a.db.ListScenes(r.Context())
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	snapshot := a.registry.Snapshot()
+	items := make([]map[string]any, 0, len(rows))
+	for i := range rows {
+		row := rows[i]
+		view := map[string]any{
+			"key": row.Key, "name": row.Name, "type": row.Type,
+			"knowledgeDomain": row.KnowledgeDomain, "depth": row.Depth,
+			"status": row.Status, "currentVersion": row.CurrentVersion,
+			"summary": row.Summary, "skillPoints": row.SkillPoints, "updatedAt": row.UpdatedAt,
+		}
+		if entry, ok := snapshot.Get(row.Key); ok {
+			detailed := buildSceneSummary(entry)
+			view["manifest"] = detailed
+			if entry.Live != nil {
+				view["liveSemver"] = entry.Live.Semver
+				view["name"] = entry.Live.Manifest.Name
+			}
+			if entry.Gray != nil {
+				view["graySemver"] = entry.Gray.Semver
+				view["grayPercent"] = entry.Gray.GrayPercent
+			}
+		}
+		items = append(items, view)
+	}
+	httpx.Write(w, r, http.StatusOK, map[string]any{"scenes": items, "total": len(items), "registryLoadedAt": snapshot.LoadedAt()})
+}
+
+func (a *API) handleGetScene(w http.ResponseWriter, r *http.Request) {
+	key := pathParam(r, "key")
+	row, err := a.db.SceneByKey(r.Context(), key)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			httpx.WriteError(w, r, httpx.New(httpx.CodeNotFound, map[string]string{"sceneKey": key}))
+			return
+		}
+		httpx.WriteError(w, r, err)
+		return
+	}
+	response := map[string]any{
+		"scene": map[string]any{
+			"key": row.Key, "name": row.Name, "type": row.Type, "knowledgeDomain": row.KnowledgeDomain,
+			"depth": row.Depth, "summary": row.Summary, "skillPoints": row.SkillPoints,
+			"status": row.Status, "currentVersion": row.CurrentVersion, "attackPath": rawJSON(row.AttackPath, []byte("[]")),
+			"updatedAt": row.UpdatedAt,
+		},
+	}
+	if entry, ok := a.registry.Snapshot().Get(key); ok {
+		response["manifest"] = buildSceneSummary(entry)
+	}
+	versions, err := a.db.ListSceneVersions(r.Context(), row.ID)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	versionItems := make([]map[string]any, 0, len(versions))
+	for i := range versions {
+		version := versions[i]
+		versionItems = append(versionItems, map[string]any{
+			"id": version.ID, "semver": version.Semver, "state": version.State,
+			"grayPercent": version.GrayPercent, "sha256": version.PackageSHA256, "size": version.PackageSize,
+			"uploadedAt": version.UploadedAt, "publishedAt": version.PublishedAt,
+		})
+	}
+	response["versions"] = versionItems
+	httpx.Write(w, r, http.StatusOK, response)
+}
+
+// handleUploadScene 接收 multipart 场景包（字段名 package）。
+func (a *API) handleUploadScene(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	r.Body = http.MaxBytesReader(w, r.Body, a.cfg.HTTP.MaxBodyBytes)
+	if err := r.ParseMultipartForm(16 << 20); err != nil {
+		httpx.WriteError(w, r, httpx.Newf(httpx.CodeValidation, "解析上传内容失败: %v", err))
+		return
+	}
+	file, header, err := r.FormFile("package")
+	if err != nil {
+		httpx.WriteError(w, r, httpx.Newf(httpx.CodeValidation, "缺少 package 文件字段"))
+		return
+	}
+	defer func() { _ = file.Close() }()
+
+	result, err := a.publisher.Upload(r.Context(), file, a.cfg.HTTP.MaxBodyBytes, principal.UserID)
+	if err != nil {
+		a.audit(r, &principal, "scene.upload", "scene", header.Filename, "failure", map[string]any{"error": err.Error()})
+		httpx.WriteError(w, r, err)
+		return
+	}
+	a.audit(r, &principal, "scene.upload", "scene", result.Scene.Key, "success", map[string]any{
+		"semver": result.Version.Semver, "sha256": result.Package.SHA256, "size": result.Package.Size,
+	})
+	httpx.Write(w, r, http.StatusCreated, map[string]any{
+		"sceneId":   result.Scene.ID,
+		"sceneKey":  result.Scene.Key,
+		"versionId": result.Version.ID,
+		"semver":    result.Version.Semver,
+		"sha256":    result.Package.SHA256,
+		"size":      result.Package.Size,
+		"state":     result.Version.State,
+		"objectives": len(result.Package.Manifest.Objectives),
+		"targets":    len(result.Package.Manifest.Targets),
+		"nextSteps":  []string{"POST /scenes/versions/{id}/trial", "POST /scenes/versions/{id}/gray", "POST /scenes/versions/{id}/publish"},
+	})
+}
+
+func (a *API) handleTrialScene(w http.ResponseWriter, r *http.Request) {
+	a.mutateSceneVersion(w, r, "scene.trial", func(versionID uuid.UUID) error {
+		return a.publisher.Trial(r.Context(), versionID)
+	})
+}
+
+func (a *API) handleGrayScene(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Percent int `json:"percent"`
+	}
+	if err := httpx.DecodeJSON(w, r, &req, 64<<10); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	a.mutateSceneVersion(w, r, "scene.gray", func(versionID uuid.UUID) error {
+		return a.publisher.Gray(r.Context(), versionID, req.Percent)
+	}, map[string]any{"percent": req.Percent})
+}
+
+func (a *API) handlePublishScene(w http.ResponseWriter, r *http.Request) {
+	a.mutateSceneVersion(w, r, "scene.publish", func(versionID uuid.UUID) error {
+		return a.publisher.Publish(r.Context(), versionID)
+	})
+}
+
+func (a *API) handleDeprecateScene(w http.ResponseWriter, r *http.Request) {
+	a.mutateSceneVersion(w, r, "scene.deprecate", func(versionID uuid.UUID) error {
+		return a.publisher.Deprecate(r.Context(), versionID)
+	})
+}
+
+func (a *API) mutateSceneVersion(w http.ResponseWriter, r *http.Request, action string, mutate func(uuid.UUID) error, extra ...map[string]any) {
+	principal := a.principal(r)
+	versionID, err := parseUUIDParam(r, "versionID")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	version, err := a.db.SceneVersionByID(r.Context(), versionID)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if err := mutate(versionID); err != nil {
+		a.audit(r, &principal, action, "scene_version", versionID.String(), "failure", map[string]any{"error": err.Error()})
+		httpx.WriteError(w, r, err)
+		return
+	}
+	detail := map[string]any{"semver": version.Semver, "from": version.State}
+	for _, patch := range extra {
+		for key, value := range patch {
+			detail[key] = value
+		}
+	}
+	a.audit(r, &principal, action, "scene_version", versionID.String(), "success", detail)
+
+	updated, err := a.db.SceneVersionByID(r.Context(), versionID)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.Write(w, r, http.StatusOK, map[string]any{
+		"versionId": updated.ID, "semver": updated.Semver, "state": updated.State,
+		"grayPercent": updated.GrayPercent, "registryScenes": len(a.registry.Snapshot().Entries()),
+	})
+}
+
+func (a *API) handleOfflineScene(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	key := pathParam(r, "key")
+	if err := a.publisher.Offline(r.Context(), key); err != nil {
+		a.audit(r, &principal, "scene.offline", "scene", key, "failure", map[string]any{"error": err.Error()})
+		if errors.Is(err, store.ErrNotFound) {
+			httpx.WriteError(w, r, httpx.New(httpx.CodeNotFound, map[string]string{"sceneKey": key}))
+			return
+		}
+		httpx.WriteError(w, r, err)
+		return
+	}
+	a.audit(r, &principal, "scene.offline", "scene", key, "success", nil)
+	httpx.Write(w, r, http.StatusOK, map[string]any{"sceneKey": key, "status": store.SceneOffline})
+}
+
+func rawJSON(raw, fallback []byte) json.RawMessage {
+	if len(raw) == 0 {
+		return json.RawMessage(fallback)
+	}
+	return json.RawMessage(raw)
+}

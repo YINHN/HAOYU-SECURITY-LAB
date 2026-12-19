@@ -1,0 +1,55 @@
+# 生产单机入口：TLS 终止 + 静态站点 + API/WS 反代
+# 前置：caddy 已安装（离线环境使用预置的 caddy 二进制或镜像）
+{
+	# 内网环境可换成内部 CA；对外暴露时必须使用受信证书
+	email ops@example.internal
+	admin off
+}
+
+hysl.example.internal {
+	encode zstd gzip
+	root * /opt/hysl/web
+
+	# 安全响应头
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; font-src 'self' data:"
+		-Server
+	}
+
+	# WebSocket：终端与事件通道
+	@ws {
+		path /ws/*
+	}
+	handle @ws {
+		reverse_proxy 127.0.0.1:8080 {
+			flush_interval -1
+		}
+	}
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	handle /healthz {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	# 前端单页应用回退
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output file /var/log/hysl/caddy-access.log {
+			roll_size 50MiB
+			roll_keep 10
+		}
+		format json
+	}
+}

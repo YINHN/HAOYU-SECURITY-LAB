@@ -1,0 +1,324 @@
+// Package config 负责平台配置的加载、默认值与校验。
+//
+// 优先级：默认值 < 配置文件(YAML) < 环境变量(HYSL_*)。
+// 单机部署下配置文件由 /etc/hysl/config.yaml 提供，密码等敏感项通过 systemd env 文件注入。
+package config
+
+import (
+	"fmt"
+	"os"
+	"reflect"
+	"strconv"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Duration 是支持 "30s" / "5m" / "24h" 书写的 time.Duration。
+type Duration time.Duration
+
+// Std 返回标准库时长。
+func (d Duration) Std() time.Duration { return time.Duration(d) }
+
+// UnmarshalYAML 解析 YAML 中的时长字符串。
+func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
+	var raw string
+	if err := node.Decode(&raw); err != nil {
+		return err
+	}
+	parsed, err := time.ParseDuration(raw)
+	if err != nil {
+		return fmt.Errorf("invalid duration %q: %w", raw, err)
+	}
+	*d = Duration(parsed)
+	return nil
+}
+
+// MarshalYAML 输出时长字符串。
+func (d Duration) MarshalYAML() (any, error) { return time.Duration(d).String(), nil }
+
+// String 输出时长字符串。
+func (d Duration) String() string { return time.Duration(d).String() }
+
+// Config 是平台完整配置。
+type Config struct {
+	Env       string          `yaml:"env" env:"HYSL_ENV"`
+	HTTP      HTTPConfig      `yaml:"http"`
+	Log       LogConfig       `yaml:"log"`
+	Postgres  PostgresConfig  `yaml:"postgres"`
+	Redis     RedisConfig     `yaml:"redis"`
+	Storage   StorageConfig   `yaml:"storage"`
+	Auth      AuthConfig      `yaml:"auth"`
+	Runtime   RuntimeConfig   `yaml:"runtime"`
+	Scoring   ScoringConfig   `yaml:"scoring"`
+	Bootstrap BootstrapConfig `yaml:"bootstrap"`
+}
+
+// HTTPConfig 是 HTTP 服务配置。
+type HTTPConfig struct {
+	Addr               string   `yaml:"addr" env:"HYSL_HTTP_ADDR"`
+	PublicBaseURL      string   `yaml:"public_base_url" env:"HYSL_HTTP_PUBLIC_BASE_URL"`
+	ReadHeaderTimeout  Duration `yaml:"read_header_timeout" env:"HYSL_HTTP_READ_HEADER_TIMEOUT"`
+	ReadTimeout        Duration `yaml:"read_timeout" env:"HYSL_HTTP_READ_TIMEOUT"`
+	WriteTimeout       Duration `yaml:"write_timeout" env:"HYSL_HTTP_WRITE_TIMEOUT"`
+	IdleTimeout        Duration `yaml:"idle_timeout" env:"HYSL_HTTP_IDLE_TIMEOUT"`
+	ShutdownTimeout    Duration `yaml:"shutdown_timeout" env:"HYSL_HTTP_SHUTDOWN_TIMEOUT"`
+	MaxBodyBytes       int64    `yaml:"max_body_bytes" env:"HYSL_HTTP_MAX_BODY_BYTES"`
+	TrustedProxyHeader string   `yaml:"trusted_proxy_header" env:"HYSL_HTTP_TRUSTED_PROXY_HEADER"`
+}
+
+// LogConfig 是日志配置。
+type LogConfig struct {
+	Level  string `yaml:"level" env:"HYSL_LOG_LEVEL"`
+	Format string `yaml:"format" env:"HYSL_LOG_FORMAT"`
+}
+
+// PostgresConfig 是 PostgreSQL 配置。
+type PostgresConfig struct {
+	DSN            string   `yaml:"dsn" env:"HYSL_POSTGRES_DSN"`
+	MaxConns       int32    `yaml:"max_conns" env:"HYSL_POSTGRES_MAX_CONNS"`
+	MinConns       int32    `yaml:"min_conns" env:"HYSL_POSTGRES_MIN_CONNS"`
+	ConnectTimeout Duration `yaml:"connect_timeout" env:"HYSL_POSTGRES_CONNECT_TIMEOUT"`
+}
+
+// RedisConfig 是 Redis 配置，用于终端票据、登录限流与实时事件去重。
+type RedisConfig struct {
+	Addr     string   `yaml:"addr" env:"HYSL_REDIS_ADDR"`
+	Password string   `yaml:"password" env:"HYSL_REDIS_PASSWORD"`
+	DB       int      `yaml:"db" env:"HYSL_REDIS_DB"`
+	Timeout  Duration `yaml:"timeout" env:"HYSL_REDIS_TIMEOUT"`
+}
+
+// StorageConfig 是本地存储配置（场景包、报告、过程记录、备份）。
+type StorageConfig struct {
+	Root       string `yaml:"root" env:"HYSL_STORAGE_ROOT"`
+	PackageDir string `yaml:"package_dir" env:"HYSL_STORAGE_PACKAGE_DIR"`
+	ReportDir  string `yaml:"report_dir" env:"HYSL_STORAGE_REPORT_DIR"`
+}
+
+// AuthConfig 是鉴权配置。
+type AuthConfig struct {
+	Issuer      string   `yaml:"issuer" env:"HYSL_AUTH_ISSUER"`
+	JWTSecret   string   `yaml:"jwt_secret" env:"HYSL_AUTH_JWT_SECRET"`
+	AccessTTL   Duration `yaml:"access_ttl" env:"HYSL_AUTH_ACCESS_TTL"`
+	RefreshTTL  Duration `yaml:"refresh_ttl" env:"HYSL_AUTH_REFRESH_TTL"`
+	TicketTTL   Duration `yaml:"ticket_ttl" env:"HYSL_AUTH_TICKET_TTL"`
+	LoginLimit  int      `yaml:"login_limit_per_minute" env:"HYSL_AUTH_LOGIN_LIMIT"`
+	BcryptUnits uint32   `yaml:"argon2_memory_kib" env:"HYSL_AUTH_ARGON2_MEMORY_KIB"`
+}
+
+// RuntimeConfig 是容器运行时配置。
+type RuntimeConfig struct {
+	Driver          string   `yaml:"driver" env:"HYSL_RUNTIME_DRIVER"`
+	DockerHost      string   `yaml:"docker_host" env:"HYSL_RUNTIME_DOCKER_HOST"`
+	PublicHost      string   `yaml:"public_host" env:"HYSL_RUNTIME_PUBLIC_HOST"`
+	Network         string   `yaml:"network" env:"HYSL_RUNTIME_NETWORK"`
+	MaxInstances    int      `yaml:"max_instances" env:"HYSL_RUNTIME_MAX_INSTANCES"`
+	MaxPerUser      int      `yaml:"max_instances_per_user" env:"HYSL_RUNTIME_MAX_PER_USER"`
+	InstanceTTL     Duration `yaml:"instance_ttl" env:"HYSL_RUNTIME_INSTANCE_TTL"`
+	ProvisionTimout Duration `yaml:"provision_timeout" env:"HYSL_RUNTIME_PROVISION_TIMEOUT"`
+	SweepInterval   Duration `yaml:"sweep_interval" env:"HYSL_RUNTIME_SWEEP_INTERVAL"`
+	CPULimit        float64  `yaml:"cpu_limit" env:"HYSL_RUNTIME_CPU_LIMIT"`
+	MemoryLimitMB   int      `yaml:"memory_limit_mb" env:"HYSL_RUNTIME_MEMORY_LIMIT_MB"`
+}
+
+// ScoringConfig 是评分权重配置。
+type ScoringConfig struct {
+	SkillCoverageWeight float64            `yaml:"skill_coverage_weight" env:"HYSL_SCORING_SKILL_WEIGHT"`
+	ProcessMax          float64            `yaml:"process_max" env:"HYSL_SCORING_PROCESS_MAX"`
+	ReportMax           float64            `yaml:"report_max" env:"HYSL_SCORING_REPORT_MAX"`
+	ProhibitedPenalty   float64            `yaml:"prohibited_penalty" env:"HYSL_SCORING_PROHIBITED_PENALTY"`
+	DepthCoefficients   map[string]float64 `yaml:"depth_coefficients"`
+}
+
+// BootstrapConfig 是初始化配置。
+type BootstrapConfig struct {
+	AdminUsername string `yaml:"admin_username" env:"HYSL_BOOTSTRAP_ADMIN_USERNAME"`
+	AdminPassword string `yaml:"admin_password" env:"HYSL_BOOTSTRAP_ADMIN_PASSWORD"`
+	DevSeed       bool   `yaml:"dev_seed" env:"HYSL_BOOTSTRAP_DEV_SEED"`
+}
+
+// Default 返回带默认值的配置。
+func Default() *Config {
+	return &Config{
+		Env: "dev",
+		HTTP: HTTPConfig{
+			Addr:              ":8080",
+			PublicBaseURL:     "http://127.0.0.1:8080",
+			ReadHeaderTimeout: Duration(10 * time.Second),
+			ReadTimeout:       Duration(30 * time.Second),
+			WriteTimeout:      Duration(0),
+			IdleTimeout:       Duration(120 * time.Second),
+			ShutdownTimeout:   Duration(15 * time.Second),
+			MaxBodyBytes:      512 << 20,
+			TrustedProxyHeader: "X-Forwarded-For",
+		},
+		Log: LogConfig{Level: "info", Format: "json"},
+		Postgres: PostgresConfig{
+			DSN:            "postgres://hysl:hysl_dev_pass@127.0.0.1:5432/hysl?sslmode=disable",
+			MaxConns:       40,
+			MinConns:       4,
+			ConnectTimeout: Duration(5 * time.Second),
+		},
+		Redis: RedisConfig{Addr: "127.0.0.1:6379", DB: 0, Timeout: Duration(3 * time.Second)},
+		Storage: StorageConfig{
+			Root:       "var/lib/hysl",
+			PackageDir: "var/lib/hysl/packages",
+			ReportDir:  "var/lib/hysl/reports",
+		},
+		Auth: AuthConfig{
+			Issuer:     "hysl",
+			AccessTTL:  Duration(30 * time.Minute),
+			RefreshTTL: Duration(12 * time.Hour),
+			TicketTTL:  Duration(45 * time.Second),
+			LoginLimit: 10,
+		},
+		Runtime: RuntimeConfig{
+			Driver:          "docker",
+			DockerHost:      "unix:///var/run/docker.sock",
+			PublicHost:      "127.0.0.1",
+			Network:         "hysl-targets",
+			MaxInstances:    60,
+			MaxPerUser:      6,
+			InstanceTTL:     Duration(4 * time.Hour),
+			ProvisionTimout: Duration(90 * time.Second),
+			SweepInterval:   Duration(20 * time.Second),
+			CPULimit:        2,
+			MemoryLimitMB:   2048,
+		},
+		Scoring: ScoringConfig{
+			SkillCoverageWeight: 20,
+			ProcessMax:          10,
+			ReportMax:           20,
+			ProhibitedPenalty:   5,
+			DepthCoefficients:   map[string]float64{"L1": 1.0, "L2": 1.2, "L3": 1.5, "L4": 2.0},
+		},
+		Bootstrap: BootstrapConfig{AdminUsername: "admin"},
+	}
+}
+
+// Load 读取配置文件（可为空）并叠加环境变量。
+func Load(path string) (*Config, error) {
+	cfg := Default()
+	if path != "" {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("read config %s: %w", path, err)
+		}
+		if err := yaml.Unmarshal(raw, cfg); err != nil {
+			return nil, fmt.Errorf("parse config %s: %w", path, err)
+		}
+	}
+	if err := applyEnv(cfg); err != nil {
+		return nil, err
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+func applyEnv(target any) error {
+	value := reflect.ValueOf(target).Elem()
+	return walkEnv(value)
+}
+
+func walkEnv(value reflect.Value) error {
+	typ := value.Type()
+	for i := 0; i < typ.NumField(); i++ {
+		field := typ.Field(i)
+		if !field.IsExported() {
+			continue
+		}
+		fv := value.Field(i)
+		if fv.Kind() == reflect.Struct && fv.Type() != reflect.TypeOf(Duration(0)) {
+			if err := walkEnv(fv); err != nil {
+				return err
+			}
+			continue
+		}
+		key := field.Tag.Get("env")
+		if key == "" {
+			continue
+		}
+		raw, ok := os.LookupEnv(key)
+		if !ok || raw == "" {
+			continue
+		}
+		if err := setField(fv, raw, key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func setField(fv reflect.Value, raw, key string) error {
+	switch fv.Type() {
+	case reflect.TypeOf(Duration(0)):
+		parsed, err := time.ParseDuration(raw)
+		if err != nil {
+			return fmt.Errorf("env %s: %w", key, err)
+		}
+		fv.Set(reflect.ValueOf(Duration(parsed)))
+	case reflect.TypeOf([]string{}):
+		fv.Set(reflect.ValueOf(strings.Split(raw, ",")))
+	default:
+		switch fv.Kind() {
+		case reflect.String:
+			fv.SetString(raw)
+		case reflect.Bool:
+			parsed, err := strconv.ParseBool(raw)
+			if err != nil {
+				return fmt.Errorf("env %s: %w", key, err)
+			}
+			fv.SetBool(parsed)
+		case reflect.Int, reflect.Int32, reflect.Int64:
+			parsed, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil {
+				return fmt.Errorf("env %s: %w", key, err)
+			}
+			fv.SetInt(parsed)
+		case reflect.Float64:
+			parsed, err := strconv.ParseFloat(raw, 64)
+			if err != nil {
+				return fmt.Errorf("env %s: %w", key, err)
+			}
+			fv.SetFloat(parsed)
+		default:
+			return fmt.Errorf("env %s: unsupported config field type %s", key, fv.Type())
+		}
+	}
+	return nil
+}
+
+// Validate 校验关键配置项。
+func (c *Config) Validate() error {
+	if c.Postgres.DSN == "" {
+		return fmt.Errorf("postgres.dsn 不能为空")
+	}
+	if c.Storage.Root == "" || c.Storage.PackageDir == "" {
+		return fmt.Errorf("storage.root / storage.package_dir 不能为空")
+	}
+	if c.Runtime.Driver != "docker" && c.Runtime.Driver != "disabled" {
+		return fmt.Errorf("runtime.driver 仅支持 docker / disabled，当前 %q", c.Runtime.Driver)
+	}
+	if c.Auth.JWTSecret == "" {
+		return fmt.Errorf("auth.jwt_secret 不能为空")
+	}
+	if len(c.Auth.JWTSecret) < 32 {
+		return fmt.Errorf("auth.jwt_secret 长度必须 ≥ 32 字节")
+	}
+	if c.Auth.JWTSecret == "dev-only-change-me-0123456789abcdef" && c.Env == "prod" {
+		return fmt.Errorf("生产环境禁止使用默认 JWT 密钥")
+	}
+	if c.Scoring.DepthCoefficients == nil {
+		c.Scoring.DepthCoefficients = Default().Scoring.DepthCoefficients
+	}
+	for _, level := range []string{"L1", "L2", "L3", "L4"} {
+		if _, ok := c.Scoring.DepthCoefficients[level]; !ok {
+			return fmt.Errorf("scoring.depth_coefficients 缺少 %s", level)
+		}
+	}
+	return nil
+}

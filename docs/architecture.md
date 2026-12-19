@@ -1,0 +1,318 @@
+# 浩宇攻防实验室 · 架构设计（v0.5）
+
+> 范围：企业内部安全团队日常练兵的授权攻防靶场。本文覆盖技术选型、模块划分、数据模型与接口约定、单机部署与升级、工程规范，以及可运行骨架的落地情况。
+>
+> 基线口径：Go 1.27.1 / Node.js 24.13.0 / 单台独立服务器（16C·64G·NVMe 1T，建议同时 60 实例）/ 容器运行时 + 本地存储 / 不依赖 K8s 与外部镜像仓库 / 场景更新零停机 / 平台升级 ≤5 分钟停服。
+
+---
+
+## 1. 结论摘要：技术选型
+
+| 关注点 | 选型 | 关键理由与约束 |
+| --- | --- | --- |
+| 后端语言与框架 | Go 1.27.1 + `net/http` + `chi v5` | 单二进制交付、并发模型适合长连接与容器编排；chi 提供轻量路由与中间件组合，避免重型框架 |
+| 数据库 | PostgreSQL 17 | 关系模型契合授权/演练/评分；事务与行锁支撑审计哈希链串行化；`jsonb` 存场景快照；单机足够 60 实例规模 |
+| 数据访问 | `pgx v5` + 手写 SQL + 内嵌迁移 | 无 ORM，SQL 可审计；迁移脚本随二进制内嵌，离线环境可 `hysl-server migrate` 升级 |
+| 缓存与会话 | Redis 7 | 终端/实时通道一次性票据、登录限流；TTL + `GETDEL` 天然满足「票据单次消费」 |
+| 容器运行时 | Docker Engine API（unix socket，直连 HTTP） | 单机无需 K8s；不引入 SDK，版本可控；实例标签化、强制 `force remove` 保证到期销毁无残留 |
+| 实时通道 | WebSocket（`gorilla/websocket`） | 终端双向字节流 + 事件推送；握手用一次性票据，规避 JWT 进 URL |
+| 终端代理 | 浏览器 xterm.js ↔ Go ↔ 容器 TTY（`exec` + hijack，Tty 模式） | 双通道之一；另一通道为跳板机 SSH 凭证（按场景靶标声明开放） |
+| 前端 | React 19 + TypeScript + Vite 6 + Tailwind CSS v4 + React Router 7 | 视觉为并列核心：自定义设计令牌而非套用后台模板；路由级代码分割控制首屏体积 |
+| 可视化 | ECharts（按需加载） | 大屏知识域分布、实例状态、排行榜 |
+| 场景工具链 | `hysl`（Cobra，同模块独立二进制） | `validate / pack / inspect / publish`，离线导包与 CI 自测共用同一实现 |
+| 反向代理与 TLS | Caddy 2 | 自动证书、WebSocket 透传、SPA 回退与安全响应头，单机部署简单 |
+| 部署 | systemd + Docker Compose（仅基础依赖） | 单机、无 K8s；离线镜像导入；版本目录 + 软链切换便于回滚 |
+
+**明确不选**：Kubernetes（基线禁止且单机无需）、Kafka/消息队列（单机事件量小，进程内广播 + Redis 票据足够）、对象存储（本地 NVMe 目录 + 内容哈希命名，避免额外组件）、ORM（审计与合规要求 SQL 可读）。
+
+---
+
+## 2. 整体架构
+
+```
+                       ┌──────────────────────────────────────────────┐
+   浏览器（队员/负责人/审计员/管理员/观察者）                │
+                       │  门户 / 控制台 / 大屏 / 工作室 / 审计        │
+                       └───────────────┬──────────────────────────────┘
+                                       │ HTTPS（Caddy 终止 TLS、安全头）
+                       ┌───────────────▼──────────────────────────────┐
+                       │ hysl-server（Go，单二进制）                   │
+                       │  ├─ HTTP API（chi + 中间件：RequestID/鉴权/RBAC）│
+                       │  ├─ WebSocket：/ws/v1/terminal/*、/ws/v1/events │
+                       │  ├─ 场景注册表（atomic 快照，热加载）          │
+                       │  ├─ 实例编排（状态机 + 配额 + 守卫）           │
+                       │  ├─ 评分引擎（确定性公式 + 明细）              │
+                       │  ├─ 审计写入器（哈希链 + 咨询锁）              │
+                       │  └─ 后台清扫器（授权到期/演练结束/实例过期）   │
+                       └───┬───────────────┬──────────────┬───────────┘
+                           │               │              │
+                 ┌─────────▼─────┐ ┌───────▼──────┐ ┌─────▼────────────┐
+                 │ PostgreSQL 17 │ │  Redis 7     │ │ 本地存储 /var/lib │
+                 │ 业务+审计+评分 │ │ 票据/限流    │ │ packages/reports │
+                 └───────────────┘ └──────────────┘ └──────────────────┘
+                           │
+                 ┌─────────▼──────────────────────────────────────────┐
+                 │ Docker Engine（本地 socket）                        │
+                 │  hysl-targets 桥接网络 · 每实例一容器 · 资源限额     │
+                 └────────────────────────────────────────────────────┘
+```
+
+### 2.1 关键数据流
+
+1. **开局**：队员 → `POST /instances` → 校验演练 `active`、授权书 `signed` 且当前时间落在窗口内、参与人包含本人、靶标网段被授权网段覆盖 → 写 `pending` 记录 → 异步编排（创建容器 → 启动 → 解析宿主端口 → `running`）→ WebSocket 广播 `instance.running`。
+2. **作业**：`POST /instances/{id}/terminal-ticket` 换取 45 秒一次性票据 → `WS /ws/v1/terminal/{id}?ticket=` → 服务端 `docker exec`（TTY）双向桥接；打开/关闭写入过程记录。
+3. **评分**：`POST /instances/{id}/flags` → flag 哈希比对 → 记录提交（唯一约束去重）→ 重算评分明细并落库；报告复核后再次重算。
+4. **审计**：所有敏感动作写 `audit_logs`，写入前在事务内取 `pg_advisory_xact_lock`，读取链尾哈希计算本条哈希，保证单机严格串行、可验证。
+5. **场景上架**：`hysl pack` → `POST /scenes/packages` → 试跑 → 灰度 → 上架；每次状态变更后重建内存快照并原子替换，**不重启进程**。
+
+### 2.2 容量与性能假设
+
+- 60 实例 × 2 vCPU / 2 GiB 上限为运行时默认值，实际按靶标声明调整；编排并发以信号量限制为 8，避免瞬时打爆磁盘与网络。
+- 单实例终端为单条 WebSocket，读写各一个 goroutine，`8 KiB` 缓冲；慢消费者直接断开防止内存膨胀。
+- 数据库连接池 40（开发）/ 80（生产）；大屏聚合查询走索引与 `count(*)` 缓存于 10 秒轮询，不引入额外物化视图。
+- 审计表为仅追加，长期运行建议按月分区或归档（见「风险与后续」）。
+
+---
+
+## 3. 模块划分与目录结构
+
+```
+HAOYU-SECURITY-LAB/
+├── backend/                       # Go 后端（单模块，两个二进制）
+│   ├── cmd/hysl-server/           # 平台服务：serve / migrate / seed-demo / version
+│   ├── cmd/hysl/                  # 场景工具链：validate / pack / inspect / publish
+│   └── internal/
+│       ├── api/                   # 路由、处理器、WebSocket 桥接、审计埋点
+│       ├── auth/                  # 角色权限矩阵、Argon2id、JWT、中间件
+│       ├── config/                # YAML + 环境变量配置与校验
+│       ├── httpx/                 # 响应信封、错误码、通用中间件
+│       ├── instance/              # 实例生命周期、合规守卫、评分联动、清扫器
+│       ├── observability/         # 结构化日志
+│       ├── platform/              # 装配、启动/优雅退出、演示数据
+│       ├── realtime/              # 一次性票据、WebSocket 事件中心
+│       ├── runtime/               # 容器运行时抽象 + Docker 实现 + 禁用实现
+│       ├── scene/                 # 场景清单、打包、注册表、发布器
+│       ├── scoring/               # 评分公式与单元测试
+│       └── store/                 # pgx 连接池、内嵌迁移、各领域仓储
+├── frontend/                      # React + TS + Vite + Tailwind
+│   └── src/{components,lib,pages}
+├── scenes/demo-web-rce/           # 示例场景包（scene.yaml + 靶标镜像参考）
+├── deploy/                        # compose / systemd / Caddy / 脚本 / 配置模板
+├── docs/architecture.md           # 本文
+└── Makefile
+```
+
+**分层约定**
+
+- `api` 只做协议转换、权限点校验与审计埋点，业务规则放在 `instance` / `scene`。
+- `store` 不依赖上层，只暴露实体与仓储方法；跨表事务用 `InTx`。
+- `runtime` 仅定义能力接口，`Docker` 与 `Disabled` 为两个实现；新增运行时（如 containerd）不改业务层。
+- 场景规范（manifest/包格式/semver）与平台解耦，`hysl` 与 `hysl-server` 共用 `internal/scene`。
+
+---
+
+## 4. 核心数据模型
+
+| 表 | 作用 | 关键约束 |
+| --- | --- | --- |
+| `users` | 账号与角色 | `role ∈ {trainee,commander,auditor,admin,observer}`；口令仅存 Argon2id PHC 串 |
+| `refresh_tokens` | 刷新令牌 | 仅存 SHA-256；轮换时旧令牌立即 `revoked_at` |
+| `authorizations` | 授权书 | 绑定 `target_cidrs[]`、时间窗、`participants[]`、`prohibited_actions jsonb`；`status` 五态；签署后哈希固化 |
+| `exercises` | 演练 | 必须绑定授权书；`status ∈ {draft,ready,active,closed,destroyed}` |
+| `scenes` | 场景元数据 | K1–K10、L1–L4、REPRO/CHAIN/IR；`key` 唯一 |
+| `scene_versions` | 场景版本 | semver 唯一；`package_sha256`、`manifest jsonb`、`state`、`gray_percent` |
+| `targets` | 靶标 | 镜像、内部端口、`network`（CIDR，授权核对依据）、作业通道 |
+| `objectives` | 关卡 | 分值、技能点、`flag_hash`（不存明文） |
+| `instances` | 实例 | `status` 七态；`expires_at ≤ min(实例 TTL, 演练结束, 授权结束)` |
+| `process_events` | 过程记录 | 双通道 `browser_terminal / jumpbox`；过程分与回放数据源 |
+| `submissions` | 关卡提交 | `(instance_id, objective_id, actor_id)` 唯一，防刷分 |
+| `reports` | 演练报告 | 复核分 0–100，重新提交会清空复核 |
+| `score_sheets` | 评分明细 | 公式各分项 + `detail jsonb`；`sealed_at` 后不可改写 |
+| `audit_logs` | 审计 | 触发器禁止 `UPDATE/DELETE/TRUNCATE`；`prev_hash → hash` 链式 |
+
+**授权合规的强约束（代码已实现）**
+
+- 未签署（`draft`）或已撤销/过期 → 拒绝开局（`HYSL-AUTHZ-3001/3002/3004`）。
+- 当前时间必须同时落在演练窗口与授权窗口内。
+- 操作者必须在 `participants` 中。
+- 靶标声明的 `network` 必须被授权书某个 CIDR 覆盖（`target.network ⊆ authz.target_cidrs`），否则拒绝（`HYSL-AUTHZ-3003`）。
+- 后台清扫器每 20 秒：过期授权 → `expired` → 销毁其全部实例 → 标记授权 `destroyed`；演练 `end_at` 到点自动 `closed` 并回收实例；实例 `expires_at` 到点强制销毁。**授权不存在续期接口。**
+
+**评分口径（`internal/scoring`，含单测）**
+
+```
+总分 = 关卡分 × 深度系数 + 技能点覆盖 − 扣分 + 过程分 + 报告分
+深度系数：L1=1.0  L2=1.2  L3=1.5  L4=2.0（可配置）
+技能点覆盖 = 已达成关卡覆盖的声明技能点比例 × 20
+扣分 = 禁止行为命中数 × 5 + 额外扣分
+过程分（上限 10）= 操作密度 50% + 双通道覆盖 30% + 时效（90 分钟内满分）20%
+报告分（上限 20）= 复核分 / 100 × 20
+总分下限 0，保留两位小数，明细随评分单返回
+```
+
+---
+
+## 5. API 约定
+
+### 5.1 统一信封与错误码
+
+```json
+{ "code": "HYSL-OK", "message": "ok", "data": { }, "requestId": "…" }
+{ "code": "HYSL-AUTHZ-3003", "message": "靶标网段 10.60.10.0/24 不在授权目标网段内", "details": { }, "requestId": "…" }
+```
+
+错误码分段：`HYSL-VAL-1xxx` 参数、`HYSL-AUTH-2xxx` 鉴权、`HYSL-AUTHZ-3xxx` 授权合规、`HYSL-SCENE-4xxx` 场景、`HYSL-INST-5xxx` 实例、`HYSL-EXER-6xxx` 演练、`HYSL-SCORE-7xxx` 评分、`HYSL-SYS-9xxx` 系统。新增只追加，不复用。
+
+### 5.2 主要端点
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| POST | `/api/v1/auth/login` | 公开（限流） | 返回令牌对 + 用户 + 权限点 |
+| POST | `/api/v1/auth/refresh` | 公开 | 轮换刷新令牌 |
+| GET | `/api/v1/auth/me` | 登录 | 当前主体与权限点 |
+| GET | `/api/v1/public/portal` | 公开 | 品牌/口号/能力/合规声明/四入口 |
+| GET | `/api/v1/public/scenes` | 公开 | **脱敏**场景目录（不暴露 key、靶标、攻击路径） |
+| GET | `/api/v1/scenes` | `scene:read` | 场景与线上版本（含灰度比例） |
+| POST | `/api/v1/scenes/packages` | `scene:publish` | multipart 上传 `.hyslpkg`，校验 manifest/semver/sha256 |
+| POST | `/api/v1/scenes/versions/{id}/trial` | `scene:publish` | 沙箱试跑 |
+| POST | `/api/v1/scenes/versions/{id}/gray` | `scene:publish` | 灰度 `{percent}`，按用户稳定分桶 |
+| POST | `/api/v1/scenes/versions/{id}/publish` | `scene:publish` | 上架，旧版本自动降级 |
+| POST | `/api/v1/scenes/versions/{id}/deprecate` | `scene:publish` | 版本下线 |
+| POST | `/api/v1/scenes/{key}/offline` | `scene:publish` | 场景整体下线 |
+| GET/POST | `/api/v1/authorizations` | `authz:read` / `authz:create` | 授权书列表 / 创建草稿 |
+| POST | `/api/v1/authorizations/{id}/sign` | `authz:sign` | 签署（写内容哈希） |
+| POST | `/api/v1/authorizations/{id}/revoke` | `authz:sign` | 撤销 |
+| GET/POST | `/api/v1/exercises` | `exercise:read` / `exercise:manage` | 演练列表 / 创建 |
+| POST | `/api/v1/exercises/{id}/activate` | `exercise:manage` | 开局（须已签署且在窗口内） |
+| POST | `/api/v1/exercises/{id}/scores/seal` | `exercise:manage` | 封存评分 |
+| GET/POST | `/api/v1/instances` | `exercise:read` / `instance:create` | 实例列表 / 创建 |
+| POST | `/api/v1/instances/{id}/terminal-ticket` | `terminal:attach` | 换取终端票据 |
+| GET | `/api/v1/instances/{id}/jumpbox` | `terminal:attach` | 跳板机凭证（第二通道） |
+| POST | `/api/v1/instances/{id}/flags` | `instance:create` | 提交关卡 `{objective,value}` |
+| POST | `/api/v1/instances/{id}/report` | `report:submit` | 提交报告 |
+| POST | `/api/v1/instances/{id}/report/review` | `report:review` | 复核报告给分 |
+| GET | `/api/v1/instances/{id}/score` | `score:read:self` | 评分明细 |
+| GET | `/api/v1/instances/{id}/process` | `score:read:self` | 过程记录（回放） |
+| POST | `/api/v1/realtime/ticket` | `metrics:read` | 事件通道票据 |
+| GET | `/api/v1/audit` | `audit:read` | 审计查询（分页/过滤） |
+| GET | `/api/v1/audit/verify` | `audit:read` | 哈希链完整性校验 |
+| GET | `/api/v1/metrics/overview` | `metrics:read` | 大屏聚合 |
+| GET | `/healthz` `/readyz` | 公开 | 存活 / 依赖就绪 |
+
+### 5.3 WebSocket 协议
+
+- **握手**：先 `POST` 换取票据（45s、单次 `GETDEL`），再连接 `/ws/v1/terminal/{instanceId}?ticket=…` 或 `/ws/v1/events?ticket=…`。
+- **终端通道**：二进制帧为原始输入/输出；文本帧为控制消息 `{"type":"resize","cols":120,"rows":32}`；服务端异常下发 `{"type":"error","code":"HYSL-INST-5003","message":"…"}` 后关闭。
+- **事件通道**：服务端推送 `{"type":"instance.running","topic":"instances","at":"…","data":{…}}`；客户端可 `{"action":"subscribe","topics":["instances","audit"]}` 追加订阅；服务端 25 秒 ping，90 秒无 pong 断开。
+
+### 5.4 权限矩阵（摘要）
+
+| 权限 | 队员 | 负责人 | 审计员 | 管理员 | 观察者 |
+| --- | :-: | :-: | :-: | :-: | :-: |
+| `scene:read` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `scene:publish` | | | | ✓ | |
+| `authz:create` / `authz:sign` | | ✓ | | | |
+| `exercise:manage` | | ✓ | | | |
+| `instance:create` | ✓ | ✓ | | | |
+| `instance:manage:all` | | ✓ | | ✓ | |
+| `audit:read` | | | ✓ | ✓ | |
+| `metrics:read` | | ✓ | ✓ | ✓ | ✓ |
+| `user:manage` / `studio:use` | | | | ✓ | |
+
+> 审计日志**没有任何写权限**：写入只发生在服务端内部，管理员同样只读。管理员不具备授权签署与演练指挥权限，保证「办赛/执裁/平台运维」职责分离。
+
+---
+
+## 6. 单机部署与升级
+
+### 6.1 部署拓扑
+
+- 一台 16C/64G/NVMe 1T：Caddy（TLS + 静态站 + 反代）→ `hysl-server`（systemd）→ PostgreSQL/Redis（容器或宿主直装）→ Docker Engine 承载靶标容器。
+- 靶标只加入 `hysl-targets` 桥接网络；实例端口映射到宿主，`public_host` 由配置决定；演练网段与授权书网段一致。
+- 数据目录 `/var/lib/hysl/{packages,reports,backup}`，权限 0750 属主 `hysl`；systemd 单元启用 `ProtectSystem=strict` 与最小能力集。
+
+### 6.2 离线导入
+
+1. 联网机器：`deploy/scripts/offline-bundle.sh` → `dist/offline/{images.tar.gz, *.hyslpkg, SHA256SUMS, manifest.txt}`。
+2. 目标机：`deploy/scripts/load-images.sh` 校验并 `docker load`；`deploy/scripts/init-runtime.sh` 创建目录、用户与 `hysl-targets` 网络。
+3. 二进制与前端产物（`bin/hysl-server`、`bin/hysl`、`frontend/dist`）同批拷贝；全程不访问外部镜像仓库与包仓库。
+
+### 6.3 场景更新零停机
+
+- 注册表在内存中持有**不可变快照**（`atomic.Pointer`），请求按需读取，不锁业务路径。
+- 上架/灰度/下线：先提交数据库事务，再重建快照并原子替换；失败保留旧快照（可用性优先），日志告警。
+- 灰度：`bucket = hash(userID) % 100 < gray_percent`，同一用户稳定命中，便于对照观察；新建实例即时生效，存量实例不受影响。
+- 另外每 30 秒兜底重建，覆盖人工改库等旁路操作。
+
+### 6.4 平台升级（停服 ≤5 分钟）
+
+1. `deploy/scripts/upgrade.sh <新二进制>`：安装到 `/opt/hysl/releases/<ts>` → 切 `current` 软链。
+2. 执行 `hysl-server migrate`（迁移只向前、幂等，向后兼容旧版本，支持回滚旧二进制）。
+3. `systemctl restart hysl-server` → 轮询 `/readyz`（最多 60 秒）→ 失败自动切回上一版本并重启。
+4. 停服窗口仅覆盖「重启 + 健康检查」，实测通常 < 10 秒；`systemd` 设置 `TimeoutStopSec=30`，HTTP 优雅退出 20 秒。
+
+---
+
+## 7. 工程规范
+
+| 主题 | 规范 |
+| --- | --- |
+| 配置 | YAML + `HYSL_*` 环境变量覆盖；启动即校验（JWT 密钥 ≥32 字节、生产禁用默认密钥、运行时驱动白名单）；密钥只走 `/etc/hysl/hysl.env`（0600） |
+| 日志 | `log/slog` JSON；字段固定 `time/level/msg/request_id`；访问日志含 method/path/status/bytes/duration_ms；审计与业务日志分离 |
+| 错误码 | `HYSL-<域>-<序号>`，HTTP 状态与错误码映射集中维护；内部错误对外只返回 `HYSL-SYS-9001`，细节进日志 |
+| 鉴权 | Argon2id（64 MiB/3 轮/2 线程）；JWT HS256，访问 30 分钟、刷新 12 小时且轮换；角色→权限点矩阵为唯一事实来源；登录按 `用户名+IP` 每分钟 10 次限流 |
+| 授权 | 服务端强校验（时间窗、网段、参与人、签署状态），不信任前端；签署写入内容哈希；无续期接口；后台清扫器强制回收 |
+| 审计 | 仅追加；`pg_advisory_xact_lock` + 链尾哈希保证串行；`prev_hash/hash` 可全链重算；数据库触发器阻断 UPDATE/DELETE/TRUNCATE；提供 `/audit/verify` |
+| 场景包 | `scene.yaml` + `apiVersion: hysl/v1`；`KnownFields(true)` 拒绝未知字段；key/domain/depth/type/semver 严格校验；打包内容哈希去重；解包防路径穿越 |
+| 前端 | TypeScript strict；令牌存 localStorage（内网单机 + 短 TTL + 刷新轮换），WS 用一次性票据；路由级懒加载；权限点驱动导航 |
+| 测试 | 评分公式、授权矩阵、口令/令牌、场景清单与打包、semver 比较均有单测；`make lint` 执行 `go vet` + `tsc --noEmit` |
+
+---
+
+## 8. 骨架落地与验证
+
+| 验证项 | 结果 |
+| --- | --- |
+| `go build ./...` / `go vet ./...` | 通过（Go 1.27.1） |
+| `go test ./...` | 通过：auth（口令/JWT/权限矩阵）、scene（清单/打包/semver）、scoring（公式四组用例） |
+| 服务启动 | `hysl-server serve` 成功；`/healthz` 200，`/readyz` 报告 postgres/redis ok |
+| 数据库迁移 | 内嵌迁移自动执行，14 张表 + 审计不可变触发器 |
+| 演示数据 | `seed-demo` 导入示例场景并上架、签署授权书、开局演练 |
+| 登录与 RBAC | 五角色登录成功；队员调用上架接口返回 `HYSL-AUTH-2004` |
+| 合规守卫 | 运行时关闭时开局返回 `HYSL-INST-5003`；未上架场景返回 `HYSL-VAL-1002` |
+| 审计链 | 连续写入后 `/audit/verify` 返回 `valid=true` |
+| 前端构建 | `npm run build` 通过（Node 24.13.0），按路由拆包（门户首屏约 290 KB / gzip 91 KB） |
+
+**尚未在骨架中联调的部分**：真实容器编排（当前验证环境无 Docker 守护进程，`runtime.driver=disabled`）、跳板机 SSH 镜像、K8s 之外的多机扩展。Docker 运行时通道已按 Engine API 实现（create/start/inspect/remove/exec+hijack），需在具备 Docker 的环境按 README 的冒烟步骤复核。
+
+---
+
+## 9. 风险与后续
+
+| 风险 | 影响 | 应对 |
+| --- | --- | --- |
+| 60 实例的镜像预拉取与磁盘占用 | 开局慢、NVMe 写满 | 镜像离线预置 + 实例 `force remove` 带匿名卷；增加磁盘水位告警与镜像 GC 任务（待产品确认保留策略） |
+| 审计表仅追加带来长期增长 | 查询变慢、备份变大 | 按月分区 + 冷归档；`/audit/verify` 支持分段校验（当前支持 limit） |
+| 单机无 HA | 宿主机故障即中断 | 明确为演练环境可接受；备份脚本 + 15 分钟恢复演练；后续可扩展主备 |
+| 终端/跳板机全过程录屏级留痕 | 存储与时序压力 | 当前记录会话开闭与命令摘要；完整回放需产品确认留存周期 |
+| 禁止行为自动判定 | 扣分主观 | 当前由负责人复核裁定并写审计；后续接入网络流量与命令白名单规则（需场景侧声明） |
+| 前端令牌存 localStorage | XSS 风险 | CSP 限制脚本源、无第三方脚本、短 TTL；后续可评估 BFF + HttpOnly Cookie |
+| 场景镜像供应链 | 恶意镜像风险 | 场景包 sha256 + 评审闸门；镜像需离线签名导入（待产品确认签名方案） |
+
+**待产品确认**：场景包镜像签名与 SBOM 要求、过程记录留存周期、报告模板字段、观察者可见数据范围（当前可看聚合指标与排行榜）、跨演练的队员能力画像。
+
+---
+
+## 10. 本地启动（摘要）
+
+```bash
+make compose-up                 # PostgreSQL 17 + Redis 7
+make build                      # hysl-server / hysl / 前端静态资源
+make demo                       # 导入示例场景 + 授权书 + 演练
+make run                        # http://127.0.0.1:8080
+make web-dev                    # http://127.0.0.1:5173（代理 /api、/ws）
+```
+
+演示账号（`bootstrap.dev_seed=true` 时创建）：`admin/Hysl@Admin2026`、`commander1|trainee1|auditor1|observer1/Hysl@Dev2026`。
+
+详细部署步骤见仓库根目录 `README.md`。

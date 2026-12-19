@@ -1,0 +1,57 @@
+# 本地/测试用基础依赖：PostgreSQL 17 + Redis 7
+#
+# 生产单机部署同样使用这两个容器（或宿主直装），镜像需离线导入：
+#   deploy/scripts/offline-bundle.sh  # 联网机器导出
+#   deploy/scripts/load-images.sh     # 目标机导入
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: hysl-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hysl
+      POSTGRES_PASSWORD: ${HYSL_PG_PASSWORD:-hysl_dev_pass}
+      POSTGRES_DB: hysl
+      TZ: Asia/Shanghai
+    command:
+      - postgres
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=4GB
+      - -c
+      - effective_cache_size=24GB
+      - -c
+      - maintenance_work_mem=512MB
+      - -c
+      - wal_compression=on
+      - -c
+      - synchronous_commit=off
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - hysl-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hysl -d hysl"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  redis:
+    image: redis:7-alpine
+    container_name: hysl-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "2gb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - hysl-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+volumes:
+  hysl-pgdata:
+  hysl-redis:

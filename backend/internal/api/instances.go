@@ -1,0 +1,342 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+
+	"github.com/google/uuid"
+
+	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/auth"
+	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/httpx"
+	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/instance"
+	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/realtime"
+	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/store"
+)
+
+type createInstanceRequest struct {
+	ExerciseID uuid.UUID `json:"exerciseId"`
+	SceneKey   string    `json:"sceneKey"`
+	TargetKey  string    `json:"targetKey"`
+}
+
+func (a *API) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	var req createInstanceRequest
+	if err := httpx.DecodeJSON(w, r, &req, 64<<10); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	item, err := a.instances.Create(r.Context(), instance.CreateRequest{
+		Actor: principal, ExerciseID: req.ExerciseID, SceneKey: req.SceneKey, TargetKey: req.TargetKey,
+	})
+	if err != nil {
+		a.audit(r, &principal, "instance.create", "instance", req.SceneKey, "denied", map[string]any{
+			"exerciseId": req.ExerciseID, "error": err.Error(),
+		})
+		httpx.WriteError(w, r, err)
+		return
+	}
+	a.audit(r, &principal, "instance.create", "instance", item.ID.String(), "success", map[string]any{
+		"sceneKey": item.SceneKey, "exerciseId": item.ExerciseID, "expiresAt": item.ExpiresAt,
+	})
+	httpx.Write(w, r, http.StatusCreated, map[string]any{"instance": instanceView(item)})
+}
+
+func (a *API) handleListInstances(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	items, err := a.instances.List(r.Context(), principal, queryUUID(r, "exerciseId"))
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	views := make([]map[string]any, 0, len(items))
+	for i := range items {
+		views = append(views, instanceView(&items[i]))
+	}
+	httpx.Write(w, r, http.StatusOK, map[string]any{"instances": views, "total": len(views)})
+}
+
+func (a *API) handleGetInstance(w http.ResponseWriter, r *http.Request) {
+	id, err := parseUUIDParam(r, "id")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	item, err := a.instances.Get(r.Context(), a.principal(r), id)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.Write(w, r, http.StatusOK, map[string]any{"instance": instanceView(item)})
+}
+
+func (a *API) handleStopInstance(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	id, err := parseUUIDParam(r, "id")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	item, err := a.instances.Stop(r.Context(), principal, id)
+	if err != nil {
+		a.audit(r, &principal, "instance.stop", "instance", id.String(), "failure", map[string]any{"error": err.Error()})
+		httpx.WriteError(w, r, err)
+		return
+	}
+	a.audit(r, &principal, "instance.stop", "instance", id.String(), "success", nil)
+	httpx.Write(w, r, http.StatusOK, map[string]any{"instance": instanceView(item)})
+}
+
+func (a *API) handleDestroyInstance(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	id, err := parseUUIDParam(r, "id")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	_ = httpx.DecodeJSON(w, r, &req, 32<<10)
+	reason := req.Reason
+	if reason == "" {
+		reason = "队员主动销毁"
+	}
+	item, err := a.instances.Destroy(r.Context(), principal, id, reason)
+	if err != nil {
+		a.audit(r, &principal, "instance.destroy", "instance", id.String(), "failure", map[string]any{"error": err.Error()})
+		httpx.WriteError(w, r, err)
+		return
+	}
+	a.audit(r, &principal, "instance.destroy", "instance", id.String(), "success", map[string]any{"reason": reason})
+	httpx.Write(w, r, http.StatusOK, map[string]any{"instance": instanceView(item)})
+}
+
+func (a *API) handleSubmitFlag(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	id, err := parseUUIDParam(r, "id")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	var req struct {
+		Objective string `json:"objective"`
+		Value     string `json:"value"`
+	}
+	if err := httpx.DecodeJSON(w, r, &req, 16<<10); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	result, err := a.instances.SubmitFlag(r.Context(), principal, id, req.Objective, req.Value)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	a.audit(r, &principal, "instance.flag_submit", "instance", id.String(), "success", map[string]any{
+		"objective": req.Objective, "correct": result.Correct,
+	})
+	httpx.Write(w, r, http.StatusOK, result)
+}
+
+func (a *API) handleSubmitReport(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	id, err := parseUUIDParam(r, "id")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	var req struct {
+		Content json.RawMessage `json:"content"`
+	}
+	if err := httpx.DecodeJSON(w, r, &req, 1<<20); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	report, err := a.instances.SubmitReport(r.Context(), principal, id, req.Content)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	a.audit(r, &principal, "instance.report_submit", "instance", id.String(), "success", nil)
+	httpx.Write(w, r, http.StatusOK, map[string]any{"report": report})
+}
+
+func (a *API) handleReviewReport(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	id, err := parseUUIDParam(r, "id")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	var req struct {
+		Score float64 `json:"score"`
+	}
+	if err := httpx.DecodeJSON(w, r, &req, 16<<10); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	report, err := a.instances.ReviewReport(r.Context(), principal, id, req.Score)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	a.audit(r, &principal, "instance.report_review", "instance", id.String(), "success", map[string]any{"score": req.Score})
+	httpx.Write(w, r, http.StatusOK, map[string]any{"report": report})
+}
+
+func (a *API) handleGetScore(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	id, err := parseUUIDParam(r, "id")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	item, err := a.instances.Get(r.Context(), principal, id)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	subjectID := principal.UserID
+	if item.OwnerID != principal.UserID {
+		subjectID = item.OwnerID
+	}
+	sheet, err := a.db.ScoreSheetByInstanceActor(r.Context(), id, subjectID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			httpx.Write(w, r, http.StatusOK, map[string]any{
+				"score": nil, "hint": "尚无评分，提交关卡或报告后自动生成",
+			})
+			return
+		}
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.Write(w, r, http.StatusOK, map[string]any{"score": scoreView(sheet)})
+}
+
+func (a *API) handleProcessEvents(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	id, err := parseUUIDParam(r, "id")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if _, err := a.instances.Get(r.Context(), principal, id); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	events, err := a.db.ListProcessEvents(r.Context(), id, int64(queryInt(r, "afterId", 0)), queryInt(r, "limit", 200))
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.Write(w, r, http.StatusOK, map[string]any{"events": events, "total": len(events)})
+}
+
+// handleTerminalTicket 签发票据，浏览器随后用票据建立终端 WebSocket。
+func (a *API) handleTerminalTicket(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	id, err := parseUUIDParam(r, "id")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	item, err := a.instances.Get(r.Context(), principal, id)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if item.Status != store.InstanceRunning {
+		httpx.WriteError(w, r, httpx.Newf(httpx.CodeInstanceState, "实例状态为 %s，终端不可用", item.Status))
+		return
+	}
+	token, err := a.tickets.Issue(r.Context(), realtime.Ticket{
+		Kind: realtime.TicketTerminal, UserID: principal.UserID.String(),
+		Username: principal.Username, Role: string(principal.Role), InstanceID: item.ID.String(),
+	})
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	a.audit(r, &principal, "terminal.ticket_issue", "instance", id.String(), "success", nil)
+	httpx.Write(w, r, http.StatusOK, map[string]any{
+		"ticket":    token,
+		"expiresIn": int(a.cfg.Auth.TicketTTL.Std().Seconds()),
+		"wsPath":    "/ws/v1/terminal/" + item.ID.String(),
+	})
+}
+
+func (a *API) handleRealtimeTicket(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	token, err := a.tickets.Issue(r.Context(), realtime.Ticket{
+		Kind: realtime.TicketEvents, UserID: principal.UserID.String(),
+		Username: principal.Username, Role: string(principal.Role),
+	})
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.Write(w, r, http.StatusOK, map[string]any{
+		"ticket":    token,
+		"expiresIn": int(a.cfg.Auth.TicketTTL.Std().Seconds()),
+		"wsPath":    "/ws/v1/events",
+		"topics":    realtimeTopicsFor(auth.Role(principal.Role)),
+	})
+}
+
+// handleJumpboxCredentials 下发跳板机凭证（第二作业通道），并记录审计。
+func (a *API) handleJumpboxCredentials(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	id, err := parseUUIDParam(r, "id")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	item, err := a.instances.Get(r.Context(), principal, id)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if item.JumpboxPassword == nil || item.AccessURL == nil {
+		httpx.WriteError(w, r, httpx.Newf(httpx.CodeInstanceState, "该靶标未开放跳板机通道"))
+		return
+	}
+	parsed, err := url.Parse(*item.AccessURL)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	a.audit(r, &principal, "jumpbox.credentials_issued", "instance", id.String(), "success", nil)
+	httpx.Write(w, r, http.StatusOK, map[string]any{
+		"host": parsed.Hostname(), "port": parsed.Port(), "username": "hysl",
+		"password":  *item.JumpboxPassword,
+		"channel":   "jumpbox",
+		"expiresAt": item.ExpiresAt,
+	})
+}
+
+func instanceView(item *store.Instance) map[string]any {
+	view := map[string]any{
+		"id": item.ID, "exerciseId": item.ExerciseID, "sceneKey": item.SceneKey,
+		"targetKey": item.TargetKey, "ownerId": item.OwnerID, "status": item.Status,
+		"accessUrl": item.AccessURL, "expiresAt": item.ExpiresAt, "createdAt": item.CreatedAt,
+		"startedAt": item.StartedAt, "stoppedAt": item.StoppedAt, "destroyedAt": item.DestroyedAt,
+		"destroyReason": item.DestroyReason,
+	}
+	if item.Status == store.InstanceRunning {
+		view["terminalPath"] = "/ws/v1/terminal/" + item.ID.String()
+	}
+	return view
+}
+
+func scoreView(sheet *store.ScoreSheet) map[string]any {
+	return map[string]any{
+		"id": sheet.ID, "instanceId": sheet.InstanceID, "actorId": sheet.ActorID,
+		"depth": sheet.Depth, "levelScore": sheet.LevelScore, "depthCoefficient": sheet.DepthCoefficient,
+		"skillCoverage": sheet.SkillCoverage, "deductions": sheet.Deductions,
+		"processScore": sheet.ProcessScore, "reportScore": sheet.ReportScore, "total": sheet.Total,
+		"detail": rawJSON(sheet.Detail, []byte("{}")), "sealedAt": sheet.SealedAt, "computedAt": sheet.ComputedAt,
+	}
+}

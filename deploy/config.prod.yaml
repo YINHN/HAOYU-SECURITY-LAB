@@ -1,0 +1,71 @@
+# 生产配置模板：复制到 /etc/hysl/config.yaml，密钥通过 /etc/hysl/hysl.env 注入
+env: prod
+
+http:
+  addr: "127.0.0.1:8080"
+  public_base_url: "https://hysl.example.internal"
+  read_header_timeout: 10s
+  read_timeout: 60s
+  write_timeout: 0s
+  idle_timeout: 120s
+  shutdown_timeout: 20s
+  max_body_bytes: 536870912
+  trusted_proxy_header: "X-Forwarded-For"
+
+log:
+  level: info
+  format: json
+
+postgres:
+  dsn: "postgres://hysl:hysl_dev_pass@127.0.0.1:5432/hysl?sslmode=disable"
+  max_conns: 80
+  min_conns: 8
+  connect_timeout: 5s
+
+redis:
+  addr: "127.0.0.1:6379"
+  password: ""
+  db: 0
+  timeout: 3s
+
+storage:
+  root: "/var/lib/hysl"
+  package_dir: "/var/lib/hysl/packages"
+  report_dir: "/var/lib/hysl/reports"
+
+auth:
+  issuer: hysl
+  jwt_secret: ""          # 必须由 HYSL_AUTH_JWT_SECRET 注入，≥32 字节
+  access_ttl: 30m
+  refresh_ttl: 12h
+  ticket_ttl: 45s
+  login_limit_per_minute: 10
+
+runtime:
+  driver: docker
+  docker_host: "unix:///var/run/docker.sock"
+  public_host: "hysl.example.internal"
+  network: "hysl-targets"
+  max_instances: 60
+  max_instances_per_user: 6
+  instance_ttl: 4h
+  provision_timeout: 120s
+  sweep_interval: 20s
+  cpu_limit: 2
+  memory_limit_mb: 2048
+
+scoring:
+  skill_coverage_weight: 20
+  process_max: 10
+  report_max: 20
+  prohibited_penalty: 5
+  depth_coefficients:
+    L1: 1.0
+    L2: 1.2
+    L3: 1.5
+    L4: 2.0
+
+bootstrap:
+  admin_username: admin
+  admin_password: ""      # 由 HYSL_BOOTSTRAP_ADMIN_PASSWORD 注入，首次启动后请立即改密
+  dev_seed: false

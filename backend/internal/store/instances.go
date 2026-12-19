@@ -1,0 +1,253 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+const instanceColumns = `id, exercise_id, scene_version_id, scene_key, target_key, target_network, owner_id, status,
+	container_id, access_url, jumpbox_password, expires_at, created_at, started_at, stopped_at, destroyed_at, destroy_reason`
+
+func scanInstance(row pgx.Row) (*Instance, error) {
+	var i Instance
+	if err := row.Scan(&i.ID, &i.ExerciseID, &i.SceneVersionID, &i.SceneKey, &i.TargetKey, &i.TargetNetwork, &i.OwnerID,
+		&i.Status, &i.ContainerID, &i.AccessURL, &i.JumpboxPassword, &i.ExpiresAt, &i.CreatedAt, &i.StartedAt,
+		&i.StoppedAt, &i.DestroyedAt, &i.DestroyReason); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return &i, nil
+}
+
+// CreateInstance 创建实例记录（pending 状态，随后异步编排）。
+func (db *DB) CreateInstance(ctx context.Context, i *Instance) error {
+	if i.ID == uuid.Nil {
+		i.ID = uuid.New()
+	}
+	return db.pool.QueryRow(ctx, `INSERT INTO instances
+		(id, exercise_id, scene_version_id, scene_key, target_key, target_network, owner_id, status, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE(NULLIF($8, ''), 'pending'), $9)
+		RETURNING status, created_at`,
+		i.ID, i.ExerciseID, i.SceneVersionID, i.SceneKey, i.TargetKey, i.TargetNetwork, i.OwnerID, i.Status, i.ExpiresAt).
+		Scan(&i.Status, &i.CreatedAt)
+}
+
+// InstanceByID 按 ID 查询实例。
+func (db *DB) InstanceByID(ctx context.Context, id uuid.UUID) (*Instance, error) {
+	return scanInstance(db.pool.QueryRow(ctx, `SELECT `+instanceColumns+` FROM instances WHERE id = $1`, id))
+}
+
+// InstanceFilter 是实例列表过滤条件。
+type InstanceFilter struct {
+	OwnerID    *uuid.UUID
+	ExerciseID *uuid.UUID
+	Statuses   []string
+	Limit      int
+}
+
+// ListInstances 按条件列出实例。
+func (db *DB) ListInstances(ctx context.Context, filter InstanceFilter) ([]Instance, error) {
+	var where []string
+	args := make([]any, 0, 4)
+	if filter.OwnerID != nil {
+		args = append(args, *filter.OwnerID)
+		where = append(where, "(owner_id = $"+itoa(len(args))+")")
+	}
+	if filter.ExerciseID != nil {
+		args = append(args, *filter.ExerciseID)
+		where = append(where, "(exercise_id = $"+itoa(len(args))+")")
+	}
+	if len(filter.Statuses) > 0 {
+		args = append(args, filter.Statuses)
+		where = append(where, "(status = ANY($"+itoa(len(args))+"))")
+	}
+	limit := filter.Limit
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	args = append(args, limit)
+	query := `SELECT ` + instanceColumns + ` FROM instances`
+	if len(where) > 0 {
+		query += ` WHERE ` + strings.Join(where, " AND ")
+	}
+	query += ` ORDER BY created_at DESC LIMIT $` + itoa(len(args))
+
+	rows, err := db.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]Instance, 0, limit)
+	for rows.Next() {
+		instance, err := scanInstance(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, *instance)
+	}
+	return items, rows.Err()
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var buf [8]byte
+	pos := len(buf)
+	for n > 0 {
+		pos--
+		buf[pos] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(buf[pos:])
+}
+
+// MarkProvisioning 将实例从 pending 推进到 provisioning。
+func (db *DB) MarkProvisioning(ctx context.Context, id uuid.UUID) error {
+	return db.transition(ctx, id, []string{InstancePending}, InstanceProvisioning, `status = $2`)
+}
+
+// MarkRunning 记录实例就绪信息。
+func (db *DB) MarkRunning(ctx context.Context, id uuid.UUID, containerID, accessURL, jumpboxPassword string) error {
+	tag, err := db.pool.Exec(ctx, `UPDATE instances
+		SET status = 'running', container_id = $2, access_url = $3, jumpbox_password = NULLIF($4, ''), started_at = now()
+		WHERE id = $1 AND status IN ('pending', 'provisioning', 'stopped')`, id, containerID, accessURL, jumpboxPassword)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrConflict
+	}
+	return nil
+}
+
+// MarkStopped 将实例置为 stopped。
+func (db *DB) MarkStopped(ctx context.Context, id uuid.UUID) error {
+	return db.transition(ctx, id, []string{InstanceRunning}, InstanceStopped, `status = $2, stopped_at = now()`)
+}
+
+// MarkDestroying 将实例置为 destroying，阻止并发操作。
+func (db *DB) MarkDestroying(ctx context.Context, id uuid.UUID) error {
+	return db.transition(ctx, id, []string{InstancePending, InstanceProvisioning, InstanceRunning, InstanceStopped, InstanceFailed}, InstanceDestroying, `status = $2`)
+}
+
+// MarkDestroyed 记录实例销毁。
+func (db *DB) MarkDestroyed(ctx context.Context, id uuid.UUID, reason string) error {
+	tag, err := db.pool.Exec(ctx, `UPDATE instances SET status = 'destroyed', destroyed_at = now(), destroy_reason = $2, container_id = NULL, access_url = NULL, jumpbox_password = NULL
+		WHERE id = $1 AND status <> 'destroyed'`, id, reason)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrConflict
+	}
+	return nil
+}
+
+// MarkFailed 记录编排失败。
+func (db *DB) MarkFailed(ctx context.Context, id uuid.UUID, reason string) error {
+	_, err := db.pool.Exec(ctx, `UPDATE instances SET status = 'failed', destroy_reason = $2 WHERE id = $1 AND status IN ('pending', 'provisioning')`, id, reason)
+	return err
+}
+
+func (db *DB) transition(ctx context.Context, id uuid.UUID, from []string, to, setClause string) error {
+	tag, err := db.pool.Exec(ctx, `UPDATE instances SET `+setClause+` WHERE id = $1 AND status = ANY($3)`, id, to, from)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrConflict
+	}
+	return nil
+}
+
+// CountActiveInstances 统计未销毁实例总数，用于单机配额。
+func (db *DB) CountActiveInstances(ctx context.Context) (int, error) {
+	var count int
+	err := db.pool.QueryRow(ctx, `SELECT count(*) FROM instances WHERE status IN ('pending', 'provisioning', 'running', 'stopped')`).Scan(&count)
+	return count, err
+}
+
+// CountActiveInstancesByOwner 统计单个用户未销毁实例数。
+func (db *DB) CountActiveInstancesByOwner(ctx context.Context, ownerID uuid.UUID) (int, error) {
+	var count int
+	err := db.pool.QueryRow(ctx, `SELECT count(*) FROM instances
+		WHERE owner_id = $1 AND status IN ('pending', 'provisioning', 'running', 'stopped')`, ownerID).Scan(&count)
+	return count, err
+}
+
+// ExpiredInstances 返回已到期或所属演练已结束的实例。
+func (db *DB) ExpiredInstances(ctx context.Context, now time.Time, limit int) ([]Instance, error) {
+	if limit <= 0 {
+		limit = 200
+	}
+	rows, err := db.pool.Query(ctx, `SELECT `+instanceColumns+` FROM instances i
+		WHERE i.status IN ('pending', 'provisioning', 'running', 'stopped')
+		  AND (i.expires_at <= $1 OR EXISTS (
+		      SELECT 1 FROM exercises e WHERE e.id = i.exercise_id AND (e.status IN ('closed', 'destroyed') OR e.end_at <= $1)))
+		ORDER BY i.expires_at LIMIT $2`, now, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]Instance, 0, limit)
+	for rows.Next() {
+		instance, err := scanInstance(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, *instance)
+	}
+	return items, rows.Err()
+}
+
+// InstancesByExercise 列出演练下全部实例。
+func (db *DB) InstancesByExercise(ctx context.Context, exerciseID uuid.UUID) ([]Instance, error) {
+	return db.ListInstances(ctx, InstanceFilter{ExerciseID: &exerciseID, Limit: 500})
+}
+
+// InstancesByAuthorization 列出授权书关联演练下的全部实例（授权到期强制销毁用）。
+func (db *DB) InstancesByAuthorization(ctx context.Context, authorizationID uuid.UUID) ([]Instance, error) {
+	rows, err := db.pool.Query(ctx, `SELECT `+instanceColumns+` FROM instances i
+		JOIN exercises e ON e.id = i.exercise_id
+		WHERE e.authorization_id = $1 AND i.status <> 'destroyed'`, authorizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]Instance, 0, 16)
+	for rows.Next() {
+		instance, err := scanInstance(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, *instance)
+	}
+	return items, rows.Err()
+}
+
+// InstanceStatusCounts 返回各状态实例数量，用于态势大屏。
+func (db *DB) InstanceStatusCounts(ctx context.Context) (map[string]int, error) {
+	rows, err := db.pool.Query(ctx, `SELECT status, count(*) FROM instances GROUP BY status`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var status string
+		var count int
+		if err := rows.Scan(&status, &count); err != nil {
+			return nil, err
+		}
+		out[status] = count
+	}
+	return out, rows.Err()
+}

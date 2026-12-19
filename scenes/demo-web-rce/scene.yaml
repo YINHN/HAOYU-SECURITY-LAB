@@ -1,0 +1,74 @@
+apiVersion: hysl/v1
+key: demo-web-rce
+name: 示例：Web 入口命令执行
+type: REPRO
+knowledgeDomain: K1
+depth: L2
+semver: 1.0.0
+summary: 通过公开入口的注入点获取命令执行权限，完成从边界突破到主机信息收集的完整验证。
+skillPoints:
+  - web.injection
+  - web.rce
+  - linux.recon
+references:
+  - title: OWASP Top 10 - Injection
+    url: https://owasp.org/Top10/A03_2021-Injection/
+  - title: MITRE ATT&CK - Command and Scripting Interpreter
+    url: https://attack.mitre.org/techniques/T1059/
+attackPath:
+  - stage: 侦察
+    technique: 目录与参数探测
+    target: edge-web
+    description: 识别入口服务的路由结构与可控参数。
+  - stage: 利用
+    technique: 注入获取命令执行
+    target: edge-web
+    description: 在参数拼接处构造注入载荷，获得服务器命令执行能力。
+  - stage: 后渗透
+    technique: 主机信息收集
+    target: edge-web
+    description: 读取主机标识文件，确认权限与运行环境。
+targets:
+  - key: edge-web
+    name: 边界 Web 应用
+    image: hysl/target-web-rce:1.0.0
+    scheme: http
+    internalPort: 8080
+    network: 10.60.10.0/24
+    channel: browser_terminal
+    healthcheck: /healthz
+  - key: jump-ssh
+    name: 运维跳板机
+    image: hysl/target-jumpbox:1.0.0
+    scheme: ssh
+    internalPort: 22
+    network: 10.60.10.0/24
+    channel: jumpbox
+objectives:
+  - key: flag-rce
+    name: 获取命令执行权限
+    points: 100
+    skillPoints:
+      - web.injection
+      - web.rce
+    flag: HYSL{rce_via_parameter_injection}
+  - key: flag-host
+    name: 读取主机标识
+    points: 60
+    skillPoints:
+      - linux.recon
+    flag: HYSL{host_identity_recovered}
+compliance:
+  prohibitedActions:
+    - 禁止攻击授权网段以外的资产
+    - 禁止使用破坏性载荷影响宿主机或其他实例
+    - 禁止将获取的凭据用于演练之外用途
+  dataPolicy: 演练数据仅限本次演练使用，演练结束后随实例销毁。
+  networkPolicy: 靶标仅加入 10.60.10.0/24 演练网络，禁止访问互联网与管理网段。
+selfTest:
+  - name: 入口服务探活
+    expect: "GET / 返回 200，页面包含登录表单"
+  - name: 注入点可触发
+    expect: "构造的注入载荷返回命令执行结果"
+  - name: 关卡可达
+    expect: "两个关卡 flag 均可通过既定路径取得"
