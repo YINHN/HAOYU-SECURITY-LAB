@@ -96,28 +96,43 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 	return nil
 }
 
-// EnsureBootstrapAdmin 在空库时创建初始管理员，口令来自环境变量，避免硬编码。
-func (s *Service) EnsureBootstrapAdmin(ctx context.Context, username, password string) error {
-	count, err := s.db.CountUsers(ctx)
-	if err != nil {
-		return err
+// BootstrapAccount 描述首次部署需要创建的角色账号。
+type BootstrapAccount struct {
+	Username    string
+	DisplayName string
+	Role        string
+	Password    string
+}
+
+// EnsureBootstrapAccounts 创建缺失的初始角色账号；已存在的账号跳过，可重复执行。
+// 首次部署会为管理员、演练负责人、演练队员、合规审计员、观察者各建一个账号。
+func (s *Service) EnsureBootstrapAccounts(ctx context.Context, accounts []BootstrapAccount) error {
+	for _, account := range accounts {
+		if account.Username == "" || account.Password == "" {
+			continue
+		}
+		if _, err := s.db.UserByUsername(ctx, account.Username); err == nil {
+			continue
+		} else if !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		hash, err := HashPassword(account.Password)
+		if err != nil {
+			return fmt.Errorf("初始账号 %s 口令不合规: %w", account.Username, err)
+		}
+		user := &store.User{
+			ID:           uuid.New(),
+			Username:     account.Username,
+			DisplayName:  account.DisplayName,
+			Role:         account.Role,
+			PasswordHash: hash,
+			Status:       "active",
+		}
+		if err := s.db.CreateUser(ctx, user); err != nil {
+			return fmt.Errorf("创建初始账号 %s 失败: %w", account.Username, err)
+		}
+		s.log.Info("bootstrap account created", "username", account.Username, "role", account.Role)
 	}
-	if count > 0 {
-		return nil
-	}
-	if username == "" || password == "" {
-		s.log.Warn("数据库为空且未配置引导管理员，请设置 HYSL_BOOTSTRAP_ADMIN_USERNAME/PASSWORD")
-		return nil
-	}
-	hash, err := HashPassword(password)
-	if err != nil {
-		return fmt.Errorf("引导管理员口令不合规: %w", err)
-	}
-	user := &store.User{ID: uuid.New(), Username: username, DisplayName: "初始化管理员", Role: store.RoleAdmin, PasswordHash: hash, Status: "active"}
-	if err := s.db.CreateUser(ctx, user); err != nil {
-		return fmt.Errorf("创建引导管理员失败: %w", err)
-	}
-	s.log.Info("bootstrap admin created", "username", username)
 	return nil
 }
 

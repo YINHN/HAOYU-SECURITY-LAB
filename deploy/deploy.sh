@@ -10,9 +10,9 @@
 #   SCREEN_DOMAIN=screen.haoyu888.com 大屏域名
 #   ENABLE_DOMAINS=0                  不使用域名，仅 IP + 80 端口
 #   TLS_MODE=off                      域名走 HTTP，不申请证书
-#   HYSL_ADMIN_USER=admin             初始管理员用户名
-#   HYSL_ADMIN_PASSWORD=...           初始管理员口令（≥10 位；未设置则随机生成）
-#   SEED_DEMO=1                       额外创建演示账号（commander1/trainee1 等，仅临时环境）
+#   HYSL_ADMIN_USER=admin             管理员用户名
+#   HYSL_ADMIN_PASSWORD=...           管理员口令（≥10 位；未设置则随机生成）
+#   SEED_DEMO=1                       额外演示账号与示例数据（不影响五类基础账号，仅临时环境）
 #   HYSL_REPO_URL=...                 GitHub 仓库地址（私有仓库请先配置凭据，脚本不保存 token）
 set -euo pipefail
 
@@ -105,13 +105,13 @@ summary() {
     log "大屏：${screen_scheme}://${SCREEN_DOMAIN}/screen（需在该域名单独登录）"
   fi
   log "IP 兜底：http://${LOCAL_IP}/"
-  log "初始管理员：${INITIAL_ADMIN_USER}（口令见 ${ADMIN_PASSWORD_FILE}，上方已输出）"
+  log "初始账号：admin / commander1 / trainee1 / auditor1 / observer1（口令见 ${ADMIN_PASSWORD_FILE}，上方已输出）"
   case "${SEED_DEMO:-}" in
     1 | true | TRUE)
-      log "演示账号：commander1 / trainee1 / trainee2 / auditor1 / observer1（口令 ${HYSL_DEV_SEED_PASSWORD}）"
+      log "SEED_DEMO=1：额外演示账号与示例场景已导入（基础账号口令不受影响）"
       ;;
   esac
-  log "改密：POST /api/v1/auth/password；创建演练队员/负责人：POST /api/v1/users（详见 README）"
+  log "改密：POST /api/v1/auth/password；追加账号：POST /api/v1/users（详见 README）"
   log "服务管理：systemctl status ${HYSL_SERVICE} caddy"
   log "服务日志：journalctl -u ${HYSL_SERVICE} -f"
   log "后续更新：sudo ${SCRIPT_DIR}/update.sh"
@@ -151,6 +151,7 @@ main() {
   log "服务健康：http://127.0.0.1:${APP_PORT}/healthz"
 
   verify_initial_accounts
+  seed_demo_data
 
   setup_caddy_logdir
   render_caddy

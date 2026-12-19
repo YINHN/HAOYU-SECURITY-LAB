@@ -7,8 +7,6 @@
 # ---------- 版本固定 ----------
 GO_VERSION="${GO_VERSION:-1.27.1}"
 NODE_VERSION="${NODE_VERSION:-24.13.0}"
-# 演示账号统一口令（与 backend/internal/platform/seed.go 保持一致，仅临时环境使用）
-HYSL_DEV_SEED_PASSWORD="${HYSL_DEV_SEED_PASSWORD:-Hysl@Dev2026}"
 
 # ---------- 域名与 TLS ----------
 # 默认使用已备案/已解析的两个域名；临时服务器没有域名时设 ENABLE_DOMAINS=0，仅用 IP + 80 端口。
@@ -207,54 +205,65 @@ build_release() {
 random_hex() { openssl rand -hex "$1"; }
 
 # 生成（或复用）运行配置：/etc/hysl/hysl.env 与 /etc/hysl/compose.env
-# 结果：INITIAL_ADMIN_USER / INITIAL_ADMIN_PASSWORD / ADMIN_PASSWORD_FILE / PG_PASSWORD
-# 口令来源：HYSL_ADMIN_PASSWORD（≥10 位）；未设置时随机生成。
+# 首次部署为五类角色各生成一个随机口令账号，写入 env 与 initial-admin.txt。
+# 结果：INITIAL_{ADMIN,COMMANDER,TRAINEE,AUDITOR,OBSERVER}_{USER,PASSWORD}
 ensure_secrets() {
   require_cmd openssl
   local env_file="${HYSL_ETC}/hysl.env"
   local compose_env="${HYSL_ETC}/compose.env"
   ADMIN_PASSWORD_FILE="${HYSL_ETC}/initial-admin.txt"
 
+  INITIAL_ADMIN_USER="${HYSL_ADMIN_USER:-admin}"
+  INITIAL_COMMANDER_USER="commander1"
+  INITIAL_TRAINEE_USER="trainee1"
+  INITIAL_AUDITOR_USER="auditor1"
+  INITIAL_OBSERVER_USER="observer1"
+
   if [[ -f "${env_file}" && -f "${compose_env}" ]]; then
     log "复用已有密钥：${env_file}"
     PG_PASSWORD="$(sed -n 's/^HYSL_PG_PASSWORD=//p' "${compose_env}" | head -1)"
     [[ -n "${PG_PASSWORD}" ]] || die "compose.env 缺少 HYSL_PG_PASSWORD，请删除 ${compose_env} 后重试"
-    INITIAL_ADMIN_USER="$(sed -n 's/^HYSL_BOOTSTRAP_ADMIN_USERNAME=//p' "${env_file}" | head -1)"
-    INITIAL_ADMIN_PASSWORD="$(sed -n 's/^HYSL_BOOTSTRAP_ADMIN_PASSWORD=//p' "${env_file}" | head -1)"
+
+    INITIAL_ADMIN_USER="$(env_value "${env_file}" HYSL_BOOTSTRAP_ADMIN_USERNAME)"
     [[ -n "${INITIAL_ADMIN_USER}" ]] || INITIAL_ADMIN_USER="${HYSL_ADMIN_USER:-admin}"
+    INITIAL_ADMIN_PASSWORD="$(env_value "${env_file}" HYSL_BOOTSTRAP_ADMIN_PASSWORD)"
     [[ -n "${INITIAL_ADMIN_PASSWORD}" ]] || die "${env_file} 缺少 HYSL_BOOTSTRAP_ADMIN_PASSWORD，请参考 README 手工补齐"
     if [[ -n "${HYSL_ADMIN_PASSWORD:-}" && "${HYSL_ADMIN_PASSWORD}" != "${INITIAL_ADMIN_PASSWORD}" ]]; then
       warn "已存在运行配置，忽略 HYSL_ADMIN_PASSWORD；如需改密请登录后调用改密接口"
     fi
-    [[ -f "${ADMIN_PASSWORD_FILE}" ]] || write_admin_file
-    chmod 0600 "${ADMIN_PASSWORD_FILE}"
-    print_admin_credentials
-    return 0
-  fi
 
-  step "生成运行密钥与配置"
-  local backup_suffix
-  backup_suffix="$(date +%Y%m%d%H%M%S)"
-  [[ -f "${env_file}" ]] && cp -a "${env_file}" "${env_file}.bak.${backup_suffix}"
-  [[ -f "${compose_env}" ]] && cp -a "${compose_env}" "${compose_env}.bak.${backup_suffix}"
-
-  INITIAL_ADMIN_USER="${HYSL_ADMIN_USER:-admin}"
-  PG_PASSWORD="$(random_hex 16)"
-  local jwt_secret
-  jwt_secret="$(random_hex 32)"
-  INITIAL_ADMIN_PASSWORD="${HYSL_ADMIN_PASSWORD:-}"
-  if [[ -n "${INITIAL_ADMIN_PASSWORD}" ]]; then
-    (( ${#INITIAL_ADMIN_PASSWORD} >= 10 )) || die "HYSL_ADMIN_PASSWORD 长度至少 10 位"
+    # 兼容从旧版本升级：补齐缺失的角色账号口令，服务重启时为尚不存在的账号创建。
+    ensure_role_secret "${env_file}" "COMMANDER" "commander1"
+    ensure_role_secret "${env_file}" "TRAINEE" "trainee1"
+    ensure_role_secret "${env_file}" "AUDITOR" "auditor1"
+    ensure_role_secret "${env_file}" "OBSERVER" "observer1"
   else
-    INITIAL_ADMIN_PASSWORD="$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-20)"
-  fi
+    step "生成运行密钥与配置"
+    local backup_suffix
+    backup_suffix="$(date +%Y%m%d%H%M%S)"
+    [[ -f "${env_file}" ]] && cp -a "${env_file}" "${env_file}.bak.${backup_suffix}"
+    [[ -f "${compose_env}" ]] && cp -a "${compose_env}" "${compose_env}.bak.${backup_suffix}"
 
-  cat > "${compose_env}" <<EOF
+    PG_PASSWORD="$(random_hex 16)"
+    local jwt_secret
+    jwt_secret="$(random_hex 32)"
+    INITIAL_ADMIN_PASSWORD="${HYSL_ADMIN_PASSWORD:-}"
+    if [[ -n "${INITIAL_ADMIN_PASSWORD}" ]]; then
+      (( ${#INITIAL_ADMIN_PASSWORD} >= 10 )) || die "HYSL_ADMIN_PASSWORD 长度至少 10 位"
+    else
+      INITIAL_ADMIN_PASSWORD="$(random_password)"
+    fi
+    INITIAL_COMMANDER_PASSWORD="$(random_password)"
+    INITIAL_TRAINEE_PASSWORD="$(random_password)"
+    INITIAL_AUDITOR_PASSWORD="$(random_password)"
+    INITIAL_OBSERVER_PASSWORD="$(random_password)"
+
+    cat > "${compose_env}" <<EOF
 # 由 deploy.sh 生成，供 docker compose 使用；请勿提交到版本库
 HYSL_PG_PASSWORD=${PG_PASSWORD}
 EOF
 
-  cat > "${env_file}" <<EOF
+    cat > "${env_file}" <<EOF
 # 由 deploy.sh 生成，systemd 读取；含密钥，权限 0600，请勿提交到版本库
 HYSL_ENV=prod
 HYSL_HTTP_ADDR=127.0.0.1:${APP_PORT}
@@ -264,6 +273,14 @@ HYSL_AUTH_JWT_SECRET=${jwt_secret}
 HYSL_AUTH_TICKET_TTL=45s
 HYSL_BOOTSTRAP_ADMIN_USERNAME=${INITIAL_ADMIN_USER}
 HYSL_BOOTSTRAP_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD}
+HYSL_BOOTSTRAP_COMMANDER_USERNAME=${INITIAL_COMMANDER_USER}
+HYSL_BOOTSTRAP_COMMANDER_PASSWORD=${INITIAL_COMMANDER_PASSWORD}
+HYSL_BOOTSTRAP_TRAINEE_USERNAME=${INITIAL_TRAINEE_USER}
+HYSL_BOOTSTRAP_TRAINEE_PASSWORD=${INITIAL_TRAINEE_PASSWORD}
+HYSL_BOOTSTRAP_AUDITOR_USERNAME=${INITIAL_AUDITOR_USER}
+HYSL_BOOTSTRAP_AUDITOR_PASSWORD=${INITIAL_AUDITOR_PASSWORD}
+HYSL_BOOTSTRAP_OBSERVER_USERNAME=${INITIAL_OBSERVER_USER}
+HYSL_BOOTSTRAP_OBSERVER_PASSWORD=${INITIAL_OBSERVER_PASSWORD}
 HYSL_BOOTSTRAP_DEV_SEED=false
 HYSL_STORAGE_ROOT=${HYSL_DATA}
 HYSL_STORAGE_PACKAGE_DIR=${HYSL_DATA}/packages
@@ -275,42 +292,83 @@ HYSL_LOG_LEVEL=info
 HYSL_LOG_FORMAT=json
 EOF
 
-  chmod 0600 "${env_file}" "${compose_env}"
+    chmod 0600 "${env_file}" "${compose_env}"
+  fi
+
   write_admin_file
-  log "密钥已生成：${env_file}（0600），管理员凭据见 ${ADMIN_PASSWORD_FILE}"
-  print_admin_credentials
+  chmod 0600 "${ADMIN_PASSWORD_FILE}"
+  log "运行配置：${env_file}（0600），初始账号：${ADMIN_PASSWORD_FILE}"
+  print_initial_credentials
 }
 
-# 写入初始管理员凭据文件（0600）。
+# 从 env 文件读取键值。
+env_value() {
+  sed -n "s/^$2=//p" "$1" | head -1
+}
+
+# 生成 20 位随机口令（去掉 base64 特殊字符，便于终端/环境变量使用）。
+random_password() {
+  openssl rand -base64 24 | tr -d '/+=' | cut -c1-20
+}
+
+# 旧版本升级：补齐某个角色账号的用户名与口令，并更新对应 INITIAL_* 全局变量。
+ensure_role_secret() {
+  local env_file="$1" prefix="$2" default_user="$3"
+  local user_var="INITIAL_${prefix}_USER"
+  local pass_var="INITIAL_${prefix}_PASSWORD"
+  local user pass
+  user="$(env_value "${env_file}" "HYSL_BOOTSTRAP_${prefix}_USERNAME")"
+  [[ -n "${user}" ]] || user="${default_user}"
+  pass="$(env_value "${env_file}" "HYSL_BOOTSTRAP_${prefix}_PASSWORD")"
+  if [[ -z "${pass}" ]]; then
+    pass="$(random_password)"
+    set_env_kv "${env_file}" "HYSL_BOOTSTRAP_${prefix}_USERNAME" "${user}"
+    set_env_kv "${env_file}" "HYSL_BOOTSTRAP_${prefix}_PASSWORD" "${pass}"
+    log "已补齐 ${user} 的初始口令（服务重启后为尚不存在的账号创建）"
+  fi
+  # shellcheck disable=SC2229
+  printf -v "${user_var}" '%s' "${user}"
+  printf -v "${pass_var}" '%s' "${pass}"
+}
+
+# 写入五类角色的初始账号文件（0600）。
 write_admin_file() {
   {
-    echo "初始管理员账号：${INITIAL_ADMIN_USER}"
-    echo "初始管理员口令：${INITIAL_ADMIN_PASSWORD}"
-    echo "生成时间：$(date -Iseconds)"
-    echo "提示：首次登录后请立即修改口令（POST /api/v1/auth/password），并删除本文件。"
+    echo "# 浩宇攻防实验室 · 初始账号（首次部署自动创建）"
+    echo "# 生成时间：$(date -Iseconds)"
+    printf '用户名：%-12s 角色：%-10s 口令：%s\n' "${INITIAL_ADMIN_USER}" "靶场管理员" "${INITIAL_ADMIN_PASSWORD}"
+    printf '用户名：%-12s 角色：%-10s 口令：%s\n' "${INITIAL_COMMANDER_USER}" "演练负责人" "${INITIAL_COMMANDER_PASSWORD}"
+    printf '用户名：%-12s 角色：%-10s 口令：%s\n' "${INITIAL_TRAINEE_USER}" "演练队员" "${INITIAL_TRAINEE_PASSWORD}"
+    printf '用户名：%-12s 角色：%-10s 口令：%s\n' "${INITIAL_AUDITOR_USER}" "合规审计员" "${INITIAL_AUDITOR_PASSWORD}"
+    printf '用户名：%-12s 角色：%-10s 口令：%s\n' "${INITIAL_OBSERVER_USER}" "观察者" "${INITIAL_OBSERVER_PASSWORD}"
+    echo "# 提示：首次登录后请立即修改口令（POST /api/v1/auth/password），并删除本文件。"
   } > "${ADMIN_PASSWORD_FILE}"
   chmod 0600 "${ADMIN_PASSWORD_FILE}"
 }
 
-# 在终端明确输出初始管理员账号与口令。
-print_admin_credentials() {
-  step "初始管理员账号"
-  log "用户名：${INITIAL_ADMIN_USER}"
-  log "口令：${INITIAL_ADMIN_PASSWORD}"
+# 在终端打印五类角色的初始账号与口令。
+print_initial_credentials() {
+  step "初始账号（首次部署自动创建）"
+  printf '  %-12s %-12s %s\n' "用户名" "角色" "口令"
+  printf '  %-12s %-12s %s\n' "${INITIAL_ADMIN_USER}" "靶场管理员" "${INITIAL_ADMIN_PASSWORD}"
+  printf '  %-12s %-12s %s\n' "${INITIAL_COMMANDER_USER}" "演练负责人" "${INITIAL_COMMANDER_PASSWORD}"
+  printf '  %-12s %-12s %s\n' "${INITIAL_TRAINEE_USER}" "演练队员" "${INITIAL_TRAINEE_PASSWORD}"
+  printf '  %-12s %-12s %s\n' "${INITIAL_AUDITOR_USER}" "合规审计员" "${INITIAL_AUDITOR_PASSWORD}"
+  printf '  %-12s %-12s %s\n' "${INITIAL_OBSERVER_USER}" "观察者" "${INITIAL_OBSERVER_PASSWORD}"
   log "凭据文件：${ADMIN_PASSWORD_FILE}（0600）"
-  warn "首次登录后请立即修改口令；管理员可通过 POST /api/v1/users 创建演练队员/负责人账号"
+  warn "首次登录后请立即修改口令；如某账号已存在，其口令不会被覆盖"
 }
 
-# SEED_DEMO=1 时启用演示账号（仅临时环境）；=0 显式关闭；未设置则保持现状。
+# SEED_DEMO=1 时启用额外演示账号（trainee2 等），不影响五类基础账号；=0 显式关闭。
 apply_seed_demo() {
   case "${SEED_DEMO:-}" in
     1 | true | TRUE)
       set_env_kv "${HYSL_ETC}/hysl.env" "HYSL_BOOTSTRAP_DEV_SEED" "true"
-      warn "已启用演示账号：commander1 / trainee1 / trainee2 / auditor1 / observer1，统一口令 ${HYSL_DEV_SEED_PASSWORD}"
+      warn "SEED_DEMO=1：将额外创建演示账号 trainee2 等（基础账号不受影响）"
       ;;
     0 | false | FALSE)
       set_env_kv "${HYSL_ETC}/hysl.env" "HYSL_BOOTSTRAP_DEV_SEED" "false"
-      log "已关闭演示账号（dev_seed=false）"
+      log "已关闭额外演示账号（dev_seed=false）"
       ;;
   esac
 }
@@ -326,23 +384,39 @@ login_probe() {
   [[ "${code}" == "200" ]]
 }
 
-# 部署后验证初始管理员（以及可选的演示账号）能否登录。
+# 部署后逐一验证五类初始账号能否登录。
 verify_initial_accounts() {
   step "验证初始账号登录"
-  if login_probe "${INITIAL_ADMIN_USER}" "${INITIAL_ADMIN_PASSWORD}"; then
-    log "管理员登录验证通过：${INITIAL_ADMIN_USER}"
+  probe_account "${INITIAL_ADMIN_USER}" "${INITIAL_ADMIN_PASSWORD}" "靶场管理员"
+  probe_account "${INITIAL_COMMANDER_USER}" "${INITIAL_COMMANDER_PASSWORD}" "演练负责人"
+  probe_account "${INITIAL_TRAINEE_USER}" "${INITIAL_TRAINEE_PASSWORD}" "演练队员"
+  probe_account "${INITIAL_AUDITOR_USER}" "${INITIAL_AUDITOR_PASSWORD}" "合规审计员"
+  probe_account "${INITIAL_OBSERVER_USER}" "${INITIAL_OBSERVER_PASSWORD}" "观察者"
+}
+
+probe_account() {
+  local username="$1" password="$2" label="$3"
+  if login_probe "${username}" "${password}"; then
+    log "登录验证通过：${label} ${username}"
   else
-    warn "管理员登录验证未通过：口令可能已被修改，或账号已存在；请查看 ${ADMIN_PASSWORD_FILE} 与 journalctl -u ${HYSL_SERVICE}"
+    warn "登录验证未通过：${label} ${username}（账号可能已存在且口令不同，请查看 ${ADMIN_PASSWORD_FILE}）"
   fi
+}
+
+# SEED_DEMO=1 时导入示例场景/授权书/演练，属于额外演示数据。
+seed_demo_data() {
   case "${SEED_DEMO:-}" in
-    1 | true | TRUE)
-      if login_probe commander1 "${HYSL_DEV_SEED_PASSWORD}" && login_probe trainee1 "${HYSL_DEV_SEED_PASSWORD}"; then
-        log "演示账号验证通过：commander1 / trainee1（口令 ${HYSL_DEV_SEED_PASSWORD}）"
-      else
-        warn "演示账号验证未通过，请确认服务已按 SEED_DEMO=1 重启"
-      fi
-      ;;
+    1 | true | TRUE) ;;
+    *) return 0 ;;
   esac
+  step "导入额外演示数据（SEED_DEMO=1）"
+  (
+    set -a
+    # shellcheck disable=SC1090,SC1091
+    source "${HYSL_ETC}/hysl.env"
+    set +a
+    "${HYSL_CURRENT}/hysl-server" seed-demo -config "${HYSL_ETC}/config.yaml"
+  ) || warn "演示数据导入失败（不影响平台使用），可稍后手工执行 seed-demo"
 }
 
 # 更新 env 文件中的单个键（存在则替换，不存在则追加）

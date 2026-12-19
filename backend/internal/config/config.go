@@ -133,10 +133,19 @@ type ScoringConfig struct {
 }
 
 // BootstrapConfig 是初始化配置。
+// 首次部署会为五类角色各创建一个初始账号；口令为空时跳过对应账号。
 type BootstrapConfig struct {
-	AdminUsername string `yaml:"admin_username" env:"HYSL_BOOTSTRAP_ADMIN_USERNAME"`
-	AdminPassword string `yaml:"admin_password" env:"HYSL_BOOTSTRAP_ADMIN_PASSWORD"`
-	DevSeed       bool   `yaml:"dev_seed" env:"HYSL_BOOTSTRAP_DEV_SEED"`
+	AdminUsername     string `yaml:"admin_username" env:"HYSL_BOOTSTRAP_ADMIN_USERNAME"`
+	AdminPassword     string `yaml:"admin_password" env:"HYSL_BOOTSTRAP_ADMIN_PASSWORD"`
+	CommanderUsername string `yaml:"commander_username" env:"HYSL_BOOTSTRAP_COMMANDER_USERNAME"`
+	CommanderPassword string `yaml:"commander_password" env:"HYSL_BOOTSTRAP_COMMANDER_PASSWORD"`
+	TraineeUsername   string `yaml:"trainee_username" env:"HYSL_BOOTSTRAP_TRAINEE_USERNAME"`
+	TraineePassword   string `yaml:"trainee_password" env:"HYSL_BOOTSTRAP_TRAINEE_PASSWORD"`
+	AuditorUsername   string `yaml:"auditor_username" env:"HYSL_BOOTSTRAP_AUDITOR_USERNAME"`
+	AuditorPassword   string `yaml:"auditor_password" env:"HYSL_BOOTSTRAP_AUDITOR_PASSWORD"`
+	ObserverUsername  string `yaml:"observer_username" env:"HYSL_BOOTSTRAP_OBSERVER_USERNAME"`
+	ObserverPassword  string `yaml:"observer_password" env:"HYSL_BOOTSTRAP_OBSERVER_PASSWORD"`
+	DevSeed           bool   `yaml:"dev_seed" env:"HYSL_BOOTSTRAP_DEV_SEED"`
 }
 
 // Default 返回带默认值的配置。
@@ -194,7 +203,13 @@ func Default() *Config {
 			ProhibitedPenalty:   5,
 			DepthCoefficients:   map[string]float64{"L1": 1.0, "L2": 1.2, "L3": 1.5, "L4": 2.0},
 		},
-		Bootstrap: BootstrapConfig{AdminUsername: "admin"},
+		Bootstrap: BootstrapConfig{
+			AdminUsername:     "admin",
+			CommanderUsername: "commander1",
+			TraineeUsername:   "trainee1",
+			AuditorUsername:   "auditor1",
+			ObserverUsername:  "observer1",
+		},
 	}
 }
 

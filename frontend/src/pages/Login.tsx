@@ -257,7 +257,9 @@ export default function LoginPage() {
               ))}
             </div>
             <p className="mt-3 text-[11px] leading-8 text-mist-600">
-              演示账号仅在 <span className="font-mono text-mist-500">bootstrap.dev_seed=true</span> 的本地环境创建；后端未连接时由统一 mock 适配层接管。
+              {mode === "mock"
+                ? "当前为本地 mock 模式，演示账号会自动填充。"
+                : "账号由靶场管理员创建；忘记口令请联系管理员重置。"}
             </p>
           </div>
 

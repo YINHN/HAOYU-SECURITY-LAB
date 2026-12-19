@@ -67,7 +67,7 @@ make web-dev        # http://127.0.0.1:5173
 
 > 生产环境必须设置 `bootstrap.dev_seed: false`，并通过环境变量注入管理员初始口令。
 >
-> 临时服务器部署默认不创建上表账号，只会创建初始管理员（口令随机或由 `HYSL_ADMIN_PASSWORD` 指定）。如需立即体验多角色，可执行 `sudo env SEED_DEMO=1 deploy/deploy.sh`，演示账号统一口令为 `Hysl@Dev2026`，仅限临时环境。
+> 临时服务器部署默认创建 `admin`、`commander1`、`trainee1`、`auditor1`、`observer1` 五个账号，口令随机生成并写入 `/etc/hysl/initial-admin.txt`。`SEED_DEMO=1` 只额外增加演示账号与示例数据，不改变这批基础账号。
 
 ### 没有 Docker 时
 
@@ -156,9 +156,9 @@ sudo env TLS_MODE=off deploy/deploy.sh
 | `SCREEN_DOMAIN` | `screen.haoyu888.com` | 态势大屏域名，根路径自动进入 `/screen` |
 | `ENABLE_DOMAINS` | `1` | `0` 表示不使用域名，仅 IP + 80 端口 |
 | `TLS_MODE` | `auto` | `auto` 自动 HTTPS；`off` 域名走 HTTP，不申请证书 |
-| `HYSL_ADMIN_USER` | `admin` | 初始管理员用户名 |
-| `HYSL_ADMIN_PASSWORD` | 随机生成 | 初始管理员口令（≥10 位）；仅首次建库生效 |
-| `SEED_DEMO` | `0` | `1` 时额外创建演示账号（仅临时环境） |
+| `HYSL_ADMIN_USER` | `admin` | 管理员用户名 |
+| `HYSL_ADMIN_PASSWORD` | 随机生成 | 管理员口令（≥10 位）；其余角色口令自动随机 |
+| `SEED_DEMO` | `0` | `1` 时增加额外演示账号与示例数据，不影响基础账号 |
 | `HYSL_REPO_URL` | 本仓库 GitHub 地址 | 源码来源；私有仓库请先配置凭据 |
 
 部署脚本会完成：拉取 `main` → 构建 `hysl-server`/`hysl` 与前端静态文件 → 启动 PostgreSQL 17 与 Redis 7 → 执行迁移 → 切换 `current` 软链 → 注册并启动 `hysl-server` → 生成 `/etc/caddy/Caddyfile` 并重载 Caddy。
@@ -171,59 +171,60 @@ sudo env TLS_MODE=off deploy/deploy.sh
 | 大屏 | `https://screen.haoyu888.com/` | 自动跳转 `/screen`；与主站不同源，需在该域名单独登录 |
 | IP 兜底 | `http://<服务器IP>/` | 无域名或证书尚未就绪时使用 |
 
-初始管理员账号为 `admin`（可用 `HYSL_ADMIN_USER` 覆盖），口令来源：
+首次部署会为五类角色各创建一个账号，每个账号使用独立随机口令：
 
-- 首次部署设置 `HYSL_ADMIN_PASSWORD`（≥10 位）时使用该口令；
-- 未设置时随机生成；
-- 部署脚本会在终端输出账号与口令，并写入 `/etc/hysl/initial-admin.txt`（0600）。
+| 用户名 | 角色 |
+| --- | --- |
+| `admin` | 靶场管理员 |
+| `commander1` | 演练负责人 |
+| `trainee1` | 演练队员 |
+| `auditor1` | 合规审计员 |
+| `observer1` | 观察者 |
+
+- 管理员口令可用 `HYSL_ADMIN_PASSWORD`（≥10 位）指定，其余账号随机生成。
+- 部署脚本会在终端打印全部账号与口令，并写入 `/etc/hysl/initial-admin.txt`（0600）。
+- 服务启动时创建尚不存在的初始账号；已存在的账号不会被覆盖，重复部署安全。
 
 ```bash
 sudo cat /etc/hysl/initial-admin.txt   # 0600；登录后立即改密并删除该文件
 ```
 
-> 初始管理员只在数据库 `users` 表为空时由服务首次启动创建；已有用户的库不会被覆盖。
+#### 修改账号口令
 
-#### 修改管理员口令
-
-当前版本通过管理 API 改密（登录后调用，改密会撤销其它刷新令牌）：
+登录取得令牌后调用改密接口（改密会撤销其它刷新令牌）：
 
 ```bash
 TOKEN=$(curl -fsS "http://127.0.0.1:8080/api/v1/auth/login" \
   -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"<初始口令>"}' | jq -r '.data.token.accessToken')
+  -d '{"username":"trainee1","password":"<初始口令>"}' | jq -r '.data.token.accessToken')
 
 curl -fsS -X POST "http://127.0.0.1:8080/api/v1/auth/password" \
   -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
   -d '{"oldPassword":"<初始口令>","newPassword":"<至少10位的新口令>"}'
 ```
 
-#### 管理员创建演练队员 / 演练负责人
+#### 追加其它账号
 
-当前版本暂无用户管理页面，管理员登录取得令牌后调用 `POST /api/v1/users`：
+五个基础账号已默认创建；如需更多队员/负责人，管理员登录后调用 `POST /api/v1/users`：
 
 ```bash
-# 演练负责人
+# 追加演练队员
 curl -fsS -X POST "http://127.0.0.1:8080/api/v1/users" \
   -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
-  -d '{"username":"commander1","displayName":"演练负责人·张三","role":"commander","password":"<至少10位>"}'
-
-# 演练队员
-curl -fsS -X POST "http://127.0.0.1:8080/api/v1/users" \
-  -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
-  -d '{"username":"trainee1","displayName":"演练队员·李四","role":"trainee","password":"<至少10位>"}'
+  -d '{"username":"trainee2","displayName":"演练队员·李四","role":"trainee","password":"<至少10位>"}'
 ```
 
 角色可选：`trainee`（演练队员）、`commander`（演练负责人）、`auditor`（合规审计员）、`observer`（观察者）、`admin`（靶场管理员）。新账号可直接在登录页使用。
 
-#### 临时环境演示账号（可选）
+#### 额外演示数据（可选）
 
-临时服务器需要立即体验多角色时，可在部署时加 `SEED_DEMO=1`：
+`SEED_DEMO=1` 只增加额外演示账号与示例数据，不影响上述五类基础账号：
 
 ```bash
 sudo env SEED_DEMO=1 deploy/deploy.sh
 ```
 
-会额外创建 `commander1`、`trainee1`、`trainee2`、`auditor1`、`observer1`，统一口令 `Hysl@Dev2026`。**仅限临时/演示环境**；正式环境请保持默认关闭并用上面的用户 API 创建账号。
+会额外创建演示账号 `trainee2`（口令 `Hysl@Dev2026`），并导入示例场景、授权书与演练。**仅限临时/演示环境**；正式环境保持默认关闭。
 
 ### 5. 目录与配置
 
@@ -235,7 +236,7 @@ sudo env SEED_DEMO=1 deploy/deploy.sh
 | `/etc/hysl/config.yaml` | 运行配置（来自 `deploy/config.prod.yaml`） |
 | `/etc/hysl/hysl.env` | systemd 读取的密钥与运行参数，0600 |
 | `/etc/hysl/compose.env` | Compose 使用的数据库口令，0600 |
-| `/etc/hysl/initial-admin.txt` | 初始管理员口令，0600 |
+| `/etc/hysl/initial-admin.txt` | 五类角色初始账号口令，0600 |
 | `/var/lib/hysl` | 场景包、报告、备份 |
 | `/var/log/hysl` | Caddy 访问日志 |
 
@@ -279,7 +280,7 @@ deploy/scripts/load-images.sh deploy/dist/offline
 
 ### 10. 安全说明
 
-- 脚本不含任何口令、token 或证书；JWT 密钥、数据库口令、初始管理员口令均在首次部署时用 `openssl` 生成并写入 0600 文件。
+- 脚本不含任何口令、token 或证书；JWT 密钥、数据库口令、五类初始账号口令均在首次部署时用 `openssl` 生成并写入 0600 文件。
 - `hysl-server` 以系统用户 `hysl` 运行，systemd 单元启用 `ProtectSystem=strict`、只读 `/opt/hysl` 与 `/etc/hysl`。
 - 私有仓库凭据由操作者自行配置，脚本不会写入或回显凭据。
 
