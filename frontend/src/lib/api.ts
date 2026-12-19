@@ -220,7 +220,16 @@ export function errorMessage(error: unknown): string {
 }
 
 // downloadFile 携带访问令牌下载归档文件（HTML/PDF），401 时先尝试刷新令牌。
+// mock 模式下由适配层返回 data URL，页面无需感知差异。
 export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  if (mode === "mock") {
+    const result = resolveMock("GET", path, undefined);
+    const data = result?.data as { downloadUrl?: string; filename?: string } | undefined;
+    if (!data?.downloadUrl) throw new ApiError("HYSL-SYS-9002", `下载接口尚未就绪：${path}`, 501);
+    saveDownload(data.downloadUrl, data.filename ?? fallbackName);
+    return;
+  }
+
   const doFetch = (token?: string) =>
     fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
 
@@ -242,16 +251,62 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
     throw new ApiError(code, message, response.status);
   }
 
-  const blob = await response.blob();
   const disposition = response.headers.get("content-disposition") ?? "";
   const match = /filename="?([^";]+)"?/i.exec(disposition);
-  const filename = match?.[1] ?? fallbackName;
-  const url = URL.createObjectURL(blob);
+  saveBlob(await response.blob(), match?.[1] ?? fallbackName);
+}
+
+// downloadExport 以 POST 条件导出 zip：后端直接返回二进制，mock 返回数据 URL。
+export async function downloadExport(path: string, body: unknown, fallbackName: string): Promise<void> {
+  if (mode === "mock") {
+    const result = resolveMock("POST", path, body);
+    const data = result?.data as { downloadUrl?: string; filename?: string } | undefined;
+    if (!data?.downloadUrl) throw new ApiError("HYSL-SYS-9002", `导出接口尚未就绪：${path}`, 501);
+    saveDownload(data.downloadUrl, data.filename ?? fallbackName);
+    return;
+  }
+
+  const doFetch = (token?: string) =>
+    fetch(path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body ?? {}),
+    });
+
+  let response = await doFetch(loadSession()?.accessToken);
+  if (response.status === 401 && loadSession()) {
+    if (await refreshSession()) response = await doFetch(loadSession()?.accessToken);
+  }
+  if (!response.ok) {
+    let code = `HTTP-${response.status}`;
+    let message = `导出失败（HTTP ${response.status}）`;
+    const contentType = response.headers.get("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      const payload = (await response.json()) as Envelope<unknown>;
+      code = payload.code ?? code;
+      message = payload.message ?? message;
+    }
+    throw new ApiError(code, message, response.status);
+  }
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  saveBlob(await response.blob(), match?.[1] ?? fallbackName);
+}
+
+function saveDownload(url: string, filename: string) {
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = filename;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
+}
+
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  saveDownload(url, filename);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

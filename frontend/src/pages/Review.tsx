@@ -4,13 +4,13 @@ import { ApiError, api, downloadFile, errorMessage, useApiMode } from "../lib/ap
 import { useAuth } from "../lib/auth";
 import { useToast } from "../lib/toast";
 import { DOMAINS, domainOfSkill } from "../lib/domains";
-import { elapsedSeconds, formatClock, processKindLabel, ringSummary } from "../lib/analysis";
+import { elapsedSeconds, formatClock, ringSummary } from "../lib/analysis";
 import { emptyReport, loadLocalReport, saveLocalReport } from "../lib/report";
 import { formatDateTime, instanceStatusLabels, statusTone } from "../lib/format";
 import { ScoreRing, RingLegend } from "../components/ScoreRing";
 import { DomainMatrix } from "../components/DomainMatrix";
 import { Badge, Button, Empty, ErrorNote, Field, Input, Panel, PanelHeader, Stat, cn } from "../components/ui";
-import type { Instance, InstanceRecording, ProcessEvent, RecordingEvent, ReportContent, SceneDetail, ScoreSheet } from "../lib/types";
+import type { Instance, InstanceReplay, ProcessEvent, RecordingEvent, ReportContent, SceneDetail, ScoreSheet } from "../lib/types";
 
 // 服务端报告视图：报告内容与归档编号均以接口返回为准。
 type ServerReport = {
@@ -46,8 +46,8 @@ export default function ReviewPage() {
   const [report, setReport] = useState<ReportContent>(emptyReport());
   const [serverReport, setServerReport] = useState<ServerReport | null>(null);
   const [archiveNo, setArchiveNo] = useState("");
-  // 操作回放：录制事件流、时间轴位置与播放状态；仅持有 recording:read 的角色加载。
-  const [recording, setRecording] = useState<InstanceRecording | null>(null);
+  // 操作回放：合并录制会话与原始事件流；仅持有 recording:read 的角色加载。
+  const [recording, setRecording] = useState<InstanceReplay | null>(null);
   const [recordingError, setRecordingError] = useState<string | null>(null);
   const [recordingLoading, setRecordingLoading] = useState(false);
   const [position, setPosition] = useState(0);
@@ -94,14 +94,14 @@ export default function ReviewPage() {
     }
   }, [instanceId]);
 
-  // 录制接口未就绪或录像缺失时只降级回放面板，不影响评分与报告展示。
+  // 回放接口不可用或录制缺失时只降级回放面板，不影响评分与报告展示。
   const loadRecording = useCallback(async () => {
     if (!canRecording) return;
     setRecordingLoading(true);
     try {
-      const data = await api.get<{ recording: InstanceRecording }>(`/api/v1/instances/${instanceId}/recording`);
-      setRecording(data.recording);
-      setPosition(data.recording.durationMs);
+      const data = await api.get<InstanceReplay>(`/api/v1/instances/${instanceId}/replay`);
+      setRecording(data);
+      setPosition(replayWindow(data).durationMs);
       setRecordingError(null);
     } catch (loadError) {
       setRecording(null);
@@ -155,21 +155,24 @@ export default function ReviewPage() {
     };
   }, [instanceId, loadInstance, loadScore, loadProcess, loadRecording, loadRemoteReport]);
 
+  const replay = useMemo(() => (recording ? replayWindow(recording) : { startMs: 0, endMs: 0, durationMs: 0 }), [recording]);
+  const durationMs = replay.durationMs;
+
   // 回放按时间推进：100ms 步进 × 倍速，走到末尾自动暂停。
   useEffect(() => {
-    if (!playing || !recording || recording.durationMs <= 0) return;
+    if (!playing || !recording || durationMs <= 0) return;
     const timer = window.setInterval(() => {
       setPosition((current) => {
         const next = current + 100 * playbackRate;
-        if (next >= recording.durationMs) {
+        if (next >= durationMs) {
           setPlaying(false);
-          return recording.durationMs;
+          return durationMs;
         }
         return next;
       });
     }, 100);
     return () => window.clearInterval(timer);
-  }, [playing, playbackRate, recording]);
+  }, [playing, playbackRate, recording, durationMs]);
 
   // 终端画面跟随回放位置滚动到最新输出。
   useEffect(() => {
@@ -196,9 +199,35 @@ export default function ReviewPage() {
     return values;
   }, [score, manifest, scene]);
 
+  // 关卡节点取过程事件中的正确提交；名字对齐场景清单。
+  const markers = useMemo(() => {
+    if (!recording) return [];
+    const objectives = manifest?.objectives ?? [];
+    return events
+      .filter(
+        (event) =>
+          event.kind === "flag.submit" &&
+          event.payload.correct === true &&
+          typeof event.payload.objective === "string",
+      )
+      .map((event) => ({
+        seq: event.id,
+        at: event.occurredAt,
+        offsetMs: Math.max(0, new Date(event.occurredAt).getTime() - replay.startMs),
+        objective: String(event.payload.objective),
+        name:
+          objectives.find((item) => item.key === event.payload.objective)?.name ?? String(event.payload.objective),
+      }));
+  }, [events, manifest, recording, replay.startMs]);
+
   const visibleEvents = useMemo(
-    () => (recording ? recording.events.filter((event) => event.offsetMs <= position) : []),
-    [recording, position],
+    () =>
+      recording
+        ? recording.events.filter(
+            (event) => Math.max(0, new Date(event.at).getTime() - replay.startMs) <= position,
+          )
+        : [],
+    [recording, position, replay.startMs],
   );
   const currentRecordingEvent = visibleEvents[visibleEvents.length - 1] ?? null;
   const terminalLines = useMemo(() => buildTerminalLines(visibleEvents), [visibleEvents]);
@@ -435,10 +464,10 @@ export default function ReviewPage() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  disabled={!recording || recording.durationMs <= 0}
+                  disabled={!recording || durationMs <= 0}
                   onClick={() => {
                     if (!recording) return;
-                    if (position >= recording.durationMs) setPosition(0);
+                    if (position >= durationMs) setPosition(0);
                     setPlaying((value) => !value);
                   }}
                 >
@@ -495,7 +524,7 @@ export default function ReviewPage() {
 
                 <div className="mt-3">
                   <div className="relative h-7">
-                    {recording.markers.map((marker) => (
+                    {markers.map((marker) => (
                       <button
                         key={`${marker.seq}-${marker.objective}`}
                         onClick={() => {
@@ -504,7 +533,7 @@ export default function ReviewPage() {
                         }}
                         title={`${marker.name} · ${formatClock(marker.offsetMs / 1000)}`}
                         style={{
-                          left: `${recording.durationMs > 0 ? Math.min(100, (marker.offsetMs / recording.durationMs) * 100) : 0}%`,
+                          left: `${durationMs > 0 ? Math.min(100, (marker.offsetMs / durationMs) * 100) : 0}%`,
                         }}
                         className="absolute top-0 -translate-x-1/2 whitespace-nowrap border border-cyber-400/40 bg-cyber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyber-300 transition-colors hover:border-cyber-400 hover:text-mist-100"
                       >
@@ -516,7 +545,7 @@ export default function ReviewPage() {
                   <input
                     type="range"
                     min={0}
-                    max={Math.max(1, recording.durationMs)}
+                    max={Math.max(1, durationMs)}
                     step={100}
                     value={position}
                     aria-label="回放进度"
@@ -529,9 +558,9 @@ export default function ReviewPage() {
                   <div className="mt-1 flex justify-between font-mono text-[11px] text-mist-600">
                     <span>00:00:00</span>
                     <span>
-                      {formatClock(position / 1000)} / {formatClock(recording.durationMs / 1000)}
+                      {formatClock(position / 1000)} / {formatClock(durationMs / 1000)}
                     </span>
-                    <span>{formatDateTime(recording.endedAt)}</span>
+                    <span>{replay.endMs ? formatDateTime(new Date(replay.endMs).toISOString()) : "—"}</span>
                   </div>
                 </div>
               </div>
@@ -546,19 +575,23 @@ export default function ReviewPage() {
                   </div>
                   {currentRecordingEvent ? (
                     <>
-                      <p className="mt-2 text-[13px] text-mist-200">{processKindLabel(currentRecordingEvent.kind)}</p>
+                      <p className="mt-2 text-[13px] text-mist-200">{recordingEventLabel(currentRecordingEvent)}</p>
                       <p className="mt-1 font-mono text-[11px] text-mist-500">
                         {formatDateTime(currentRecordingEvent.at)} ·{" "}
                         {currentRecordingEvent.channel === "jumpbox" ? "跳板机 SSH" : "浏览器终端"}
                       </p>
-                      {typeof currentRecordingEvent.payload.command === "string" ? (
-                        <pre className="mt-3 max-h-24 overflow-auto border border-line bg-[#08080a] px-3 py-2 font-mono text-[11px] leading-6 text-jade-400">
-                          $ {String(currentRecordingEvent.payload.command)}
+                      {currentRecordingEvent.dir === "control" || currentRecordingEvent.note ? (
+                        <p className="mt-3 border border-line bg-[#08080a] px-3 py-2 font-mono text-[11px] leading-6 text-mist-400">
+                          {currentRecordingEvent.note ?? "—"}
+                        </p>
+                      ) : (
+                        <pre className="mt-3 max-h-36 overflow-auto border border-line bg-[#08080a] px-3 py-2 font-mono text-[11px] leading-6 text-mist-300">
+                          {stripAnsi(decodeRecordingData(currentRecordingEvent.data)) || "—"}
                         </pre>
-                      ) : null}
-                      <pre className="mt-2 max-h-28 overflow-auto border border-line bg-[#08080a] px-3 py-2 font-mono text-[10.5px] leading-6 text-mist-400">
-                        {JSON.stringify(currentRecordingEvent.payload, null, 2)}
-                      </pre>
+                      )}
+                      <p className="mt-2 font-mono text-[10px] text-mist-600">
+                        {currentRecordingEvent.recordingId} · dir={currentRecordingEvent.dir}
+                      </p>
                     </>
                   ) : (
                     <p className="mt-2 font-mono text-[12px] text-mist-600">拖动进度或播放以查看事件。</p>
@@ -574,14 +607,15 @@ export default function ReviewPage() {
                   </div>
                   <div className="max-h-[210px] overflow-y-auto">
                     {recording.events.map((event) => {
-                      const reached = event.offsetMs <= position;
+                      const offset = Math.max(0, new Date(event.at).getTime() - replay.startMs);
+                      const reached = offset <= position;
                       const active = currentRecordingEvent?.seq === event.seq;
                       return (
                         <button
-                          key={event.seq}
+                          key={`${event.recordingId}-${event.seq}`}
                           onClick={() => {
                             setPlaying(false);
-                            setPosition(event.offsetMs);
+                            setPosition(offset);
                           }}
                           className={cn(
                             "flex w-full items-center gap-2 border-b border-line/50 px-3 py-1.5 text-left transition-colors last:border-0",
@@ -590,7 +624,7 @@ export default function ReviewPage() {
                           )}
                         >
                           <span className="w-14 shrink-0 font-mono text-[10px] text-mist-600">
-                            +{formatClock(event.offsetMs / 1000)}
+                            +{formatClock(offset / 1000)}
                           </span>
                           <span
                             className={cn(
@@ -602,7 +636,7 @@ export default function ReviewPage() {
                           >
                             {event.channel === "jumpbox" ? "JUMP" : "WEB"}
                           </span>
-                          <span className="truncate text-[11.5px] text-mist-300">{processKindLabel(event.kind)}</span>
+                          <span className="truncate text-[11.5px] text-mist-300">{recordingEventLabel(event)}</span>
                         </button>
                       );
                     })}
@@ -776,55 +810,63 @@ const terminalTone: Record<TerminalLine["tone"], string> = {
   hint: "text-amber-400",
 };
 
-// 把录制事件流还原为终端画面：命令、输出、关卡与提示按发生顺序堆叠。
+// 回放时间窗：以最早事件 / 会话开始为起点，最晚事件 / 会话结束为终点。
+function replayWindow(replay: InstanceReplay): { startMs: number; endMs: number; durationMs: number } {
+  const times = [
+    ...replay.events.map((event) => new Date(event.at).getTime()),
+    ...replay.recordings.flatMap((session) => [
+      new Date(session.startedAt).getTime(),
+      session.endedAt ? new Date(session.endedAt).getTime() : Number.NaN,
+    ]),
+  ].filter((value) => Number.isFinite(value));
+  if (times.length === 0) return { startMs: 0, endMs: 0, durationMs: 0 };
+  const startMs = Math.min(...times);
+  const endMs = Math.max(...times);
+  return { startMs, endMs, durationMs: Math.max(0, endMs - startMs) };
+}
+
+function decodeRecordingData(data?: string): string {
+  if (!data) return "";
+  try {
+    const binary = atob(data);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return "";
+  }
+}
+
+function stripAnsi(value: string): string {
+  return value.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "").replace(/\r/g, "");
+}
+
+function recordingEventLabel(event: RecordingEvent): string {
+  if (event.dir === "in") return event.channel === "jumpbox" ? "跳板机输入" : "终端输入";
+  if (event.dir === "out") return "终端输出";
+  return event.note ? "会话控制" : "会话事件";
+}
+
+// 把原始录制事件还原为终端画面：输入、输出与控制事件按发生顺序堆叠。
 function buildTerminalLines(events: RecordingEvent[]): TerminalLine[] {
   const lines: TerminalLine[] = [];
   events.forEach((event) => {
-    const channel = event.channel === "jumpbox" ? "JUMPBOX" : "BROWSER";
-    switch (event.kind) {
-      case "terminal.open":
-        lines.push({ tone: "note", text: `[${channel}] session attached at ${formatDateTime(event.at)}` });
-        break;
-      case "jumpbox.open":
-        lines.push({
-          tone: "note",
-          text: `[JUMPBOX] ssh ${String(event.payload.username ?? "hysl")}@${String(event.payload.host ?? "")}:${String(
-            event.payload.port ?? "22",
-          )}`,
-        });
-        break;
-      case "command":
-        lines.push({ tone: "cmd", text: `$ ${String(event.payload.command ?? "")}` });
-        if (typeof event.payload.output === "string" && event.payload.output) {
-          String(event.payload.output)
-            .split("\n")
-            .forEach((line) => lines.push({ tone: "out", text: line }));
-        }
-        if (typeof event.payload.summary === "string" && event.payload.summary) {
-          lines.push({ tone: "note", text: `# ${event.payload.summary}` });
-        }
-        break;
-      case "flag.submit":
-        lines.push({
-          tone: event.payload.correct ? "flag" : "hint",
-          text: `[flag] ${String(event.payload.objective ?? "")} ${event.payload.correct ? "accepted" : "rejected"}`,
-        });
-        break;
-      case "hint":
-        lines.push({ tone: "hint", text: `[hint] ${String(event.payload.hint ?? "")}` });
-        break;
-      case "report.submit":
-        lines.push({ tone: "note", text: `[report] submitted (${String(event.payload.sections ?? 0)} sections)` });
-        break;
-      case "report.review":
-        lines.push({ tone: "note", text: `[review] score ${String(event.payload.score ?? "-")}` });
-        break;
-      case "terminal.close":
-        lines.push({ tone: "note", text: `[${channel}] session closed` });
-        break;
-      default:
-        lines.push({ tone: "note", text: `[${event.kind}]` });
+    if (event.dir === "control" || event.note) {
+      lines.push({ tone: "note", text: `# ${event.note ?? event.dir}` });
+      return;
+    }
+    const text = stripAnsi(decodeRecordingData(event.data));
+    if (event.dir === "in") {
+      text
+        .replace(/\n$/, "")
+        .split("\n")
+        .forEach((line, index) => lines.push({ tone: "cmd", text: index === 0 ? `$ ${line}` : `  ${line}` }));
+    } else {
+      text
+        .replace(/\n$/, "")
+        .split("\n")
+        .forEach((line) => lines.push({ tone: "out", text: line }));
     }
   });
-  return lines;
+  return lines.slice(-800);
 }

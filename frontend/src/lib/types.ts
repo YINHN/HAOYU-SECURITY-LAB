@@ -335,125 +335,129 @@ export type JumpboxCredentials = {
 };
 
 // ---------------------------------------------------------------------------
-// V1.1 录制回放、归档检索与实例参与人
-// 契约以 mock 适配层与页面共用，后端就绪后按同一字段对齐。
+// V1.1 会话录制回放、归档检索、实例参与人与镜像状态
+// 字段与后端 internal/api 的响应保持一致。
 // ---------------------------------------------------------------------------
 
+// GET /api/v1/instances/{id}/replay → { instanceId, recordings, events, total }
 export type RecordingEvent = {
+  recordingId: string;
+  channel: string;
   seq: number;
   at: string;
-  offsetMs: number;
-  channel: ProcessEvent["channel"];
-  kind: string;
-  payload: Record<string, unknown>;
-  objective?: string | null;
+  dir: "in" | "out" | "control" | string;
+  // 原始字节的 base64；终端回放时按 UTF-8 解码。
+  data?: string;
+  note?: string;
 };
 
-export type RecordingMarker = {
-  seq: number;
-  at: string;
-  offsetMs: number;
-  objective: string;
-  name: string;
-};
-
-// GET /api/v1/instances/{id}/recording → { recording }
-export type InstanceRecording = {
-  instanceId: string;
-  startedAt: string;
-  endedAt: string;
-  durationMs: number;
-  events: RecordingEvent[];
-  markers: RecordingMarker[];
-};
-
-// GET /api/v1/instances/{id}/participants → { participants, total }
-export type InstanceParticipant = {
+export type RecordingSession = {
   id: string;
+  instanceId: string;
+  channel: string;
+  actorId?: string;
+  actorName: string;
+  startedAt: string;
+  endedAt?: string;
+  bytes: number;
+  events: number;
+  sha256?: string;
+  sealed: boolean;
+  retainUntil?: string;
+  createdAt: string;
+};
+
+export type InstanceReplay = {
+  instanceId: string;
+  recordings: RecordingSession[];
+  events: RecordingEvent[];
+  total: number;
+};
+
+// GET /api/v1/instances/{id} 的 participants 字段
+export type InstanceParticipant = {
+  userId: string;
   username: string;
   displayName: string;
   role: Role;
-  roleLabel: string;
-  owner: boolean;
-  joinedAt?: string;
+  isOwner: boolean;
+  firstSeenAt?: string;
+  lastSeenAt?: string;
+  processEvents?: number;
+  submissions?: number;
+  correctSubmissions?: number;
+  hintsUsed?: number;
+  hasReport?: boolean;
 };
 
-// GET /api/v1/archives?from&to&sceneKey&participant&archiveNo&page&pageSize
+// GET /api/v1/reports/archives?from&to&sceneKey&participant&archiveNo&page&pageSize
 export type ArchiveEntry = {
+  reportId: string;
   archiveNo: string;
-  instanceId: string;
-  sceneKey: string;
-  sceneName: string;
-  exerciseCode: string;
-  participants: Array<{ username: string; displayName: string }>;
-  actorName: string;
-  score: number | null;
-  reviewScore: number | null;
   submittedAt: string;
-  archivedAt: string;
-  exportedAt?: string | null;
+  archivedAt?: string;
+  exportedAt?: string;
+  reviewScore?: number;
+  reviewedAt?: string;
+  instanceId: string;
+  exerciseId: string;
+  exerciseCode: string;
+  exerciseName: string;
+  sceneKey: string;
+  targetKey: string;
+  ownerId: string;
+  ownerUsername: string;
+  ownerDisplayName: string;
 };
 
 export type ArchivePage = {
-  items: ArchiveEntry[];
+  archives: ArchiveEntry[];
   total: number;
   page: number;
   pageSize: number;
-  totalPages: number;
 };
 
-// GET /api/v1/archives/{archiveNo}/export?format=html|pdf → { export }
-export type ArchiveFile = {
-  archiveNo: string;
-  format: "html" | "pdf";
-  filename: string;
-  downloadUrl: string;
-  generatedAt: string;
+// GET /api/v1/scenes/versions/{versionID}/images
+export type SceneImageStatus = {
+  ref: string;
+  state: string;
+  message: string;
+  checkedAt: string;
 };
 
-// POST /api/v1/archives/export { archiveNos } → { export }
-export type ArchiveBundle = {
-  archiveNos: string[];
-  count: number;
-  filename: string;
-  downloadUrl: string;
-  expiresAt: string;
-};
-
-// GET /api/v1/scenes/targets?sceneKey= → { targets, total }
-export type TargetBuildState = "built" | "building" | "failed" | "pending";
-
-export type SceneTargetBuild = {
-  sceneKey: string;
-  key: string;
-  name: string;
+export type SceneImageRow = {
+  targetKey: string;
+  targetName: string;
+  channel: string;
   image: string;
-  status: TargetBuildState;
-  build: {
-    state: TargetBuildState;
-    message: string;
-    updatedAt: string;
-  };
+  status: SceneImageStatus;
 };
 
-// POST /api/v1/scenes/packages/validate（multipart）→ { validation }
-export type PackageCheck = {
-  key: string;
-  label: string;
-  passed: boolean;
-  detail: string;
-};
-
-export type PackageValidation = {
-  sceneKey: string;
-  name: string;
+export type SceneImages = {
+  versionId: string;
   semver: string;
-  sha256: string;
-  size: number;
-  targets: number;
-  objectives: number;
-  status: string;
-  passed: boolean;
-  checks: PackageCheck[];
-  warnings: string[];
+  state: string;
+  driver: string;
+  images: SceneImageRow[];
+  ready: number;
+  missing: number;
+  issues: number;
 };
+
+// POST /api/v1/scenes/packages/validate（multipart）→ { valid, stored, package, manifest }
+export type ScenePackagePreview = {
+  valid: boolean;
+  stored: boolean;
+  package: {
+    key: string;
+    name: string;
+    semver: string;
+    sha256: string;
+    size: number;
+    files: number;
+    targets: number;
+    objectives: number;
+  };
+  manifest?: unknown;
+};
+

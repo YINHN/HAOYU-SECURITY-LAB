@@ -4,7 +4,7 @@ import { SceneUpload } from "../components/SceneUpload";
 import { api, errorMessage } from "../lib/api";
 import { useToast } from "../lib/toast";
 import { exerciseStatusLabels, formatDateTime, instanceStatusLabels, sceneStatusLabels, statusTone } from "../lib/format";
-import type { Exercise, Instance, SceneDetail, SceneRow, SceneTargetBuild } from "../lib/types";
+import type { Exercise, Instance, SceneDetail, SceneImages, SceneRow } from "../lib/types";
 
 type VersionRow = {
   id: string;
@@ -44,18 +44,18 @@ const tabLabels = [
   { key: "instances" as const, label: "实例", code: "INSTANCES" },
 ];
 
-const targetBuildTone: Record<SceneTargetBuild["status"], "jade" | "cyan" | "amber" | "rose"> = {
-  built: "jade",
+const imageStateTone: Record<string, "jade" | "cyan" | "amber" | "rose" | "neutral"> = {
+  ready: "jade",
   building: "cyan",
-  pending: "amber",
-  failed: "rose",
+  missing: "rose",
+  error: "amber",
 };
 
-const targetBuildLabels: Record<SceneTargetBuild["status"], string> = {
-  built: "已构建",
+const imageStateLabels: Record<string, string> = {
+  ready: "已就绪",
   building: "构建中",
-  pending: "待构建",
-  failed: "构建失败",
+  missing: "未就绪",
+  error: "异常",
 };
 
 export default function RangePage() {
@@ -66,7 +66,8 @@ export default function RangePage() {
   const [selectedKey, setSelectedKey] = useState("");
   const [detail, setDetail] = useState<SceneDetail | null>(null);
   const [versions, setVersions] = useState<VersionRow[]>([]);
-  const [targetBuilds, setTargetBuilds] = useState<SceneTargetBuild[]>([]);
+  const [selectedVersionId, setSelectedVersionId] = useState("");
+  const [images, setImages] = useState<SceneImages | null>(null);
   const [targetsLoading, setTargetsLoading] = useState(false);
   const [targetsError, setTargetsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -122,23 +123,27 @@ export default function RangePage() {
     try {
       const data = await api.get<SceneDetail>(`/api/v1/scenes/${encodeURIComponent(key)}`);
       setDetail(data);
-      setVersions((data.versions ?? []) as VersionRow[]);
+      const list = (data.versions ?? []) as VersionRow[];
+      setVersions(list);
+      setSelectedVersionId((current) => {
+        if (current && list.some((version) => version.id === current)) return current;
+        return (list.find((version) => version.state === "published") ?? list.find((version) => version.state === "gray") ?? list[0])?.id ?? "";
+      });
+      setImages(null);
     } catch (loadError) {
       setError(errorMessage(loadError));
     }
   }, []);
 
-  // 靶标构建状态来自独立接口；接口不可用时表格回退到 manifest 声明并标注待查询。
-  const loadTargets = useCallback(async (key: string) => {
+  // 镜像构建状态来自版本级接口；按当前选择的版本查询靶标镜像。
+  const loadImages = useCallback(async (versionId: string) => {
     setTargetsLoading(true);
     setTargetsError(null);
     try {
-      const data = await api.get<{ targets: SceneTargetBuild[] }>(
-        `/api/v1/scenes/targets?sceneKey=${encodeURIComponent(key)}`,
-      );
-      setTargetBuilds(data.targets ?? []);
+      const data = await api.get<SceneImages>(`/api/v1/scenes/versions/${encodeURIComponent(versionId)}/images`);
+      setImages(data);
     } catch (loadError) {
-      setTargetBuilds([]);
+      setImages(null);
       setTargetsError(errorMessage(loadError));
     } finally {
       setTargetsLoading(false);
@@ -146,8 +151,8 @@ export default function RangePage() {
   }, []);
 
   useEffect(() => {
-    if (tab === "targets" && selectedKey) loadTargets(selectedKey);
-  }, [tab, selectedKey, loadTargets]);
+    if (tab === "targets" && selectedVersionId) loadImages(selectedVersionId);
+  }, [tab, selectedVersionId, loadImages]);
 
   useEffect(() => {
     loadScenes();
@@ -340,7 +345,7 @@ export default function RangePage() {
             className="h-10"
             onUploaded={async (message) => {
               await run(async () => message);
-              if (selectedKey) await loadTargets(selectedKey);
+              if (selectedKey) await loadDetail(selectedKey);
             }}
           />
         </div>
@@ -551,128 +556,122 @@ export default function RangePage() {
           <Panel>
             <PanelHeader
               title="靶标镜像与构建状态"
-              description="构建状态来自靶标构建接口；可开局需同时满足已上架与靶标声明完整。"
+              description="按场景版本查询靶标镜像就绪情况；可开局需同时满足版本已上架与镜像全部就绪。"
               actions={
-                <div className="flex items-center gap-2">
-                  <Select value={selectedKey} onChange={(event) => setSelectedKey(event.target.value)} className="w-[240px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Select value={selectedKey} onChange={(event) => setSelectedKey(event.target.value)} className="w-[220px]">
                     {scenes.map((item) => (
                       <option key={item.key} value={item.key}>
                         {item.name}
                       </option>
                     ))}
                   </Select>
+                  <Select
+                    value={selectedVersionId}
+                    onChange={(event) => setSelectedVersionId(event.target.value)}
+                    className="w-[180px]"
+                  >
+                    {versions.map((version) => (
+                      <option key={version.id} value={version.id}>
+                        v{version.semver} · {version.state}
+                      </option>
+                    ))}
+                  </Select>
                   <Button
                     size="sm"
                     variant="ghost"
-                    disabled={targetsLoading || !selectedKey}
-                    onClick={() => selectedKey && loadTargets(selectedKey)}
+                    disabled={targetsLoading || !selectedVersionId}
+                    onClick={() => selectedVersionId && loadImages(selectedVersionId)}
                   >
                     {targetsLoading ? "查询中…" : "刷新"}
                   </Button>
                 </div>
               }
             />
-            <div className="grid gap-3 border-b border-line p-5 sm:grid-cols-3">
+            <div className="grid gap-3 border-b border-line p-5 sm:grid-cols-4">
               <div className="border border-line bg-[#101013]/70 px-3 py-2.5">
                 <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">场景状态</p>
                 <p className="mt-1.5 text-[13px] text-mist-200">{scene ? sceneStatusLabels[scene.status] ?? scene.status : "—"}</p>
               </div>
               <div className="border border-line bg-[#101013]/70 px-3 py-2.5">
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">靶标构建</p>
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">版本状态</p>
                 <p className="mt-1.5 font-mono text-[13px] text-mist-200">
-                  {targetBuilds.filter((item) => item.status === "built").length} / {targets.length || targetBuilds.length}
+                  {images ? `v${images.semver} · ${images.state}` : "—"}
                 </p>
               </div>
               <div className="border border-line bg-[#101013]/70 px-3 py-2.5">
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">可开局</p>
-                <p className={cn("mt-1.5 text-[13px]", sceneLaunchable ? "text-jade-400" : "text-rose-400")}>
-                  {sceneLaunchable ? "可开局" : "不可开局"}
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">镜像就绪</p>
+                <p className="mt-1.5 font-mono text-[13px] text-mist-200">
+                  {images ? `${images.ready} / ${images.images.length}` : "—"}
+                </p>
+              </div>
+              <div className="border border-line bg-[#101013]/70 px-3 py-2.5">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">缺失 / 异常</p>
+                <p className="mt-1.5 font-mono text-[13px] text-mist-200">
+                  {images ? `${images.missing} / ${images.issues}` : "—"}
                 </p>
               </div>
             </div>
 
             {targetsError ? (
               <p className="border-b border-line px-5 py-2.5 text-[12px] leading-6 text-rose-400">
-                构建状态接口不可用：{targetsError}；下表按场景清单展示，构建状态待查询。
+                镜像状态接口不可用：{targetsError}
               </p>
             ) : null}
 
-            {targets.length > 0 || targetBuilds.length > 0 ? (
+            {images && images.images.length > 0 ? (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[860px] border-collapse text-left">
+                <table className="w-full min-w-[820px] border-collapse text-left">
                   <thead>
                     <tr className="border-b border-line bg-[#0f0f12]/80 font-mono text-[11px] uppercase tracking-[0.14em] text-mist-600">
                       <th className="px-5 py-2.5 font-normal">靶标</th>
                       <th className="px-4 py-2.5 font-normal">镜像</th>
                       <th className="px-4 py-2.5 font-normal">访问方式</th>
-                      <th className="px-4 py-2.5 font-normal">网段</th>
                       <th className="px-4 py-2.5 font-normal">通道</th>
-                      <th className="px-5 py-2.5 text-right font-normal">构建状态</th>
+                      <th className="px-5 py-2.5 text-right font-normal">镜像状态</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {targets.map((target) => {
-                      const build = targetBuilds.find((item) => item.key === target.key) ?? null;
+                    {images.images.map((row) => {
+                      const target = targets.find((item) => item.key === row.targetKey);
                       return (
-                        <tr key={target.key} className="border-b border-line last:border-0 hover:bg-[#101013]/60">
+                        <tr key={row.targetKey} className="border-b border-line last:border-0 hover:bg-[#101013]/60">
                           <td className="px-5 py-3">
-                            <p className="text-[13px] text-mist-100">{target.name}</p>
-                            <p className="mt-0.5 font-mono text-[11px] text-mist-600">{target.key}</p>
+                            <p className="text-[13px] text-mist-100">{row.targetName}</p>
+                            <p className="mt-0.5 font-mono text-[11px] text-mist-600">{row.targetKey}</p>
                           </td>
-                          <td className="px-4 py-3 font-mono text-[11px] text-mist-400">{target.image}</td>
+                          <td className="px-4 py-3 font-mono text-[11px] text-mist-400">{row.image}</td>
                           <td className="px-4 py-3 font-mono text-[11px] text-mist-400">
-                            {target.scheme}://{target.key}:{target.internalPort}
+                            {target ? `${target.scheme}://${target.key}:${target.internalPort}` : "—"}
                           </td>
-                          <td className="px-4 py-3 font-mono text-[11px] text-mist-400">{target.network}</td>
-                          <td className="px-4 py-3 font-mono text-[11px] text-mist-400">{target.channel}</td>
+                          <td className="px-4 py-3 font-mono text-[11px] text-mist-400">{row.channel}</td>
                           <td className="px-5 py-3 text-right">
-                            {build ? (
-                              <div className="flex flex-col items-end gap-1">
-                                <Badge tone={targetBuildTone[build.status]}>{targetBuildLabels[build.status]}</Badge>
-                                <span className="font-mono text-[10px] text-mist-600">{build.build.message}</span>
-                              </div>
-                            ) : (
-                              <Badge tone="neutral">待查询</Badge>
-                            )}
+                            <div className="flex flex-col items-end gap-1">
+                              <Badge tone={imageStateTone[row.status.state] ?? "neutral"}>
+                                {imageStateLabels[row.status.state] ?? row.status.state}
+                              </Badge>
+                              <span className="max-w-[260px] font-mono text-[10px] leading-5 text-mist-600">
+                                {row.status.message || "—"}
+                              </span>
+                            </div>
                           </td>
                         </tr>
                       );
                     })}
-                    {targets.length === 0
-                      ? targetBuilds.map((build) => (
-                          <tr key={build.key} className="border-b border-line last:border-0 hover:bg-[#101013]/60">
-                            <td className="px-5 py-3">
-                              <p className="text-[13px] text-mist-100">{build.name}</p>
-                              <p className="mt-0.5 font-mono text-[11px] text-mist-600">{build.key}</p>
-                            </td>
-                            <td className="px-4 py-3 font-mono text-[11px] text-mist-400">{build.image}</td>
-                            <td className="px-4 py-3 font-mono text-[11px] text-mist-600">—</td>
-                            <td className="px-4 py-3 font-mono text-[11px] text-mist-600">—</td>
-                            <td className="px-4 py-3 font-mono text-[11px] text-mist-600">—</td>
-                            <td className="px-5 py-3 text-right">
-                              <div className="flex flex-col items-end gap-1">
-                                <Badge tone={targetBuildTone[build.status]}>{targetBuildLabels[build.status]}</Badge>
-                                <span className="font-mono text-[10px] text-mist-600">{build.build.message}</span>
-                              </div>
-                            </td>
-                          </tr>
-                        ))
-                      : null}
                   </tbody>
                 </table>
               </div>
             ) : (
               <div className="p-5">
                 <Empty
-                  title={targetsLoading ? "正在查询构建状态…" : "该场景未声明靶标"}
-                  description={targetsLoading ? undefined : "检查 scene.yaml 的 targets 段，重新打包上传后再试。"}
+                  title={targetsLoading ? "正在查询镜像状态…" : "该版本未返回靶标镜像"}
+                  description={targetsLoading ? undefined : "检查 scene.yaml 的 targets 段与版本构建记录，重新构建后再试。"}
                 />
               </div>
             )}
           </Panel>
           <p className="font-mono text-[11px] leading-7 tracking-wide text-mist-600">
-            构建状态说明：GET /api/v1/scenes/targets?sceneKey=… 返回每个靶标的构建状态与最近变更；mock
-            适配层按场景状态推导，接入真实构建系统后无需改动页面。
+            构建状态说明：GET /api/v1/scenes/versions/{"{versionID}"}/images 返回版本下每个靶标的镜像引用、就绪状态与最近检查信息。
           </p>
         </div>
       ) : null}
@@ -780,10 +779,10 @@ export default function RangePage() {
             ["版本生命周期", "POST /api/v1/scenes/versions/{id}/(trial|gray|publish|deprecate|rollback)", "已有"],
             ["场景下架", "POST /api/v1/scenes/{key}/offline", "已有"],
             ["实例与开局", "GET/POST /api/v1/instances、POST /{id}/(stop|start|destroy)", "已有"],
-            ["靶标构建状态", "GET /api/v1/scenes/targets?sceneKey=", "已有"],
-            ["实例参与人明细", "GET /api/v1/instances/{id}/participants", "已有"],
-            ["操作回放", "GET /api/v1/instances/{id}/recording", "已有"],
-            ["归档检索与导出", "GET /api/v1/archives、GET /{archiveNo}/export、POST /export", "已有"],
+            ["靶标镜像状态", "GET /api/v1/scenes/versions/{versionID}/images", "已有"],
+            ["实例参与人明细", "GET /api/v1/instances/{id}（participants 字段）", "已有"],
+            ["操作回放", "GET /api/v1/instances/{id}/replay", "已有"],
+            ["归档检索与导出", "GET /api/v1/reports/archives、POST /api/v1/reports/archives/export", "已有"],
           ].map(([name, apiPath, status]) => (
             <div key={name} className="flex items-start justify-between gap-3 border border-line bg-[#101013]/60 px-3 py-2">
               <div className="min-w-0">
@@ -795,8 +794,7 @@ export default function RangePage() {
           ))}
         </div>
         <p className="mt-3 font-mono text-[10px] leading-6 tracking-wide text-mist-600">
-          以上接口在 mock 适配层已按契约提供；后端就绪后按同一路径替换即可。新增权限点 recording:read 与 archive:read
-          需后端权限矩阵同步。
+          以上接口由后端与本页共用；新增权限点 recording:read 与 report:archive:read 已在角色矩阵中对齐。
         </p>
       </div>
 

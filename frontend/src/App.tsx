@@ -219,7 +219,7 @@ export default function App() {
           <Route
             path="/archives"
             element={
-              <Permit anyOf={["archive:read"]}>
+              <Permit anyOf={["report:archive:read"]}>
                 <Suspense fallback={<PageFallback />}>
                   <ArchivesPage />
                 </Suspense>

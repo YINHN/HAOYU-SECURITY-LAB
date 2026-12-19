@@ -811,24 +811,24 @@ const ARCHIVE_SEEDS: Array<{
   daysAgo: number;
   sceneKey: string;
   exerciseCode: string;
-  participants: string[];
-  actor: string;
-  score: number;
+  exerciseName: string;
+  targetKey: string;
+  owner: string;
   reviewScore: number;
 }> = [
-  { daysAgo: 1, sceneKey: "demo-web-rce", exerciseCode: "EX-DEMO-001", participants: ["trainee1", "commander1"], actor: "trainee1", score: 134.17, reviewScore: 88 },
-  { daysAgo: 2, sceneKey: "web-ssrf-cloudmeta", exerciseCode: "EX-DEMO-001", participants: ["trainee1", "trainee2"], actor: "trainee1", score: 356.1, reviewScore: 85 },
-  { daysAgo: 3, sceneKey: "api-bola-order", exerciseCode: "EX-Q3-014", participants: ["trainee2", "commander1"], actor: "trainee2", score: 201.4, reviewScore: 79 },
-  { daysAgo: 4, sceneKey: "oauth-token-confusion", exerciseCode: "EX-Q3-014", participants: ["trainee1", "trainee2", "commander1"], actor: "trainee2", score: 288.6, reviewScore: 92 },
-  { daysAgo: 5, sceneKey: "linux-suid-escape", exerciseCode: "EX-Q3-013", participants: ["trainee1"], actor: "trainee1", score: 168.2, reviewScore: 81 },
-  { daysAgo: 6, sceneKey: "ad-dcsync-shadow", exerciseCode: "EX-Q3-013", participants: ["trainee2", "commander1"], actor: "trainee2", score: 312.75, reviewScore: 90 },
-  { daysAgo: 7, sceneKey: "k8s-rbac-pivot", exerciseCode: "EX-Q3-012", participants: ["trainee1", "commander1"], actor: "trainee1", score: 274.3, reviewScore: 84 },
-  { daysAgo: 8, sceneKey: "vault-leak-recovery", exerciseCode: "EX-Q3-012", participants: ["trainee2"], actor: "trainee2", score: 190.9, reviewScore: 76 },
-  { daysAgo: 9, sceneKey: "npm-dependency-backdoor", exerciseCode: "EX-Q3-011", participants: ["trainee1", "auditor1"], actor: "trainee1", score: 246.5, reviewScore: 87 },
-  { daysAgo: 10, sceneKey: "log-tamper-hunt", exerciseCode: "EX-Q3-011", participants: ["trainee2", "auditor1"], actor: "trainee2", score: 178.4, reviewScore: 82 },
-  { daysAgo: 11, sceneKey: "ransomware-triage", exerciseCode: "EX-Q3-010", participants: ["trainee1", "commander1", "auditor1"], actor: "trainee1", score: 342.8, reviewScore: 95 },
-  { daysAgo: 12, sceneKey: "ci-runner-poison", exerciseCode: "EX-Q3-010", participants: ["trainee2", "admin"], actor: "trainee2", score: 211.6, reviewScore: 80 },
-  { daysAgo: 13, sceneKey: "demo-web-rce", exerciseCode: "EX-Q3-009", participants: ["trainee1", "trainee2"], actor: "trainee1", score: 158.3, reviewScore: 83 },
+  { daysAgo: 1, sceneKey: "demo-web-rce", exerciseCode: "EX-DEMO-001", exerciseName: "Web 入口命令执行演练", targetKey: "edge-web", owner: "trainee1", reviewScore: 88 },
+  { daysAgo: 2, sceneKey: "web-ssrf-cloudmeta", exerciseCode: "EX-DEMO-001", exerciseName: "Web 入口命令执行演练", targetKey: "image-fetch", owner: "trainee1", reviewScore: 85 },
+  { daysAgo: 3, sceneKey: "api-bola-order", exerciseCode: "EX-Q3-014", exerciseName: "业务 API 越权专项", targetKey: "order-api", owner: "trainee2", reviewScore: 79 },
+  { daysAgo: 4, sceneKey: "oauth-token-confusion", exerciseCode: "EX-Q3-014", exerciseName: "业务 API 越权专项", targetKey: "auth-gateway", owner: "trainee2", reviewScore: 92 },
+  { daysAgo: 5, sceneKey: "linux-suid-escape", exerciseCode: "EX-Q3-013", exerciseName: "Linux 主机提权专题", targetKey: "suid-host", owner: "trainee1", reviewScore: 81 },
+  { daysAgo: 6, sceneKey: "ad-dcsync-shadow", exerciseCode: "EX-Q3-013", exerciseName: "Linux 主机提权专题", targetKey: "dc-primary", owner: "trainee2", reviewScore: 90 },
+  { daysAgo: 7, sceneKey: "k8s-rbac-pivot", exerciseCode: "EX-Q3-012", exerciseName: "容器集群横向演练", targetKey: "k8s-api", owner: "trainee1", reviewScore: 84 },
+  { daysAgo: 8, sceneKey: "vault-leak-recovery", exerciseCode: "EX-Q3-012", exerciseName: "容器集群横向演练", targetKey: "vault", owner: "trainee2", reviewScore: 76 },
+  { daysAgo: 9, sceneKey: "npm-dependency-backdoor", exerciseCode: "EX-Q3-011", exerciseName: "供应链投毒复盘", targetKey: "npm-proxy", owner: "trainee1", reviewScore: 87 },
+  { daysAgo: 10, sceneKey: "log-tamper-hunt", exerciseCode: "EX-Q3-011", exerciseName: "供应链投毒复盘", targetKey: "log-sink", owner: "trainee2", reviewScore: 82 },
+  { daysAgo: 11, sceneKey: "ransomware-triage", exerciseCode: "EX-Q3-010", exerciseName: "勒索事件应急演练", targetKey: "file-server", owner: "trainee1", reviewScore: 95 },
+  { daysAgo: 12, sceneKey: "ci-runner-poison", exerciseCode: "EX-Q3-010", exerciseName: "勒索事件应急演练", targetKey: "ci-runner", owner: "trainee2", reviewScore: 80 },
+  { daysAgo: 13, sceneKey: "demo-web-rce", exerciseCode: "EX-Q3-009", exerciseName: "Web 入口命令执行演练", targetKey: "edge-web", owner: "trainee1", reviewScore: 83 },
 ];
 
 export const MOCK_ARCHIVES: ArchiveEntry[] = ARCHIVE_SEEDS.map((seed, index) => {
@@ -839,20 +839,23 @@ export const MOCK_ARCHIVES: ArchiveEntry[] = ARCHIVE_SEEDS.map((seed, index) => 
     String(archivedAt.getMonth() + 1).padStart(2, "0"),
     String(archivedAt.getDate()).padStart(2, "0"),
   ].join("");
-  const scene = MOCK_SCENES.find((item) => item.key === seed.sceneKey);
   return {
+    reportId: `44444444-4444-4444-8444-${String(index + 1).padStart(12, "0")}`,
     archiveNo: `HYSL-AR-${day}-${String(101 + index)}`,
-    instanceId: `33333333-3333-4333-8333-${String(index + 1).padStart(12, "0")}`,
-    sceneKey: seed.sceneKey,
-    sceneName: scene?.name ?? seed.sceneKey,
-    exerciseCode: seed.exerciseCode,
-    participants: seed.participants.map((username) => ({ username, displayName: ARCHIVE_USERS[username] ?? username })),
-    actorName: ARCHIVE_USERS[seed.actor] ?? seed.actor,
-    score: seed.score,
-    reviewScore: seed.reviewScore,
     submittedAt: new Date(archivedAt.getTime() - 45 * 60_000).toISOString(),
     archivedAt: archivedAt.toISOString(),
-    exportedAt: index % 3 === 0 ? archivedAt.toISOString() : null,
+    exportedAt: index % 3 === 0 ? archivedAt.toISOString() : undefined,
+    reviewScore: seed.reviewScore,
+    reviewedAt: new Date(archivedAt.getTime() + 30 * 60_000).toISOString(),
+    instanceId: `33333333-3333-4333-8333-${String(index + 1).padStart(12, "0")}`,
+    exerciseId: `55555555-5555-4555-8555-${String(index + 1).padStart(12, "0")}`,
+    exerciseCode: seed.exerciseCode,
+    exerciseName: seed.exerciseName,
+    sceneKey: seed.sceneKey,
+    targetKey: seed.targetKey,
+    ownerId: `user-${seed.owner}`,
+    ownerUsername: seed.owner,
+    ownerDisplayName: ARCHIVE_USERS[seed.owner] ?? seed.owner,
   };
 });
 

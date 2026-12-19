@@ -3,15 +3,15 @@
 
 export type ArchiveDoc = {
   archiveNo: string;
-  sceneName: string;
   sceneKey: string;
+  sceneName: string;
   exerciseCode: string;
-  participants: string[];
-  actorName: string;
-  score: number | null;
-  reviewScore: number | null;
+  exerciseName: string;
+  ownerName: string;
+  ownerUsername: string;
   submittedAt: string;
-  archivedAt: string;
+  archivedAt?: string;
+  reviewScore?: number;
   content: {
     scope?: unknown;
     attackPath?: unknown;
@@ -49,10 +49,10 @@ export function archiveHtml(doc: ArchiveDoc): string {
     "footer{margin-top:32px;font-family:monospace;font-size:11px;color:#6c6c72}</style></head><body>",
     "<h1>浩宇攻防实验室 · 演练复盘归档</h1>",
     `<div class="meta">归档编号 ${escapeHtml(doc.archiveNo)}<br>场景 ${escapeHtml(doc.sceneName)}（${escapeHtml(doc.sceneKey)}）<br>`,
-    `演练 ${escapeHtml(doc.exerciseCode)} · 提交人 ${escapeHtml(doc.actorName)}<br>`,
-    `参与人 ${escapeHtml(doc.participants.join("、") || "—")}<br>`,
-    `评分 ${doc.score ?? "—"} · 复核 ${doc.reviewScore ?? "—"}<br>`,
-    `提交 ${escapeHtml(doc.submittedAt)} · 归档 ${escapeHtml(doc.archivedAt)}</div>`,
+    `演练 ${escapeHtml(doc.exerciseCode)} · ${escapeHtml(doc.exerciseName)}<br>`,
+    `所属人 ${escapeHtml(doc.ownerName)}（@${escapeHtml(doc.ownerUsername)}）<br>`,
+    `复核分 ${doc.reviewScore ?? "—"}<br>`,
+    `提交 ${escapeHtml(doc.submittedAt)} · 归档 ${escapeHtml(doc.archivedAt ?? "—")}</div>`,
     ...SECTION_TITLES.map((section) => `<h2>${section.title}</h2><pre>${escapeHtml(text(doc.content[section.key]))}</pre>`),
     "<footer>归档由平台服务端生成；本文件仅用于内部复盘与合规审计。</footer>",
     "</body></html>",
@@ -69,9 +69,10 @@ export function archivePdf(doc: ArchiveDoc): Uint8Array {
     `Archive No : ${doc.archiveNo}`,
     `Scene      : ${doc.sceneKey}`,
     `Exercise   : ${doc.exerciseCode}`,
+    `Owner      : ${doc.ownerUsername}`,
     `Submitted  : ${doc.submittedAt}`,
-    `Archived   : ${doc.archivedAt}`,
-    `Score      : ${doc.score ?? "-"}  Review: ${doc.reviewScore ?? "-"}`,
+    `Archived   : ${doc.archivedAt ?? "-"}`,
+    `Review     : ${doc.reviewScore ?? "-"}`,
     "",
     ...SECTION_TITLES.map((section) => section.titleEn),
     "",
@@ -101,6 +102,17 @@ export function archivePdf(doc: ArchiveDoc): Uint8Array {
 
 export function utf8(value: string): Uint8Array {
   return new TextEncoder().encode(value);
+}
+
+// 录制事件以 base64 保存原始字节，mock 需要把文本编码成同样形态。
+export function base64Of(value: string): string {
+  const bytes = utf8(value);
+  let binary = "";
+  const step = 0x8000;
+  for (let index = 0; index < bytes.length; index += step) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + step));
+  }
+  return btoa(binary);
 }
 
 const CRC_TABLE = (() => {

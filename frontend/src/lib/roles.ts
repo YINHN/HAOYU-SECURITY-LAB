@@ -11,9 +11,9 @@ export const ROLE_LABELS: Record<Role, string> = {
 export const ROLE_ORDER: Role[] = ["trainee", "commander", "auditor", "admin", "observer"];
 
 // 与后端 internal/auth/role.go 的权限矩阵一致；在线时以 /auth/me 返回的 grants 为准。
-// V1.1 新增两个权限点，需后端权限矩阵同步：
-//   recording:read — 操作回放，仅演练负责人与合规审计员；观察者与其他角色不授予。
-//   archive:read   — 归档检索，负责人/审计员/靶场管理员；演练队员与观察者不授予。
+// V1.1 新增权限点与后端一致：
+//   recording:read — 操作回放，负责人/审计员/管理员；队员与观察者不授予。
+//   report:archive:read — 归档检索，负责人/审计员/管理员；队员与观察者不授予。
 export const ROLE_GRANTS: Record<Role, string[]> = {
   trainee: ["scene:read", "authz:read", "exercise:read", "instance:create", "terminal:attach", "score:read:self", "report:submit", "report:export"],
   commander: [
@@ -33,7 +33,7 @@ export const ROLE_GRANTS: Record<Role, string[]> = {
     "report:review",
     "report:export",
     "recording:read",
-    "archive:read",
+    "report:archive:read",
     "metrics:read",
   ],
   auditor: [
@@ -45,7 +45,7 @@ export const ROLE_GRANTS: Record<Role, string[]> = {
     "score:read:all",
     "report:export",
     "recording:read",
-    "archive:read",
+    "report:archive:read",
     "metrics:read",
   ],
   admin: [
@@ -59,7 +59,7 @@ export const ROLE_GRANTS: Record<Role, string[]> = {
     "terminal:attach",
     "score:read:all",
     "report:export",
-    "archive:read",
+    "report:archive:read",
     "audit:read",
     "user:manage",
     "metrics:read",
@@ -103,7 +103,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   "report:export": "报告归档导出",
   "report:review": "报告复核",
   "recording:read": "操作回放",
-  "archive:read": "归档检索",
+  "report:archive:read": "归档检索",
   "audit:read": "审计查询",
   "user:manage": "用户管理",
   "metrics:read": "指标查看",

@@ -4,6 +4,7 @@ import { TerminalPanel } from "../components/Terminal";
 import { Badge, Button, Empty, Field, Input, Modal, Panel, PanelHeader, Select, Stat, cn } from "../components/ui";
 import { ApiError, api, downloadFile, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { ROLE_LABELS } from "../lib/roles";
 import { useToast } from "../lib/toast";
 import type { InstanceParticipant } from "../lib/types";
 import {
@@ -294,15 +295,13 @@ export default function ConsolePage() {
     }
   }
 
-  // 参与人明细：实例所属人 + 该演练授权书声明的参与人，接口只读。
+  // 参与人明细随实例详情返回，避免额外接口；只读展示参与人活动计数。
   async function openParticipants(instance: InstanceRow) {
     setParticipantsTarget(instance);
     setParticipants([]);
     setParticipantsLoading(true);
     try {
-      const data = await api.get<{ participants: InstanceParticipant[] }>(
-        `/api/v1/instances/${instance.id}/participants`,
-      );
+      const data = await api.get<{ participants: InstanceParticipant[] }>(`/api/v1/instances/${instance.id}`);
       setParticipants(data.participants ?? []);
     } catch (participantError) {
       setError(errorMessage(participantError));
@@ -1082,16 +1081,21 @@ export default function ConsolePage() {
             <ul className="space-y-2">
               {participants.map((person) => (
                 <li
-                  key={person.id}
+                  key={person.userId}
                   className="flex items-center justify-between gap-3 border border-line bg-ink-850 px-3 py-2.5"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-[13px] text-mist-100">{person.displayName}</p>
                     <p className="mt-0.5 font-mono text-[11px] text-mist-600">@{person.username}</p>
+                    <p className="mt-1 font-mono text-[10px] text-mist-600">
+                      事件 {person.processEvents ?? 0} · 提交 {person.submissions ?? 0} · 正确{" "}
+                      {person.correctSubmissions ?? 0} · 提示 {person.hintsUsed ?? 0}
+                    </p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Badge tone="neutral">{person.roleLabel}</Badge>
-                    {person.owner ? <Badge tone="jade">所属人</Badge> : null}
+                  <div className="flex shrink-0 flex-col items-end gap-1.5">
+                    <Badge tone="neutral">{ROLE_LABELS[person.role] ?? person.role}</Badge>
+                    {person.isOwner ? <Badge tone="jade">所属人</Badge> : null}
+                    {person.hasReport ? <Badge tone="cyan">已提交报告</Badge> : null}
                   </div>
                 </li>
               ))}

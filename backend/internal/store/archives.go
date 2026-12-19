@@ -14,9 +14,13 @@ type ReportArchiveFilter struct {
 	To            *time.Time
 	SceneKey      string
 	ParticipantID *uuid.UUID
-	ArchiveNo     string
-	Page          int
-	PageSize      int
+	// Participant 按所属人用户名或姓名模糊匹配，便于审计员直接检索。
+	Participant string
+	ArchiveNo   string
+	// ArchiveNos 为空时按筛选条件导出；非空时仅导出勾选的归档编号。
+	ArchiveNos []string
+	Page       int
+	PageSize   int
 }
 
 // Normalize 补齐分页默认值并限制单页上限。
@@ -79,9 +83,17 @@ func reportArchiveWhere(filter ReportArchiveFilter, args *[]any) string {
 		*args = append(*args, *filter.ParticipantID)
 		where += ` AND r.actor_id = $` + itoa(len(*args))
 	}
+	if filter.Participant != "" {
+		*args = append(*args, "%"+escapeLike(filter.Participant)+"%")
+		where += ` AND (u.username ILIKE $` + itoa(len(*args)) + ` ESCAPE '\' OR u.display_name ILIKE $` + itoa(len(*args)) + ` ESCAPE '\')`
+	}
 	if filter.ArchiveNo != "" {
 		*args = append(*args, escapeLike(filter.ArchiveNo)+"%")
 		where += ` AND r.archive_no LIKE $` + itoa(len(*args)) + ` ESCAPE '\'`
+	}
+	if len(filter.ArchiveNos) > 0 {
+		*args = append(*args, filter.ArchiveNos)
+		where += ` AND r.archive_no = ANY($` + itoa(len(*args)) + `)`
 	}
 	return where
 }

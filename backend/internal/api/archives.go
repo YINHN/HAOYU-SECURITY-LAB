@@ -14,11 +14,13 @@ import (
 
 // archiveExportRequest 是批量导出入参，字段与检索条件一致。
 type archiveExportRequest struct {
-	From          string `json:"from"`
-	To            string `json:"to"`
-	SceneKey      string `json:"sceneKey"`
-	ParticipantID string `json:"participantId"`
-	ArchiveNo     string `json:"archiveNo"`
+	From          string   `json:"from"`
+	To            string   `json:"to"`
+	SceneKey      string   `json:"sceneKey"`
+	ParticipantID string   `json:"participantId"`
+	Participant   string   `json:"participant"`
+	ArchiveNo     string   `json:"archiveNo"`
+	ArchiveNos    []string `json:"archiveNos"`
 }
 
 // handleListReportArchives 分页检索报告归档。
@@ -96,14 +98,24 @@ func archiveFilterFromQuery(r *http.Request) (store.ReportArchiveFilter, error) 
 	}
 	return store.ReportArchiveFilter{
 		From: from, To: to, SceneKey: strings.TrimSpace(r.URL.Query().Get("sceneKey")),
-		ParticipantID: participantID, ArchiveNo: strings.TrimSpace(r.URL.Query().Get("archiveNo")),
-		Page: page, PageSize: pageSize,
+		ParticipantID: participantID, Participant: strings.TrimSpace(r.URL.Query().Get("participant")),
+		ArchiveNo: strings.TrimSpace(r.URL.Query().Get("archiveNo")),
+		Page:      page, PageSize: pageSize,
 	}, nil
 }
 
 func (req archiveExportRequest) filter() (store.ReportArchiveFilter, error) {
 	filter := store.ReportArchiveFilter{
 		SceneKey: strings.TrimSpace(req.SceneKey), ArchiveNo: strings.TrimSpace(req.ArchiveNo),
+		Participant: strings.TrimSpace(req.Participant),
+	}
+	for _, raw := range req.ArchiveNos {
+		if value := strings.TrimSpace(raw); value != "" {
+			filter.ArchiveNos = append(filter.ArchiveNos, value)
+		}
+	}
+	if len(filter.ArchiveNos) > 500 {
+		return filter, httpx.Newf(httpx.CodeValidation, "单次最多导出 500 份归档")
 	}
 	var err error
 	if filter.From, err = parseOptionalTime("from", req.From); err != nil {
