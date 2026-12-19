@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
+	"os"
 	"strings"
 	"time"
 
@@ -34,14 +36,19 @@ type Service struct {
 	cfg      config.RuntimeConfig
 	scoreCfg config.ScoringConfig
 	slots    chan struct{}
+
+	recordingDir       string
+	recordingRetention time.Duration
 }
 
-// NewService 构造实例服务。reportDir 为归档报告输出目录。
+// NewService 构造实例服务。reportDir 为归档报告输出目录，recordingDir 为会话录制目录。
 func NewService(db *store.DB, rt runtime.Runtime, registry *scene.Registry, hub *realtime.Hub,
-	cfg config.RuntimeConfig, scoreCfg config.ScoringConfig, reportDir string, logger *slog.Logger) *Service {
+	cfg config.RuntimeConfig, scoreCfg config.ScoringConfig, reportDir, recordingDir string,
+	recordingRetention time.Duration, logger *slog.Logger) *Service {
 	return &Service{
 		db: db, rt: rt, scenes: registry, hub: hub, log: logger,
 		cfg: cfg, scoreCfg: scoreCfg, reports: report.NewGenerator(reportDir),
+		recordingDir: recordingDir, recordingRetention: recordingRetention,
 		slots: make(chan struct{}, 8), // 并发编排上限，避免瞬时打爆单机
 	}
 }
@@ -247,6 +254,11 @@ func (s *Service) provision(instanceID uuid.UUID, version *scene.Version, target
 func (s *Service) fail(ctx context.Context, instanceID uuid.UUID, err error) {
 	s.log.Error("instance provision failed", "instance", instanceID, "error", err)
 	_ = s.db.MarkFailed(ctx, instanceID, truncate(err.Error(), 200))
+	if item, loadErr := s.db.InstanceByID(ctx, instanceID); loadErr == nil {
+		s.recordSystemAudit(ctx, "instance.provision_failed", "instance", instanceID.String(), map[string]any{
+			"reason": truncate(err.Error(), 200), "snapshot": SnapshotInstance(item),
+		})
+	}
 	s.hub.Broadcast("instances", "instance.failed", map[string]any{"instanceId": instanceID, "reason": truncate(err.Error(), 120)})
 }
 
@@ -688,6 +700,7 @@ func (s *Service) StartSweeper(ctx context.Context) {
 
 func (s *Service) sweep(ctx context.Context) {
 	now := time.Now()
+	s.sweepRecordings(ctx, now)
 
 	// 先回收长时间停留在编排中状态的实例，避免占满配额；至少保留 10 分钟编排窗口。
 	staleGrace := 3 * s.cfg.ProvisionTimout.Std()
@@ -716,10 +729,15 @@ func (s *Service) sweep(ctx context.Context) {
 		}
 		failed := false
 		for i := range instances {
-			if _, err := s.destroy(ctx, &instances[i], "授权失效强制销毁"); err != nil {
+			destroyed, err := s.destroy(ctx, &instances[i], "授权失效强制销毁")
+			if err != nil {
 				failed = true
 				s.log.Warn("force destroy failed", "instance", instances[i].ID, "error", err)
+				continue
 			}
+			s.recordSystemAudit(ctx, "instance.destroyed", "instance", destroyed.ID.String(), map[string]any{
+				"reason": "授权失效强制销毁", "authorization": authz.Code, "snapshot": SnapshotInstance(destroyed),
+			})
 		}
 		if failed {
 			// 保留 closed_at 为空，下个周期继续重试。
@@ -753,11 +771,20 @@ func (s *Service) sweep(ctx context.Context) {
 			continue
 		}
 		for i := range items {
-			if _, err := s.destroy(ctx, &items[i], "演练时间窗结束"); err != nil {
+			destroyed, err := s.destroy(ctx, &items[i], "演练时间窗结束")
+			if err != nil {
 				s.log.Warn("destroy after exercise failed", "instance", items[i].ID, "error", err)
+				continue
 			}
+			s.recordSystemAudit(ctx, "instance.destroyed", "instance", destroyed.ID.String(), map[string]any{
+				"reason": "演练时间窗结束", "exercise": exercise.Code, "snapshot": SnapshotInstance(destroyed),
+			})
 		}
-		s.recordSystemAudit(ctx, "exercise.closed", "exercise", exercise.ID.String(), map[string]any{"code": exercise.Code})
+		detail := map[string]any{"code": exercise.Code}
+		if closed, err := s.db.ExerciseByID(ctx, exercise.ID); err == nil {
+			detail["snapshot"] = SnapshotExercise(closed, nil)
+		}
+		s.recordSystemAudit(ctx, "exercise.closed", "exercise", exercise.ID.String(), detail)
 	}
 
 	items, err := s.db.ExpiredInstances(ctx, now, 200)
@@ -766,9 +793,47 @@ func (s *Service) sweep(ctx context.Context) {
 		return
 	}
 	for i := range items {
-		if _, err := s.destroy(ctx, &items[i], "实例到期回收"); err != nil {
+		destroyed, err := s.destroy(ctx, &items[i], "实例到期回收")
+		if err != nil {
 			s.log.Warn("destroy expired instance failed", "instance", items[i].ID, "error", err)
+			continue
 		}
+		s.recordSystemAudit(ctx, "instance.destroyed", "instance", destroyed.ID.String(), map[string]any{
+			"reason": "实例到期回收", "snapshot": SnapshotInstance(destroyed),
+		})
+	}
+}
+
+// sweepRecordings 封存异常中断的录制，并删除超过留存截止时间的录制文件与索引。
+func (s *Service) sweepRecordings(ctx context.Context, now time.Time) {
+	retention := s.recordingRetention
+	if retention <= 0 {
+		retention = 720 * time.Hour
+	}
+	if sealed, err := s.db.SealStaleSessionRecordings(ctx, now.Add(-24*time.Hour), now.Add(retention)); err != nil {
+		s.log.Warn("seal stale recordings failed", "error", err)
+	} else if sealed > 0 {
+		s.log.Warn("stale recordings sealed", "count", sealed)
+	}
+	expired, err := s.db.ExpiredSessionRecordings(ctx, now, 200)
+	if err != nil {
+		s.log.Warn("load expired recordings failed", "error", err)
+		return
+	}
+	removed := 0
+	for i := range expired {
+		if err := os.Remove(expired[i].StoragePath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			s.log.Warn("remove recording file failed", "recording", expired[i].ID, "error", err)
+			continue
+		}
+		if err := s.db.DeleteSessionRecording(ctx, expired[i].ID); err != nil {
+			s.log.Warn("delete recording index failed", "recording", expired[i].ID, "error", err)
+			continue
+		}
+		removed++
+	}
+	if removed > 0 {
+		s.log.Info("expired recordings removed", "count", removed)
 	}
 }
 

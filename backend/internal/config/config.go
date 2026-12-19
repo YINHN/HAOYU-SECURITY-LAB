@@ -52,6 +52,7 @@ type Config struct {
 	Auth      AuthConfig      `yaml:"auth"`
 	Runtime   RuntimeConfig   `yaml:"runtime"`
 	Scoring   ScoringConfig   `yaml:"scoring"`
+	Recording RecordingConfig `yaml:"recording"`
 	Bootstrap BootstrapConfig `yaml:"bootstrap"`
 }
 
@@ -92,9 +93,16 @@ type RedisConfig struct {
 
 // StorageConfig 是本地存储配置（场景包、报告、过程记录、备份）。
 type StorageConfig struct {
-	Root       string `yaml:"root" env:"HYSL_STORAGE_ROOT"`
-	PackageDir string `yaml:"package_dir" env:"HYSL_STORAGE_PACKAGE_DIR"`
-	ReportDir  string `yaml:"report_dir" env:"HYSL_STORAGE_REPORT_DIR"`
+	Root         string `yaml:"root" env:"HYSL_STORAGE_ROOT"`
+	PackageDir   string `yaml:"package_dir" env:"HYSL_STORAGE_PACKAGE_DIR"`
+	ReportDir    string `yaml:"report_dir" env:"HYSL_STORAGE_REPORT_DIR"`
+	RecordingDir string `yaml:"recording_dir" env:"HYSL_STORAGE_RECORDING_DIR"`
+}
+
+// RecordingConfig 是终端/跳板机会话录制配置。
+// 录制原始字节按实例落盘，留存周期从实例归档（销毁）时间起算。
+type RecordingConfig struct {
+	Retention Duration `yaml:"retention" env:"HYSL_RECORDING_RETENTION"`
 }
 
 // AuthConfig 是鉴权配置。
@@ -173,9 +181,10 @@ func Default() *Config {
 		},
 		Redis: RedisConfig{Addr: "127.0.0.1:6379", DB: 0, Timeout: Duration(3 * time.Second)},
 		Storage: StorageConfig{
-			Root:       "var/lib/hysl",
-			PackageDir: "var/lib/hysl/packages",
-			ReportDir:  "var/lib/hysl/reports",
+			Root:         "var/lib/hysl",
+			PackageDir:   "var/lib/hysl/packages",
+			ReportDir:    "var/lib/hysl/reports",
+			RecordingDir: "var/lib/hysl/recordings",
 		},
 		Auth: AuthConfig{
 			Issuer:     "hysl",
@@ -205,6 +214,7 @@ func Default() *Config {
 			ProhibitedPenalty:   5,
 			DepthCoefficients:   map[string]float64{"L1": 1.0, "L2": 1.2, "L3": 1.5, "L4": 2.0},
 		},
+		Recording: RecordingConfig{Retention: Duration(720 * time.Hour)},
 		Bootstrap: BootstrapConfig{
 			AdminUsername:     "admin",
 			CommanderUsername: "commander1",
@@ -314,8 +324,11 @@ func (c *Config) Validate() error {
 	if c.Postgres.DSN == "" {
 		return fmt.Errorf("postgres.dsn 不能为空")
 	}
-	if c.Storage.Root == "" || c.Storage.PackageDir == "" {
-		return fmt.Errorf("storage.root / storage.package_dir 不能为空")
+	if c.Storage.Root == "" || c.Storage.PackageDir == "" || c.Storage.RecordingDir == "" {
+		return fmt.Errorf("storage.root / storage.package_dir / storage.recording_dir 不能为空")
+	}
+	if c.Recording.Retention.Std() <= 0 {
+		return fmt.Errorf("recording.retention 必须大于 0")
 	}
 	if c.Runtime.Driver != "docker" && c.Runtime.Driver != "disabled" {
 		return fmt.Errorf("runtime.driver 仅支持 docker / disabled，当前 %q", c.Runtime.Driver)

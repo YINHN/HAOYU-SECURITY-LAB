@@ -40,7 +40,7 @@ func (a *API) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 	}
 	a.audit(r, &principal, "instance.create", "instance", item.ID.String(), "success", map[string]any{
 		"sceneKey": item.SceneKey, "exerciseId": item.ExerciseID, "expiresAt": item.ExpiresAt,
-		"role": principal.Role, "ownerId": item.OwnerID,
+		"role": principal.Role, "ownerId": item.OwnerID, "snapshot": instance.SnapshotInstance(item),
 	})
 	httpx.Write(w, r, http.StatusCreated, map[string]any{"instance": instanceView(item)})
 }
@@ -70,7 +70,14 @@ func (a *API) handleGetInstance(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	httpx.Write(w, r, http.StatusOK, map[string]any{"instance": instanceView(item)})
+	participants, err := a.db.InstanceParticipants(r.Context(), item.ID)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.Write(w, r, http.StatusOK, map[string]any{
+		"instance": instanceView(item), "participants": participants, "participantTotal": len(participants),
+	})
 }
 
 func (a *API) handleStopInstance(w http.ResponseWriter, r *http.Request) {
@@ -80,13 +87,16 @@ func (a *API) handleStopInstance(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	before, _ := a.instances.Get(r.Context(), principal, id)
 	item, err := a.instances.Stop(r.Context(), principal, id)
 	if err != nil {
 		a.audit(r, &principal, "instance.stop", "instance", id.String(), "failure", map[string]any{"error": err.Error()})
 		httpx.WriteError(w, r, err)
 		return
 	}
-	a.audit(r, &principal, "instance.stop", "instance", id.String(), "success", nil)
+	a.audit(r, &principal, "instance.stop", "instance", id.String(), "success", map[string]any{
+		"before": instance.SnapshotInstance(before), "after": instance.SnapshotInstance(item),
+	})
 	httpx.Write(w, r, http.StatusOK, map[string]any{"instance": instanceView(item)})
 }
 
@@ -97,13 +107,16 @@ func (a *API) handleStartInstance(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	before, _ := a.instances.Get(r.Context(), principal, id)
 	item, err := a.instances.Start(r.Context(), principal, id)
 	if err != nil {
 		a.audit(r, &principal, "instance.start", "instance", id.String(), "failure", map[string]any{"error": err.Error()})
 		httpx.WriteError(w, r, err)
 		return
 	}
-	a.audit(r, &principal, "instance.start", "instance", id.String(), "success", nil)
+	a.audit(r, &principal, "instance.start", "instance", id.String(), "success", map[string]any{
+		"before": instance.SnapshotInstance(before), "after": instance.SnapshotInstance(item),
+	})
 	httpx.Write(w, r, http.StatusOK, map[string]any{"instance": instanceView(item)})
 }
 
@@ -122,13 +135,16 @@ func (a *API) handleDestroyInstance(w http.ResponseWriter, r *http.Request) {
 	if reason == "" {
 		reason = "队员主动销毁"
 	}
+	before, _ := a.instances.Get(r.Context(), principal, id)
 	item, err := a.instances.Destroy(r.Context(), principal, id, reason)
 	if err != nil {
-		a.audit(r, &principal, "instance.destroy", "instance", id.String(), "failure", map[string]any{"error": err.Error()})
+		a.audit(r, &principal, "instance.destroy", "instance", id.String(), "failure", map[string]any{"error": err.Error(), "reason": reason})
 		httpx.WriteError(w, r, err)
 		return
 	}
-	a.audit(r, &principal, "instance.destroy", "instance", id.String(), "success", map[string]any{"reason": reason})
+	a.audit(r, &principal, "instance.destroy", "instance", id.String(), "success", map[string]any{
+		"reason": reason, "before": instance.SnapshotInstance(before), "after": instance.SnapshotInstance(item),
+	})
 	httpx.Write(w, r, http.StatusOK, map[string]any{"instance": instanceView(item)})
 }
 
@@ -348,13 +364,23 @@ func (a *API) handleJumpboxCredentials(w http.ResponseWriter, r *http.Request) {
 		port = "22"
 	}
 	command := "ssh hysl@" + host + " -p " + port
+	recordingID, recErr := a.recordJumpboxIssuance(r.Context(), principal, item, map[string]any{
+		"event": "credentials.issued", "host": host, "port": port, "username": "hysl",
+	})
+	if recErr != nil {
+		a.log.Error("record jumpbox session failed", "instance", item.ID, "error", recErr)
+		httpx.WriteError(w, r, httpx.Newf(httpx.CodeInternal, "跳板机会话录制不可用，已拒绝下发凭证"))
+		return
+	}
 	if err := a.db.AppendProcessEvent(r.Context(), &store.ProcessEvent{
 		InstanceID: item.ID, ActorID: &principal.UserID, Channel: "jumpbox", Kind: "jumpbox.credentials",
-		Payload: mustJSONBytes(map[string]any{"host": host, "port": port, "username": "hysl"}),
+		Payload: mustJSONBytes(map[string]any{"host": host, "port": port, "username": "hysl", "recordingId": recordingID}),
 	}); err != nil {
 		a.log.Warn("record jumpbox event failed", "error", err)
 	}
-	a.audit(r, &principal, "jumpbox.credentials_issued", "instance", id.String(), "success", map[string]any{"host": host, "port": port})
+	a.audit(r, &principal, "jumpbox.credentials_issued", "instance", id.String(), "success", map[string]any{
+		"host": host, "port": port, "recordingId": recordingID,
+	})
 	httpx.Write(w, r, http.StatusOK, map[string]any{
 		"host": host, "port": port, "username": "hysl",
 		"password":   *item.JumpboxPassword,

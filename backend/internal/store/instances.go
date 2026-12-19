@@ -285,3 +285,54 @@ func (db *DB) InstanceStatusCounts(ctx context.Context) (map[string]int, error) 
 	}
 	return out, rows.Err()
 }
+
+// InstanceParticipants 返回实例参与人明细：负责人（owner）与在实例上留下过程记录、
+// 关卡提交、提示使用或报告的用户，合并为一份按首次活动时间排序的清单。
+func (db *DB) InstanceParticipants(ctx context.Context, instanceID uuid.UUID) ([]InstanceParticipant, error) {
+	rows, err := db.pool.Query(ctx, `WITH actors AS (
+			SELECT owner_id AS user_id FROM instances WHERE id = $1
+			UNION
+			SELECT actor_id FROM process_events WHERE instance_id = $1 AND actor_id IS NOT NULL
+			UNION
+			SELECT actor_id FROM submissions WHERE instance_id = $1
+			UNION
+			SELECT actor_id FROM reports WHERE instance_id = $1
+			UNION
+			SELECT actor_id FROM hint_usages WHERE instance_id = $1
+		), activity AS (
+			SELECT actor_id, count(*) AS events, min(occurred_at) AS first_seen, max(occurred_at) AS last_seen
+			FROM process_events WHERE instance_id = $1 AND actor_id IS NOT NULL GROUP BY actor_id
+		), subs AS (
+			SELECT actor_id, count(*) AS total, count(*) FILTER (WHERE correct) AS correct
+			FROM submissions WHERE instance_id = $1 GROUP BY actor_id
+		), hints AS (
+			SELECT actor_id, count(*) AS total FROM hint_usages WHERE instance_id = $1 GROUP BY actor_id
+		)
+		SELECT u.id, u.username, u.display_name, u.role, (u.id = i.owner_id) AS is_owner,
+			a.first_seen, a.last_seen, COALESCE(a.events, 0),
+			COALESCE(s.total, 0), COALESCE(s.correct, 0), COALESCE(h.total, 0),
+			(r.id IS NOT NULL) AS has_report, r.submitted_at, r.archive_no
+		FROM actors ac
+		JOIN users u ON u.id = ac.user_id
+		JOIN instances i ON i.id = $1
+		LEFT JOIN activity a ON a.actor_id = u.id
+		LEFT JOIN subs s ON s.actor_id = u.id
+		LEFT JOIN hints h ON h.actor_id = u.id
+		LEFT JOIN reports r ON r.instance_id = $1 AND r.actor_id = u.id
+		ORDER BY is_owner DESC, a.first_seen NULLS LAST, u.username`, instanceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]InstanceParticipant, 0, 8)
+	for rows.Next() {
+		var item InstanceParticipant
+		if err := rows.Scan(&item.UserID, &item.Username, &item.DisplayName, &item.Role, &item.IsOwner,
+			&item.FirstSeenAt, &item.LastSeenAt, &item.ProcessEvents, &item.Submissions, &item.CorrectSubmissions,
+			&item.HintsUsed, &item.HasReport, &item.ReportSubmittedAt, &item.ArchiveNo); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}

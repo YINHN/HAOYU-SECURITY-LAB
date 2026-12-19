@@ -214,6 +214,41 @@ func (d *Docker) AccessURL(scheme string, port int) string {
 	return fmt.Sprintf("%s://%s:%d", scheme, d.publicHost, port)
 }
 
+// ImageStatus 查询镜像是否已导入本机 Docker，作为离线构建产物的就绪状态。
+func (d *Docker) ImageStatus(ctx context.Context, image string) (ImageStatus, error) {
+	status := ImageStatus{Ref: image, CheckedAt: time.Now().UTC()}
+	if strings.TrimSpace(image) == "" {
+		status.State = "error"
+		status.Message = "镜像引用为空"
+		return status, nil
+	}
+	var detail struct {
+		ID   string `json:"Id"`
+		Size int64  `json:"Size"`
+	}
+	resp, err := d.request(ctx, http.MethodGet, "/images/"+url.PathEscape(image)+"/json", nil, &detail)
+	if err != nil {
+		status.State = "error"
+		status.Message = err.Error()
+		return status, nil
+	}
+	defer func() { _ = resp.Body.Close() }()
+	switch {
+	case resp.StatusCode == http.StatusOK:
+		status.State = "ready"
+		status.Present = true
+		status.ImageID = detail.ID
+		status.Size = detail.Size
+	case resp.StatusCode == http.StatusNotFound:
+		status.State = "missing"
+		status.Message = "镜像未导入本机运行时，请先执行 scenes/images/build-all.sh 或离线导入"
+	default:
+		status.State = "error"
+		status.Message = fmt.Sprintf("查询镜像失败: HTTP %d", resp.StatusCode)
+	}
+	return status, nil
+}
+
 // Stop 停止容器，已停止视为成功。
 func (d *Docker) Stop(ctx context.Context, id string) error {
 	resp, err := d.request(ctx, http.MethodPost, "/containers/"+id+"/stop?t=5", nil, nil)

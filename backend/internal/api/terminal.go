@@ -13,6 +13,7 @@ import (
 
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/auth"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/httpx"
+	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/recording"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/realtime"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/runtime"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/store"
@@ -110,6 +111,17 @@ func (a *API) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = session.Close() }()
 
+	// 录制先于业务字节流转建立：录制不可用时拒绝终端，避免出现无留痕会话。
+	rec, recErr := a.startRecording(r.Context(), principal, item, recording.ChannelBrowserTerminal)
+	if recErr != nil {
+		a.log.Error("start terminal recording failed", "instance", item.ID, "error", recErr)
+		_ = conn.WriteMessage(websocket.TextMessage, mustJSONBytes(map[string]any{
+			"type": "error", "code": httpx.CodeInternal, "message": "终端录制不可用，已拒绝建立会话",
+		}))
+		return
+	}
+	defer a.finishRecording(r.Context(), rec)
+
 	openedAt := time.Now()
 	a.recordTerminal(r, principal, item.ID, "terminal.open", map[string]any{"channel": "browser_terminal"})
 	defer func() {
@@ -149,6 +161,7 @@ func (a *API) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 			if _, err := session.Write(payload); err != nil {
 				return
 			}
+			_ = rec.session.Record(recording.DirIn, payload, "")
 		}
 	}()
 
@@ -159,6 +172,7 @@ func (a *API) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 		for {
 			n, err := session.Read(buffer)
 			if n > 0 {
+				_ = rec.session.Record(recording.DirOut, buffer[:n], "")
 				if writeErr := write(websocket.BinaryMessage, buffer[:n]); writeErr != nil {
 					return
 				}

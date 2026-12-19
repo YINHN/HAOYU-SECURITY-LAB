@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 // ErrDisabled 表示运行时被配置为关闭。
@@ -34,3 +35,11 @@ func (Disabled) Remove(context.Context, string) error { return ErrDisabled }
 
 // Exec 返回不可用错误。
 func (Disabled) Exec(context.Context, string, ExecOptions) (Session, error) { return nil, ErrDisabled }
+
+// ImageStatus 在运行时关闭时返回不可用状态，便于控制面联调时展示原因。
+func (Disabled) ImageStatus(_ context.Context, image string) (ImageStatus, error) {
+	return ImageStatus{
+		Ref: image, State: "unavailable", Present: false,
+		Message: ErrDisabled.Error(), CheckedAt: time.Now().UTC(),
+	}, nil
+}

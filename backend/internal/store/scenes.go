@@ -130,6 +130,25 @@ func (db *DB) TargetByVersionAndKey(ctx context.Context, versionID uuid.UUID, ke
 	return &t, nil
 }
 
+// TargetsByVersion 列出场景版本下的全部靶标，用于镜像构建状态核对。
+func (db *DB) TargetsByVersion(ctx context.Context, versionID uuid.UUID) ([]Target, error) {
+	rows, err := db.pool.Query(ctx, `SELECT id, scene_version_id, key, name, image, scheme, internal_port, network, channel, healthcheck
+		FROM targets WHERE scene_version_id = $1 ORDER BY key`, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]Target, 0, 4)
+	for rows.Next() {
+		var t Target
+		if err := rows.Scan(&t.ID, &t.SceneVersionID, &t.Key, &t.Name, &t.Image, &t.Scheme, &t.InternalPort, &t.Network, &t.Channel, &t.Healthcheck); err != nil {
+			return nil, err
+		}
+		items = append(items, t)
+	}
+	return items, rows.Err()
+}
+
 // SceneByKey 按场景 key 查询。
 func (db *DB) SceneByKey(ctx context.Context, key string) (*Scene, error) {
 	return scanScene(db.pool.QueryRow(ctx, `SELECT `+sceneColumns+` FROM scenes WHERE key = $1`, key))

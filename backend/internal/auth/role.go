@@ -70,6 +70,8 @@ const (
 	PermReportSubmit   Permission = "report:submit"
 	PermReportReview   Permission = "report:review"
 	PermReportExport   Permission = "report:export"
+	PermReportArchive  Permission = "report:archive:read"
+	PermRecordingRead  Permission = "recording:read"
 	PermAuditRead      Permission = "audit:read"
 	PermUserManage     Permission = "user:manage"
 	PermMetricsRead    Permission = "metrics:read"
@@ -105,17 +107,21 @@ var rolePermissions = map[Role]map[Permission]struct{}{
 		PermReportSubmit:   {},
 		PermReportReview:   {},
 		PermReportExport:   {},
+		PermReportArchive:  {},
+		PermRecordingRead:  {},
 		PermMetricsRead:    {},
 	},
 	RoleAuditor: {
-		PermSceneRead:    {},
-		PermAuthzRead:    {},
-		PermExerciseRead: {},
-		PermInstanceRead: {},
-		PermAuditRead:    {},
-		PermScoreAll:     {},
-		PermReportExport: {},
-		PermMetricsRead:  {},
+		PermSceneRead:     {},
+		PermAuthzRead:     {},
+		PermExerciseRead:  {},
+		PermInstanceRead:  {},
+		PermAuditRead:     {},
+		PermScoreAll:      {},
+		PermReportExport:  {},
+		PermReportArchive: {},
+		PermRecordingRead: {},
+		PermMetricsRead:   {},
 	},
 	RoleAdmin: {
 		PermSceneRead:      {},
@@ -128,6 +134,8 @@ var rolePermissions = map[Role]map[Permission]struct{}{
 		PermTerminal:       {},
 		PermScoreAll:       {},
 		PermReportExport:   {},
+		PermReportArchive:  {},
+		PermRecordingRead:  {},
 		PermAuditRead:      {},
 		PermUserManage:     {},
 		PermMetricsRead:    {},

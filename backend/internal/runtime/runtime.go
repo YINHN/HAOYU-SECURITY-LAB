@@ -4,6 +4,7 @@ package runtime
 import (
 	"context"
 	"io"
+	"time"
 )
 
 // Spec 是实例化靶标所需的规格。
@@ -40,6 +41,18 @@ type Session interface {
 	Resize(ctx context.Context, cols, rows uint16) error
 }
 
+// ImageStatus 是靶标镜像在本机运行时中的构建产物状态。
+// 离线环境由 scenes/images/build-all.sh 构建并导入，接口反映的是「是否已就绪」。
+type ImageStatus struct {
+	Ref       string    `json:"ref"`
+	State     string    `json:"state"` // ready | missing | unavailable | error
+	Present   bool      `json:"present"`
+	ImageID   string    `json:"imageId,omitempty"`
+	Size      int64     `json:"size,omitempty"`
+	Message   string    `json:"message,omitempty"`
+	CheckedAt time.Time `json:"checkedAt"`
+}
+
 // Runtime 是容器运行时能力集合。
 type Runtime interface {
 	// Name 返回驱动名，用于健康检查与审计。
@@ -58,4 +71,6 @@ type Runtime interface {
 	Remove(ctx context.Context, id string) error
 	// Exec 创建并附着交互式终端。
 	Exec(ctx context.Context, id string, opts ExecOptions) (Session, error)
+	// ImageStatus 查询镜像是否已在本机就绪（构建产物状态）。
+	ImageStatus(ctx context.Context, image string) (ImageStatus, error)
 }

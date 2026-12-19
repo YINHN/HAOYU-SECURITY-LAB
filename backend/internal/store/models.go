@@ -284,8 +284,44 @@ type ScoreSheet struct {
 	ComputedAt       time.Time  `json:"computedAt"`
 }
 
-// AuditEntry 是审计日志条目。
-type AuditEntry struct {
+// SessionRecording 是终端/跳板机会话录制索引。
+// 原始输入/输出字节按实例落盘，数据库只保留索引、字节数、事件数与文件校验值。
+type SessionRecording struct {
+	ID          uuid.UUID  `json:"id"`
+	InstanceID  uuid.UUID  `json:"instanceId"`
+	Channel     string     `json:"channel"`
+	ActorID     *uuid.UUID `json:"actorId,omitempty"`
+	ActorName   string     `json:"actorName"`
+	StoragePath string     `json:"-"`
+	StartedAt   time.Time  `json:"startedAt"`
+	EndedAt     *time.Time `json:"endedAt,omitempty"`
+	Bytes       int64      `json:"bytes"`
+	Events      int64      `json:"events"`
+	SHA256      *string    `json:"sha256,omitempty"`
+	Sealed      bool       `json:"sealed"`
+	RetainUntil *time.Time `json:"retainUntil,omitempty"`
+	CreatedAt   time.Time  `json:"createdAt"`
+}
+
+// InstanceParticipant 是实例参与人明细，用于详情页复盘与合规核对。
+type InstanceParticipant struct {
+	UserID            uuid.UUID  `json:"userId"`
+	Username          string     `json:"username"`
+	DisplayName       string     `json:"displayName"`
+	Role              string     `json:"role"`
+	IsOwner           bool       `json:"isOwner"`
+	FirstSeenAt       *time.Time `json:"firstSeenAt,omitempty"`
+	LastSeenAt        *time.Time `json:"lastSeenAt,omitempty"`
+	ProcessEvents     int        `json:"processEvents"`
+	Submissions       int        `json:"submissions"`
+	CorrectSubmissions int       `json:"correctSubmissions"`
+	HintsUsed         int        `json:"hintsUsed"`
+	HasReport         bool       `json:"hasReport"`
+	ReportSubmittedAt *time.Time `json:"reportSubmittedAt,omitempty"`
+	ArchiveNo         *string    `json:"archiveNo,omitempty"`
+}
+
+// AuditEntry 是审计日志条目。type AuditEntry struct {
 	Seq          int64           `json:"seq"`
 	ID           uuid.UUID       `json:"id"`
 	OccurredAt   time.Time       `json:"occurredAt"`

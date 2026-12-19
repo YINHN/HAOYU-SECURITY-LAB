@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/httpx"
+	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/instance"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/store"
 )
 
@@ -86,6 +87,7 @@ func (a *API) handleCreateExercise(w http.ResponseWriter, r *http.Request) {
 	}
 	a.audit(r, &principal, "exercise.create", "exercise", item.ID.String(), "success", map[string]any{
 		"code": item.Code, "sceneKey": item.SceneKey, "authorization": authz.Code,
+		"snapshot": instance.SnapshotExercise(item, authz),
 	})
 	httpx.Write(w, r, http.StatusCreated, map[string]any{"exercise": item})
 }
@@ -115,6 +117,7 @@ func (a *API) handleActivateExercise(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.New(httpx.CodeAuthzOutOfScope, nil))
 		return
 	}
+	before := item
 	if err := a.db.ActivateExercise(r.Context(), id, time.Now()); err != nil {
 		if errors.Is(err, store.ErrConflict) {
 			httpx.WriteError(w, r, httpx.New(httpx.CodeExerciseGate, map[string]any{
@@ -125,13 +128,15 @@ func (a *API) handleActivateExercise(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	a.audit(r, &principal, "exercise.activate", "exercise", id.String(), "success", map[string]any{"code": item.Code})
-	a.hub.Broadcast("instances", "exercise.activated", map[string]any{"exerciseId": id, "code": item.Code})
 	updated, err := a.db.ExerciseByID(r.Context(), id)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	a.audit(r, &principal, "exercise.activate", "exercise", id.String(), "success", map[string]any{
+		"code": item.Code, "before": instance.SnapshotExercise(before, authz), "after": instance.SnapshotExercise(updated, authz),
+	})
+	a.hub.Broadcast("instances", "exercise.activated", map[string]any{"exerciseId": id, "code": item.Code})
 	httpx.Write(w, r, http.StatusOK, map[string]any{"exercise": updated})
 }
 
@@ -154,6 +159,12 @@ func (a *API) mutateExercise(w http.ResponseWriter, r *http.Request, action stri
 		httpx.WriteError(w, r, err)
 		return
 	}
+	before, err := a.db.ExerciseByID(r.Context(), id)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	authz, _ := a.db.AuthorizationByID(r.Context(), before.AuthorizationID)
 	if err := mutate(id); err != nil {
 		if errors.Is(err, store.ErrConflict) {
 			httpx.WriteError(w, r, httpx.New(httpx.CodeExerciseState, nil))
@@ -162,12 +173,14 @@ func (a *API) mutateExercise(w http.ResponseWriter, r *http.Request, action stri
 		httpx.WriteError(w, r, err)
 		return
 	}
-	a.audit(r, &principal, action, "exercise", id.String(), "success", nil)
 	updated, err := a.db.ExerciseByID(r.Context(), id)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	a.audit(r, &principal, action, "exercise", id.String(), "success", map[string]any{
+		"before": instance.SnapshotExercise(before, authz), "after": instance.SnapshotExercise(updated, authz),
+	})
 	httpx.Write(w, r, http.StatusOK, map[string]any{"exercise": updated})
 }
 

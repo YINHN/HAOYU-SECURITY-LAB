@@ -126,6 +126,11 @@ func (db *DB) ReportByInstanceActor(ctx context.Context, instanceID, actorID uui
 	return scanReport(db.pool.QueryRow(ctx, `SELECT `+reportColumns+` FROM reports WHERE instance_id = $1 AND actor_id = $2`, instanceID, actorID))
 }
 
+// ReportByID 按报告 ID 查询。
+func (db *DB) ReportByID(ctx context.Context, id uuid.UUID) (*Report, error) {
+	return scanReport(db.pool.QueryRow(ctx, `SELECT `+reportColumns+` FROM reports WHERE id = $1`, id))
+}
+
 // AssignReportArchive 为报告分配归档编号（幂等）：HYSL-RPT-<YYYYMMDD>-<五位序号>。
 func (db *DB) AssignReportArchive(ctx context.Context, instanceID, actorID uuid.UUID) (*Report, error) {
 	var seq int64
