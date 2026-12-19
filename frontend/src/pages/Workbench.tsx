@@ -203,7 +203,7 @@ export default function WorkbenchPage() {
         </span>
       </div>
 
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-cyber-400/15 pb-5">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
         <div className="min-w-0 animate-rise">
           <div className="flex items-center gap-3">
             <span className="h-px w-10 bg-cyber-400/70" />
@@ -255,7 +255,7 @@ export default function WorkbenchPage() {
       <div className="grid gap-4 xl:grid-cols-[1.55fr_0.95fr]">
         <div className="space-y-4">
           <Panel className="flex h-[600px] flex-col overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cyber-400/15 bg-[#0a0a0c]/70 px-4 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-[#0a0a0c]/70 px-4 py-2.5">
               <div className="flex items-center gap-2">
                 <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-cyber-400/50">channel</span>
                 <div className="flex gap-1">
@@ -419,7 +419,7 @@ export default function WorkbenchPage() {
                       className={cn(
                         "relative z-10 grid h-7 w-7 shrink-0 place-items-center border font-mono text-[9px] transition-all",
                         state === "done"
-                          ? "border-cyber-400/60 bg-cyber-500/20 text-cyber-300 shadow-[0_0_18px_-2px_rgba(176,37,54,0.38)]"
+                          ? "border-cyber-400/60 bg-cyber-500/20 text-cyber-300"
                           : state === "active"
                             ? "animate-pulse border-amber-400/50 bg-amber-400/10 text-amber-400"
                             : "border-line-strong bg-[#0a0a0c] text-mist-600",
@@ -515,7 +515,7 @@ export default function WorkbenchPage() {
                   </div>
                 ))}
               </dl>
-              <div className="border-t border-cyber-400/10 px-5 py-3">
+              <div className="border-t border-line px-5 py-3">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-mist-500">当前总分</span>
                   <span className="hud-readout text-2xl text-cyber-300">{score.total.toFixed(2)}</span>

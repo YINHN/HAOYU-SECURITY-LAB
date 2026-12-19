@@ -67,7 +67,7 @@ function Forbidden() {
           >
             返回我的工作区
           </Link>
-          <Link to="/" className="border border-line-strong px-5 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-mist-400 transition-colors hover:border-cyber-400/40 hover:text-cyber-300">
+          <Link to="/" className="border border-line-strong px-5 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-mist-400 transition-colors hover:border-line-strong hover:text-cyber-300">
             返回门户
           </Link>
         </div>

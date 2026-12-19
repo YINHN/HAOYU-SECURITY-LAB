@@ -37,7 +37,7 @@ export function ScoreRing({
 
   return (
     <div className={cn("relative inline-flex items-center justify-center", className)} style={{ width: size, height: size }}>
-      <div className="absolute inset-2 rounded-full border border-dashed border-cyber-400/15" />
+      <div className="absolute inset-2 rounded-full border border-dashed border-line" />
       <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle,rgba(176,37,54,0.09),transparent_66%)]" />
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={radius + 10} fill="none" stroke="rgba(176,37,54,0.14)" strokeWidth={1} strokeDasharray="1 7" />

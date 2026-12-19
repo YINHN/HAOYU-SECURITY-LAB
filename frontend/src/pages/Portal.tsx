@@ -82,9 +82,9 @@ function EntryCard({ entry, index }: { entry: PortalEntry; index: number }) {
   return (
     <Link
       to={entry.path}
-      className="group hud-panel hud-corners relative overflow-hidden p-5 transition-all duration-300 hover:-translate-y-1 hover:border-cyber-400/40"
+      className="group hud-panel hud-corners relative overflow-hidden p-5 transition-all duration-300 hover:-translate-y-1 hover:border-line-strong"
     >
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_85%_0%,rgba(176,37,54,0.12),transparent_55%)] opacity-0 transition-opacity group-hover:opacity-100" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_85%_0%,rgba(255,255,255,0.05),transparent_55%)] opacity-0 transition-opacity group-hover:opacity-100" />
       <div className="flex items-center justify-between">
         <span className="font-mono text-[10px] tracking-[0.22em] text-mist-600">ENTRY / {String(index + 1).padStart(2, "0")}</span>
         {permission ? (
@@ -148,10 +148,10 @@ export default function PortalPage() {
         <div className="absolute left-[-10%] top-[18%] h-[26rem] w-[70rem] -rotate-[18deg] bg-[linear-gradient(90deg,transparent,rgba(176,37,54,0.04),rgba(255,255,255,0.05),rgba(176,37,54,0.03),transparent)] blur-3xl" />
       </div>
 
-      <header className="sticky top-0 z-40 border-b border-cyber-400/15 bg-[#08080a]/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-line bg-[#08080a]/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-5 px-5 py-3 lg:px-8">
           <Link to="/" className="flex items-center gap-3">
-            <span className="relative grid h-10 w-10 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-xs font-bold tracking-widest text-cyber-300 shadow-[0_0_24px_-8px_rgba(176,37,54,0.4)]">
+            <span className="relative grid h-10 w-10 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-xs font-bold tracking-widest text-cyber-300">
               HY
               <span className="absolute -left-1 -top-1 h-2 w-2 border-l border-t border-cyber-300" />
               <span className="absolute -bottom-1 -right-1 h-2 w-2 border-b border-r border-cyber-300" />
@@ -239,7 +239,7 @@ export default function PortalPage() {
             </a>
           </div>
 
-          <dl className="mt-10 grid max-w-xl grid-cols-3 gap-px border border-cyber-400/15 bg-cyber-400/10">
+          <dl className="mt-10 grid max-w-xl grid-cols-3 gap-px border border-line bg-cyber-400/10">
             {[
               { label: "已上架场景", value: stats?.publishedScenes ?? scenes?.total ?? "—", unit: "SCN" },
               { label: "运行中实例", value: stats?.runningInstances ?? "—", unit: "RUN" },
@@ -267,11 +267,11 @@ export default function PortalPage() {
               <Badge tone="jade">online</Badge>
             </div>
 
-            <div className="relative mt-5 grid grid-cols-[1fr_auto] items-center gap-4 border border-cyber-400/15 bg-[#0a0a0c]/80 p-4">
+            <div className="relative mt-5 grid grid-cols-[1fr_auto] items-center gap-4 border border-line bg-[#0a0a0c]/80 p-4">
               <div className="relative mx-auto h-40 w-40">
-                <div className="absolute inset-0 rounded-full border border-cyber-400/25" />
-                <div className="absolute inset-[18%] rounded-full border border-cyber-400/20" />
-                <div className="absolute inset-[36%] rounded-full border border-cyber-400/15" />
+                <div className="absolute inset-0 rounded-full border border-line-strong" />
+                <div className="absolute inset-[18%] rounded-full border border-line-strong" />
+                <div className="absolute inset-[36%] rounded-full border border-line" />
                 <div className="radar-grid absolute inset-0 rounded-full opacity-60" />
                 <div className="radar-sweep" />
                 <span className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-jade-400 shadow-[0_0_18px_rgba(216,169,42,1)]" />
@@ -315,7 +315,7 @@ export default function PortalPage() {
               ))}
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-px border border-cyber-400/10 bg-cyber-400/10">
+            <div className="mt-4 grid grid-cols-3 gap-px border border-line bg-cyber-400/10">
               {[
                 { label: "知识域", value: "K1–K10" },
                 { label: "深度", value: "L1–L4" },
@@ -328,7 +328,7 @@ export default function PortalPage() {
               ))}
             </div>
 
-            <p className="mt-4 border-t border-cyber-400/10 pt-3 font-mono text-[9px] leading-5 tracking-wide text-mist-600">
+            <p className="mt-4 border-t border-line pt-3 font-mono text-[9px] leading-5 tracking-wide text-mist-600">
               未签署不开局 · 到期强制销毁 · 审计只读 · 授权不可续期
             </p>
           </div>
@@ -350,7 +350,7 @@ export default function PortalPage() {
           {portal.capabilities.map((capability, index) => (
             <article
               key={capability.title}
-              className="group hud-panel-soft relative overflow-hidden p-5 transition-colors hover:border-cyber-400/35"
+              className="group hud-panel-soft relative overflow-hidden p-5 transition-colors hover:border-line-strong"
             >
               <div className="flex items-start justify-between">
                 <span className="hud-readout text-3xl font-semibold text-cyber-400/25 transition-colors group-hover:text-cyber-400/45">
@@ -392,7 +392,7 @@ export default function PortalPage() {
           zh="脱敏场景目录"
           aside="公开目录仅展示知识域与难度分布，不暴露靶标、镜像与攻击路径"
         />
-        <div className="mt-5 flex flex-wrap items-center gap-2 border-y border-cyber-400/10 py-3">
+        <div className="mt-5 flex flex-wrap items-center gap-2 border-y border-line py-3">
           {typeFilters.map((item) => (
             <button
               key={item.key}
@@ -437,7 +437,7 @@ export default function PortalPage() {
           {visibleScenes.map((scene) => (
             <article
               key={scene.id}
-              className="group hud-panel-soft relative flex flex-col overflow-hidden p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-cyber-400/35"
+              className="group hud-panel-soft relative flex flex-col overflow-hidden p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-line-strong"
             >
               <span className={cn("absolute left-0 top-0 h-full w-px", scene.type === "IR" ? "bg-amber-400/60" : scene.type === "CHAIN" ? "bg-cyber-400/60" : "bg-jade-400/60")} />
               <div className="flex items-center justify-between">
@@ -446,7 +446,7 @@ export default function PortalPage() {
               </div>
               <h3 className="mt-3 text-[13px] font-medium tracking-wide text-mist-100">{scene.title}</h3>
               <p className="mt-1.5 flex-1 text-[11px] leading-5 text-mist-500">{scene.summary}</p>
-              <div className="mt-4 flex items-center justify-between border-t border-cyber-400/10 pt-3 font-mono text-[9px] text-mist-600">
+              <div className="mt-4 flex items-center justify-between border-t border-line pt-3 font-mono text-[9px] text-mist-600">
                 <span>{scene.domainLabel}</span>
                 <span className="text-cyber-300/80">{scene.depth} · {scene.depthLabel}</span>
               </div>
@@ -478,7 +478,7 @@ export default function PortalPage() {
             </div>
             <ul className="mt-5 space-y-3">
               {portal.compliance.map((item, index) => (
-                <li key={item} className="flex gap-4 border-b border-cyber-400/[0.07] pb-3 text-[11px] leading-6 text-mist-300 last:border-0">
+                <li key={item} className="flex gap-4 border-b border-line pb-3 text-[11px] leading-6 text-mist-300 last:border-0">
                   <span className="font-mono text-[9px] text-cyber-400/60">R-{String(index + 1).padStart(2, "0")}</span>
                   <span>{item}</span>
                 </li>
@@ -501,7 +501,7 @@ export default function PortalPage() {
                 办赛（负责人）、执裁（审计员）、平台运维（管理员）与观察者互不越权；管理员不具备授权签署与演练指挥能力。
               </p>
             </div>
-            <div className="hud-panel border-cyber-400/25 p-4">
+            <div className="hud-panel border-line-strong p-4">
               <div className="flex items-center justify-between font-mono text-[9px] uppercase tracking-[0.18em] text-mist-600">
                 <span>audit seal</span>
                 <span className="text-jade-400">verified</span>
@@ -514,7 +514,7 @@ export default function PortalPage() {
         </div>
       </section>
 
-      <footer className="relative z-10 border-t border-cyber-400/15 px-5 py-8 lg:px-8">
+      <footer className="relative z-10 border-t border-line px-5 py-8 lg:px-8">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-sm tracking-wide text-mist-300">{BRAND.nameZh} · {BRAND.nameEn}</p>

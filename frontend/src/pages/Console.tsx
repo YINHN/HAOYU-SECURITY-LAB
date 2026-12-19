@@ -268,7 +268,7 @@ export default function ConsolePage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-cyber-400/15 pb-5">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
         <div className="animate-rise">
           <div className="flex items-center gap-3">
             <span className="h-px w-10 bg-cyber-400/70" />
@@ -872,7 +872,7 @@ export default function ConsolePage() {
               </div>
             ))}
           </div>
-          <div className="mt-3 rounded-lg border border-cyber-500/30 bg-cyber-500/10 px-3 py-2">
+          <div className="mt-3 rounded-lg border border-line-strong bg-cyber-500/10 px-3 py-2">
             <p className="text-[11px] uppercase tracking-widest text-cyber-300">total</p>
             <p className="font-mono text-2xl text-cyber-300">{score.row.total}</p>
           </div>

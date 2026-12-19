@@ -165,7 +165,7 @@ export default function SceneDetailPage() {
         </span>
       </div>
 
-      <div className="grid items-end gap-6 border-b border-cyber-400/15 pb-6 lg:grid-cols-[1.4fr_0.6fr]">
+      <div className="grid items-end gap-6 border-b border-line pb-6 lg:grid-cols-[1.4fr_0.6fr]">
         <div className="animate-rise">
           <div className="flex items-center gap-3">
             <span className="h-px w-10 bg-cyber-400/70" />
@@ -184,7 +184,7 @@ export default function SceneDetailPage() {
           </div>
           <p className="mt-4 max-w-4xl text-[12px] leading-7 text-mist-300">{detail.scene.summary}</p>
         </div>
-        <div className="grid grid-cols-2 gap-px border border-cyber-400/15 bg-cyber-400/10 sm:grid-cols-4 lg:grid-cols-2">
+        <div className="grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4 lg:grid-cols-2">
           {[
             { label: "靶标", value: targets.length, unit: "NODES" },
             { label: "关卡", value: objectives.length, unit: "OBJ" },
@@ -215,7 +215,7 @@ export default function SceneDetailPage() {
               <Topology targets={targets} stages={stages} />
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
                 {targets.map((target) => (
-                  <div key={target.key} className="group border border-cyber-400/10 bg-[#0e0e11]/80 px-3 py-2 transition-colors hover:border-cyber-400/30">
+                  <div key={target.key} className="group border border-line bg-[#0e0e11]/80 px-3 py-2 transition-colors hover:border-line-strong">
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-xs text-mist-200">{target.name}</span>
                       <span className="border border-cyber-400/25 bg-cyber-500/10 px-1.5 py-0.5 font-mono text-[8px] uppercase text-cyber-300/80">{target.channel}</span>
@@ -244,7 +244,7 @@ export default function SceneDetailPage() {
                 <p className="hud-kicker mt-5 text-cyber-400/45">objectives</p>
                 <ul className="mt-2 space-y-2">
                   {objectives.map((item, index) => (
-                    <li key={item.key} className="group flex gap-3 border border-line bg-[#0e0e11]/80 px-3 py-2.5 transition-colors hover:border-cyber-400/25">
+                    <li key={item.key} className="group flex gap-3 border border-line bg-[#0e0e11]/80 px-3 py-2.5 transition-colors hover:border-line-strong">
                       <span className="font-mono text-[9px] text-cyber-400/50">{String(index + 1).padStart(2, "0")}</span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
@@ -265,7 +265,7 @@ export default function SceneDetailPage() {
                   {stages.map((stage, index) => (
                     <li key={`${stage.stage}-${index}`} className="relative flex gap-3 pb-4 last:pb-0">
                       {index < stages.length - 1 ? <span className="absolute left-[11px] top-6 h-full w-px bg-gradient-to-b from-cyber-400/35 to-line-strong" /> : null}
-                      <span className="relative z-10 grid h-6 w-6 shrink-0 place-items-center border border-cyber-400/40 bg-[#0e0e11] font-mono text-[9px] text-cyber-300 shadow-[0_0_14px_-4px_rgba(176,37,54,0.38)]">
+                      <span className="relative z-10 grid h-6 w-6 shrink-0 place-items-center border border-line-strong bg-[#0e0e11] font-mono text-[9px] text-cyber-300 shadow-[0_0_14px_-4px_rgba(176,37,54,0.38)]">
                         {index + 1}
                       </span>
                       <div className="min-w-0">
@@ -290,7 +290,7 @@ export default function SceneDetailPage() {
                 { title: "证据留存", items: remediation.slice(1, 2) },
                 { title: "回归验证", items: remediation.slice(2, 3) },
               ].map((group, index) => (
-                <div key={group.title} className="border border-cyber-400/10 bg-[#0e0e11]/80 p-3.5">
+                <div key={group.title} className="border border-line bg-[#0e0e11]/80 p-3.5">
                   <div className="flex items-center justify-between">
                     <p className="text-[11px] font-medium text-mist-200">{group.title}</p>
                     <span className="font-mono text-[8px] text-cyber-400/45">V-0{index + 1}</span>
@@ -300,7 +300,7 @@ export default function SceneDetailPage() {
                 </div>
               ))}
             </div>
-            <div className="border-t border-cyber-400/10 px-5 py-4">
+            <div className="border-t border-line px-5 py-4">
               <p className="hud-kicker text-cyber-400/45">verification checklist</p>
               <ul className="mt-2 grid gap-1.5 text-[10px] leading-5 text-mist-400 md:grid-cols-2">
                 {objectives.map((item) => (
@@ -322,7 +322,7 @@ export default function SceneDetailPage() {
           <Panel>
             <PanelHeader title="知识域与深度" code="PROFILE" description="场景在 K1–K10 与 L1–L4 中的定位。" />
             <div className="space-y-3 p-5">
-              <div className="relative overflow-hidden border border-cyber-400/25 bg-cyber-500/[0.05] px-4 py-3">
+              <div className="relative overflow-hidden border border-line-strong bg-cyber-500/[0.05] px-4 py-3">
                 <span className="absolute right-0 top-0 h-16 w-16 bg-[radial-gradient(circle_at_top_right,rgba(176,37,54,0.18),transparent_70%)]" />
                 <div className="flex items-center justify-between">
                   <span className="hud-readout text-xl text-cyber-300">{domain.code}</span>
@@ -358,7 +358,7 @@ export default function SceneDetailPage() {
               )}
 
               {authz ? (
-                <div className="relative overflow-hidden border border-cyber-400/20 bg-[#0a0a0c]/80 p-3">
+                <div className="relative overflow-hidden border border-line-strong bg-[#0a0a0c]/80 p-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[10px] tracking-[0.1em] text-cyber-300">{authz.code}</span>
                     <Badge tone={authz.effective ? "jade" : "rose"}>{authz.effective ? "授权有效" : "不可用"}</Badge>
@@ -369,7 +369,7 @@ export default function SceneDetailPage() {
                     <div className="flex justify-between gap-2"><dt>CREW</dt><dd className="text-right text-mist-300">{authz.participants.join("、")}</dd></div>
                     <div className="flex justify-between gap-2"><dt>SIGNER</dt><dd className="text-mist-300">{authz.signerName || "—"} · {authz.signerOrg || "—"}</dd></div>
                   </dl>
-                  <ul className="mt-3 border-t border-cyber-400/10 pt-2 text-[9px] leading-5 text-mist-600">
+                  <ul className="mt-3 border-t border-line pt-2 text-[9px] leading-5 text-mist-600">
                     {authz.prohibitedActions.map((item) => <li key={item}>× {item}</li>)}
                   </ul>
                 </div>
@@ -402,7 +402,7 @@ export default function SceneDetailPage() {
                 </Button>
               ) : null}
 
-              <label className="flex cursor-pointer items-start gap-2 border border-line bg-[#0a0a0c]/60 px-3 py-2.5 transition-colors hover:border-cyber-400/20">
+              <label className="flex cursor-pointer items-start gap-2 border border-line bg-[#0a0a0c]/60 px-3 py-2.5 transition-colors hover:border-line-strong">
                 <input
                   type="checkbox"
                   className="mt-0.5 h-3.5 w-3.5 accent-[#b02536]"
@@ -413,7 +413,7 @@ export default function SceneDetailPage() {
                   我已核对授权书的目标网段、时间窗与参与人，确认本次演练在授权范围内进行。
                 </span>
               </label>
-              <label className="flex cursor-pointer items-start gap-2 border border-line bg-[#0a0a0c]/60 px-3 py-2.5 transition-colors hover:border-cyber-400/20">
+              <label className="flex cursor-pointer items-start gap-2 border border-line bg-[#0a0a0c]/60 px-3 py-2.5 transition-colors hover:border-line-strong">
                 <input
                   type="checkbox"
                   className="mt-0.5 h-3.5 w-3.5 accent-[#b02536]"
@@ -469,7 +469,7 @@ export default function SceneDetailPage() {
                 <span>包哈希</span>
                 <span className="truncate text-mist-400">{detail.manifest?.live?.sha256?.slice(0, 20) ?? "—"}…</span>
               </div>
-              <div className="border-t border-cyber-400/10 pt-3">
+              <div className="border-t border-line pt-3">
                 <p className="text-mist-300">{manifest?.compliance.dataPolicy}</p>
                 <p className="mt-1">{manifest?.compliance.networkPolicy}</p>
               </div>

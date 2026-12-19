@@ -20,7 +20,7 @@ export function PanelHeader({
   code?: string;
 }) {
   return (
-    <header className="relative flex flex-wrap items-start justify-between gap-3 border-b border-cyber-400/10 px-5 py-4">
+    <header className="relative flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-4">
       <span className="absolute left-0 top-4 h-[calc(100%-2rem)] w-px bg-gradient-to-b from-cyber-400/80 to-transparent" />
       <div className="min-w-0">
         <div className="flex items-center gap-2">
@@ -131,7 +131,7 @@ export function Stat({ label, value, hint, tone = "cyan" }: { label: string; val
   const dot = tone === "jade" ? "bg-jade-400" : tone === "rose" ? "bg-rose-400" : tone === "amber" ? "bg-amber-400" : "bg-cyber-400";
   return (
     <div className="hud-panel-soft relative overflow-hidden px-4 py-3">
-      <span className="absolute right-0 top-0 h-8 w-8 bg-[radial-gradient(circle_at_top_right,rgba(176,37,54,0.1),transparent_70%)]" />
+      <span className="absolute right-0 top-0 h-8 w-8 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.05),transparent_70%)]" />
       <div className="flex items-center justify-between font-mono text-[9px] uppercase tracking-[0.24em] text-mist-600">
         <span>{label}</span>
         <span className={cn("h-1.5 w-1.5", dot, "shadow-[0_0_8px_currentColor]")} />
@@ -206,7 +206,7 @@ export function Modal({
     <div className="fixed inset-0 z-50 grid place-items-center bg-[#050507]/94 p-4 backdrop-blur-md">
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:48px_48px]" />
       <div className={cn("hud-panel hud-corners scan-overlay relative w-full p-5", width)}>
-        <div className="flex items-start justify-between gap-4 border-b border-cyber-400/10 pb-4">
+        <div className="flex items-start justify-between gap-4 border-b border-line pb-4">
           <div>
             <p className="hud-kicker text-cyber-400/50">system dialog</p>
             <h3 className="mt-2 text-base font-semibold tracking-wide text-mist-100">{title}</h3>

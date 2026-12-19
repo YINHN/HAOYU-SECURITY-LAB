@@ -111,8 +111,8 @@ export function Topology({ targets, stages, litStages = 0, className }: Props) {
             className={cn(
               "absolute w-[42%] max-w-[220px] -translate-x-1/2 -translate-y-1/2 border bg-[#0c0607]/95 px-3 py-2 backdrop-blur",
               isEntry
-                ? "border-cyber-400/55 shadow-[0_0_28px_-8px_rgba(176,37,54,0.35),inset_0_0_18px_rgba(176,37,54,0.06)]"
-                : "border-line-strong hover:border-cyber-400/30",
+                ? "border-line-strong"
+                : "border-line-strong hover:border-line-strong",
             )}
             style={{ left: `${position.x}%`, top: `${position.y}%`, clipPath: "polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)" }}
           >
@@ -131,7 +131,7 @@ export function Topology({ targets, stages, litStages = 0, className }: Props) {
         );
       })}
 
-      <div className="absolute bottom-2 left-3 right-3 flex flex-wrap items-center gap-3 border-t border-cyber-400/10 pt-2 font-mono text-[8px] uppercase tracking-[0.1em] text-mist-600">
+      <div className="absolute bottom-2 left-3 right-3 flex flex-wrap items-center gap-3 border-t border-line pt-2 font-mono text-[8px] uppercase tracking-[0.1em] text-mist-600">
         <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 bg-cyber-400 shadow-[0_0_8px_rgba(176,37,54,0.4)]" /> 边界入口</span>
         <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 bg-line-strong" /> 内部靶标</span>
         <span className="ml-auto text-cyber-400/50">阶段点亮 {Math.min(litStages, stages.length)}/{stages.length}</span>

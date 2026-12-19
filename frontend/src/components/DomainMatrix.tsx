@@ -44,7 +44,7 @@ export function DomainMatrix({ values, mode = "density", active, onSelect, compa
             onClick={() => onSelect?.(domain.code)}
             className={cn(
               "group relative overflow-hidden border bg-[#101013]/80 px-3 py-2.5 text-left transition-all duration-300",
-              mode === "coverage" ? tone.border : selected ? "border-cyber-400/60 bg-cyber-500/[0.07]" : "border-line hover:border-cyber-400/35 hover:bg-[#17171b]",
+              mode === "coverage" ? tone.border : selected ? "border-line-strong bg-cyber-500/[0.07]" : "border-line hover:border-line-strong hover:bg-[#17171b]",
               selected && "shadow-[0_0_26px_-12px_rgba(176,37,54,0.4)]",
               onSelect ? "cursor-pointer" : "cursor-default",
             )}

@@ -138,10 +138,9 @@
     right: 0;
     top: 0;
     height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(176, 37, 54, 0.6), transparent);
-    opacity: 0.5;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+    opacity: 0.6;
     pointer-events: none;
-    animation: edge-breathe 5.6s ease-in-out infinite;
   }
 
   .hud-panel-soft {
@@ -163,16 +162,14 @@
   .hud-corners::before {
     top: -1px;
     left: -1px;
-    border-top: 1px solid rgba(176, 37, 54, 0.7);
-    border-left: 1px solid rgba(176, 37, 54, 0.7);
-    animation: corner-pulse 4.4s ease-in-out infinite;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+    border-left: 1px solid rgba(255, 255, 255, 0.16);
   }
   .hud-corners::after {
     right: -1px;
     bottom: -1px;
-    border-right: 1px solid rgba(176, 37, 54, 0.4);
-    border-bottom: 1px solid rgba(176, 37, 54, 0.4);
-    animation: corner-pulse 4.4s ease-in-out infinite reverse;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   }
 
   /* —— 标签与读数 —— */

@@ -45,10 +45,10 @@ export function Layout() {
   return (
     <div className="relative flex min-h-screen overflow-x-hidden">
       <div key={location.pathname} className="route-sweep no-print" aria-hidden="true" />
-      <aside className="no-print relative hidden w-[264px] shrink-0 flex-col border-r border-cyber-400/15 bg-[#0b0b0d]/92 px-4 py-5 lg:flex">
+      <aside className="no-print relative hidden w-[264px] shrink-0 flex-col border-r border-line bg-[#0b0b0d]/92 px-4 py-5 lg:flex">
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.022)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.022)_1px,transparent_1px)] bg-[size:32px_32px]" />
         <NavLink to="/" className="relative flex items-center gap-3">
-          <span className="relative grid h-11 w-11 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-sm font-bold tracking-wider text-cyber-300 shadow-[0_0_24px_-8px_rgba(176,37,54,0.4)]">
+          <span className="relative grid h-11 w-11 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-sm font-bold tracking-wider text-cyber-300">
             HY
             <span className="absolute -right-1 -top-1 h-2 w-2 border-r border-t border-cyber-300" />
             <span className="absolute -bottom-1 -left-1 h-2 w-2 border-b border-l border-cyber-300" />
@@ -59,7 +59,7 @@ export function Layout() {
           </span>
         </NavLink>
 
-        <div className="relative mt-5 flex items-center justify-between border-y border-cyber-400/10 py-2 font-mono text-[9px] uppercase tracking-[0.2em] text-mist-600">
+        <div className="relative mt-5 flex items-center justify-between border-y border-line py-2 font-mono text-[9px] uppercase tracking-[0.2em] text-mist-600">
           <span>command node</span>
           <span className="flex items-center gap-1.5 text-jade-400">
             <span className="pulse-live h-1.5 w-1.5 rounded-full bg-jade-400" />
@@ -87,8 +87,8 @@ export function Layout() {
                         cn(
                           "group relative flex items-center justify-between border border-transparent px-3 py-2.5 transition-all",
                           isActive
-                            ? "border-cyber-400/25 bg-cyber-500/[0.08] text-cyber-300 shadow-[inset_2px_0_0_0_var(--color-cyber-400),0_0_26px_-16px_rgba(176,37,54,0.4)]"
-                            : "text-mist-300 hover:border-cyber-400/15 hover:bg-ink-900/70 hover:text-mist-100",
+                            ? "border-line-strong bg-cyber-500/[0.08] text-cyber-300 shadow-[inset_2px_0_0_0_var(--color-cyber-400),0_0_26px_-16px_rgba(176,37,54,0.4)]"
+                            : "text-mist-300 hover:border-line-strong hover:bg-ink-900/70 hover:text-mist-100",
                         )
                       }
                     >
@@ -112,7 +112,7 @@ export function Layout() {
           })}
         </nav>
 
-        <div className="relative mt-6 border border-cyber-400/15 bg-[#101013] px-3 py-3">
+        <div className="relative mt-6 border border-line bg-[#101013] px-3 py-3">
           <div className="flex items-center justify-between">
             <span className="hud-kicker text-cyber-400/40">operator</span>
             <span className="border border-cyber-400/30 bg-cyber-500/10 px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.18em] text-cyber-300">
@@ -145,7 +145,7 @@ export function Layout() {
       </aside>
 
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-cyber-400/15 bg-[#08080a]/92 px-4 py-2.5 backdrop-blur-xl lg:px-7">
+        <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-line bg-[#08080a]/92 px-4 py-2.5 backdrop-blur-xl lg:px-7">
           <div className="flex items-center gap-3 lg:hidden">
             <span className="grid h-8 w-8 place-items-center border border-cyber-400/40 bg-cyber-500/10 font-mono text-[10px] font-bold text-cyber-300">
               HY
@@ -171,7 +171,7 @@ export function Layout() {
             ) : null}
             <NavLink
               to="/"
-              className="border border-line-strong px-2.5 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-mist-500 transition-colors hover:border-cyber-400/40 hover:text-cyber-300"
+              className="border border-line-strong px-2.5 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-mist-500 transition-colors hover:border-line-strong hover:text-cyber-300"
             >
               门户
             </NavLink>
@@ -199,7 +199,7 @@ export function Layout() {
           ]}
         />
 
-        <nav className="no-print flex gap-1 overflow-x-auto border-b border-cyber-400/10 px-4 py-2 lg:hidden">
+        <nav className="no-print flex gap-1 overflow-x-auto border-b border-line px-4 py-2 lg:hidden">
           {navigation
             .flatMap((section) => section.items)
             .filter((item) => can(item.permission))

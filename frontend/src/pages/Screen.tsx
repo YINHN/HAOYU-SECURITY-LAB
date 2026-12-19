@@ -53,7 +53,7 @@ function ScreenKpi({ index, label, en, value, hint, tone = "cyan" }: { index: st
   const bar = tone === "jade" ? "bg-jade-400" : tone === "amber" ? "bg-amber-400" : "bg-cyber-400";
   return (
     <div className="hud-panel hud-corners relative overflow-hidden px-5 py-4">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_90%_0%,rgba(176,37,54,0.12),transparent_55%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_90%_0%,rgba(255,255,255,0.05),transparent_55%)]" />
       <div className="flex items-center justify-between">
         <p className="hud-kicker">{index} / {en}</p>
         <span className={cn("h-1.5 w-1.5", bar, "shadow-[0_0_10px_currentColor]")} />
@@ -137,10 +137,10 @@ export default function ScreenPage() {
       <div className="pointer-events-none fixed inset-0 z-0">
         <div className="absolute inset-0 bg-[radial-gradient(1400px_900px_at_50%_-10%,rgba(125,21,34,0.08),transparent_60%),radial-gradient(1000px_700px_at_100%_100%,rgba(125,21,34,0.05),transparent_60%)]" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:80px_80px] opacity-70" />
-        <div className="absolute inset-x-0 top-0 h-px bg-cyber-400/30 shadow-[0_0_16px_rgba(176,37,54,0.35)]" />
+        <div className="absolute inset-x-0 top-0 h-px bg-cyber-400/30" />
       </div>
 
-      <header className="relative z-20 flex items-center justify-between gap-4 border-b border-cyber-400/20 bg-[#08080a]/80 px-5 py-3 backdrop-blur-xl lg:px-8">
+      <header className="relative z-20 flex items-center justify-between gap-4 border-b border-line-strong bg-[#08080a]/80 px-5 py-3 backdrop-blur-xl lg:px-8">
         <div className="flex items-center gap-4">
           <span className="relative grid h-10 w-10 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-xs font-bold text-cyber-300">
             HY
@@ -164,11 +164,11 @@ export default function ScreenPage() {
           </span>
           <button
             onClick={() => document.documentElement.requestFullscreen?.().catch(() => undefined)}
-            className="hidden border border-line-strong px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-400 transition-colors hover:border-cyber-400/40 hover:text-cyber-300 sm:block"
+            className="hidden border border-line-strong px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-400 transition-colors hover:border-line-strong hover:text-cyber-300 sm:block"
           >
             全屏
           </button>
-          <Link to="/console" className="border border-line-strong px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-500 transition-colors hover:border-cyber-400/40 hover:text-cyber-300">
+          <Link to="/console" className="border border-line-strong px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-500 transition-colors hover:border-line-strong hover:text-cyber-300">
             退出大屏
           </Link>
         </div>
@@ -181,7 +181,7 @@ export default function ScreenPage() {
       ) : null}
 
       <main className="relative z-10 flex-1 space-y-4 px-5 py-5 lg:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-2 border-b border-cyber-400/10 pb-3">
+        <div className="flex flex-wrap items-end justify-between gap-2 border-b border-line pb-3">
           <div>
             <p className="hud-kicker">combat readiness / 实时作战态势</p>
             <h1 className="title-gradient glitch-text mt-2 text-[clamp(1.4rem,2.2vw,2.1rem)] font-bold tracking-[0.06em]">
@@ -240,7 +240,7 @@ export default function ScreenPage() {
                 </div>
               ))}
             </div>
-            <p className="mt-6 border-t border-cyber-400/10 pt-3 font-mono text-[9px] uppercase tracking-[0.12em] text-mist-600">
+            <p className="mt-6 border-t border-line pt-3 font-mono text-[9px] uppercase tracking-[0.12em] text-mist-600">
               依据已上架场景 manifest.attackPath 聚合 · 仅展示平台参考链路，不代表实时攻击行为
             </p>
           </div>
@@ -249,8 +249,8 @@ export default function ScreenPage() {
             <p className="hud-kicker">instance posture / 实例与演练状态</p>
             <div className="mt-4 flex items-center gap-5">
               <div className="relative h-32 w-32 shrink-0">
-                <div className="absolute inset-0 rounded-full border border-cyber-400/20" />
-                <div className="absolute inset-[14%] rounded-full border border-cyber-400/15" />
+                <div className="absolute inset-0 rounded-full border border-line-strong" />
+                <div className="absolute inset-[14%] rounded-full border border-line" />
                 <div className="radar-grid absolute inset-0 rounded-full opacity-50" />
                 <div className="radar-sweep" />
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
@@ -274,7 +274,7 @@ export default function ScreenPage() {
               </div>
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-px border border-cyber-400/10 bg-cyber-400/10">
+            <div className="mt-5 grid grid-cols-2 gap-px border border-line bg-cyber-400/10">
               {[
                 ["演练窗口", `${overview?.activeExercises ?? 0} ACTIVE`],
                 ["审计事件", `${overview?.auditEventsLast24h ?? 0} / 24H`],
@@ -354,7 +354,7 @@ export default function ScreenPage() {
             </div>
             <div className="mt-3 max-h-[210px] flex-1 space-y-2 overflow-auto pr-1">
               {events.slice(0, 8).map((event, index) => (
-                <div key={`${event.at}-${index}`} className="flex items-start justify-between gap-2 border-b border-cyber-400/[0.07] pb-2.5 last:border-0">
+                <div key={`${event.at}-${index}`} className="flex items-start justify-between gap-2 border-b border-line pb-2.5 last:border-0">
                   <div className="min-w-0">
                     <p className="truncate text-xs text-mist-200">{realtimeLabel(event.type)}</p>
                     <p className="mt-0.5 truncate font-mono text-[9px] text-mist-600">{event.topic}</p>
@@ -364,7 +364,7 @@ export default function ScreenPage() {
               ))}
               {events.length === 0 ? <p className="font-mono text-[10px] leading-6 text-mist-600">等待事件推送…<br />开局、终端接入与关卡提交会实时出现。</p> : null}
             </div>
-            <p className="mt-3 border-t border-cyber-400/10 pt-2 font-mono text-[8px] uppercase tracking-[0.14em] text-mist-600">
+            <p className="mt-3 border-t border-line pt-2 font-mono text-[8px] uppercase tracking-[0.14em] text-mist-600">
               authorized environment · immutable audit trail
             </p>
           </div>
