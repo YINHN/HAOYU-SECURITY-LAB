@@ -10,6 +10,7 @@
 | `deploy.sh` | 一键部署：拉源码 → 构建后端/前端 → 起 PostgreSQL/Redis → 迁移 → systemd → Caddy |
 | `update.sh` | 拉最新 `main` → 重建 → 迁移 → 原子切换 → 重启 → 健康检查，失败自动回滚 |
 | `build-targets.sh` | 构建或离线导入靶标镜像，校验场景声明的镜像名与标签 |
+| `reset.sh` | 清空本机部署（容器/卷/网络/目录），默认只预览，需 `--yes` + `RESET` 确认 |
 | `lib/common.sh` | 脚本共用的构建、密钥、Compose、Caddy 与健康检查函数（被 source，不单独执行） |
 | `Caddyfile` | 入口参考示例（主站 + 大屏 + IP 兜底）；实际配置由 `deploy.sh` 按域名参数生成 |
 | `DEPLOY.md` | 本说明 |
@@ -258,6 +259,42 @@ sudo env FORCE=1 ./update.sh    # 无新提交也强制重建
 - 重启或健康检查失败：自动切回上一版本并重启，输出回滚结果。
 - 历史版本默认保留 5 个，可用 `RELEASE_KEEP` 调整。
 - 域名/TLS 变更请重新执行 `deploy.sh`；日常代码更新用 `update.sh` 即可。
+
+## 清空并重装（reset.sh）
+
+用于临时服务器彻底重来。**默认只打印将删除的内容并退出**，不会修改任何东西。
+
+```bash
+# 预览（默认行为，等同 --dry-run）
+sudo ./reset.sh
+
+# 执行：仍需手动输入 RESET 二次确认
+sudo ./reset.sh --yes
+
+# 保留 hysl/target-* 靶标镜像，避免重装后重新构建
+sudo ./reset.sh --yes --keep-targets
+```
+
+会执行：
+
+- 停止并禁用 `hysl-server`，删除其 systemd 单元。
+- 停止并禁用 Caddy，备份并移除 `HYSL-MANAGED` 的 `/etc/caddy/Caddyfile`（保留 Caddy 本体与其它非 HYSL 配置）。
+- `docker compose down -v` 清空 PostgreSQL/Redis 数据卷，删除 `label=hysl.managed=true` 容器与 `hysl-targets` 网络。
+- 默认删除 `hysl/target-*` 镜像；`--keep-targets` 可保留。
+- 删除 `/opt/hysl`、`/etc/hysl`、`/var/lib/hysl`（源码、releases、current、数据目录）。
+
+> **数据库与靶标实例数据会被清空，且无法恢复。** 执行前请确认不再需要演练数据。
+
+清空后重新安装：
+
+```bash
+git clone https://github.com/YINHN/HAOYU-SECURITY-LAB.git /opt/hysl-deploy
+cd /opt/hysl-deploy
+sudo deploy/bootstrap.sh
+sudo deploy/deploy.sh
+```
+
+重装后如需靶标镜像，执行 `sudo /opt/hysl/src/deploy/build-targets.sh --missing`，或 `--load` 导入离线 tar。
 
 ## 常用运维命令
 

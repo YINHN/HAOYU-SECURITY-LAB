@@ -250,6 +250,16 @@ sudo env FORCE=1 deploy/update.sh    # 无新提交也强制重建
 
 任何阶段失败都不会切换流量；重启或健康检查失败会自动切回上一版本并重启。历史版本默认保留 5 个（`RELEASE_KEEP` 可调）。
 
+彻底清空重装：
+
+```bash
+sudo deploy/reset.sh                  # 只打印将删除的内容
+sudo deploy/reset.sh --yes            # 执行，需输入 RESET 二次确认
+sudo deploy/reset.sh --yes --keep-targets  # 保留靶标镜像
+```
+
+数据库与靶标实例数据会被清空，且不可恢复；细节见 [deploy/DEPLOY.md](deploy/DEPLOY.md)。
+
 ### 7. 运维命令
 
 ```bash
