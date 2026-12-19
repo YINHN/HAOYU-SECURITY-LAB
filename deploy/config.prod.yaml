@@ -32,6 +32,10 @@ storage:
   root: "/var/lib/hysl"
   package_dir: "/var/lib/hysl/packages"
   report_dir: "/var/lib/hysl/reports"
+  recording_dir: "/var/lib/hysl/recordings"
+
+recording:
+  retention: 720h
 
 auth:
   issuer: hysl

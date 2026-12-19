@@ -60,6 +60,10 @@ main() {
   [[ -e "${HYSL_CURRENT}" ]] || die "未找到 ${HYSL_CURRENT}，请先执行 deploy/deploy.sh"
   [[ -f "${HYSL_ETC}/hysl.env" ]] || die "缺少 ${HYSL_ETC}/hysl.env，请先执行 deploy/deploy.sh"
 
+  step "确保数据目录存在"
+  ensure_data_dirs
+  log "数据目录：${HYSL_DATA}（含 recordings）"
+
   PREV_DIR="$(readlink -f "${HYSL_CURRENT}")"
   PREV_VERSION="$(basename "${PREV_DIR}")"
   PREV_COMMIT="$(git -C "${HYSL_SRC_DIR}" rev-parse HEAD)"

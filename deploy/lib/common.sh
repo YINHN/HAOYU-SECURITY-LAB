@@ -125,10 +125,14 @@ ensure_user() {
   fi
 }
 
+ensure_data_dirs() {
+  install -d -m 0750 -o "${HYSL_USER}" -g "${HYSL_USER}" \
+    "${HYSL_DATA}" "${HYSL_DATA}/packages" "${HYSL_DATA}/reports" "${HYSL_DATA}/recordings" "${HYSL_DATA}/backup"
+}
+
 ensure_dirs() {
   install -d -m 0755 "${HYSL_ROOT}" "${HYSL_RELEASES}"
-  install -d -m 0750 -o "${HYSL_USER}" -g "${HYSL_USER}" \
-    "${HYSL_DATA}" "${HYSL_DATA}/packages" "${HYSL_DATA}/reports" "${HYSL_DATA}/backup"
+  ensure_data_dirs
   # /etc/hysl 组为 hysl：服务进程可读 config.yaml，但读不到 0600 的密钥文件
   install -d -m 0750 -o root -g "${HYSL_USER}" "${HYSL_ETC}"
   # Caddy 写访问日志
@@ -285,6 +289,8 @@ HYSL_BOOTSTRAP_DEV_SEED=false
 HYSL_STORAGE_ROOT=${HYSL_DATA}
 HYSL_STORAGE_PACKAGE_DIR=${HYSL_DATA}/packages
 HYSL_STORAGE_REPORT_DIR=${HYSL_DATA}/reports
+HYSL_STORAGE_RECORDING_DIR=${HYSL_DATA}/recordings
+HYSL_RECORDING_RETENTION=720h
 HYSL_RUNTIME_DRIVER=docker
 HYSL_RUNTIME_DOCKER_HOST=unix:///var/run/docker.sock
 HYSL_RUNTIME_NETWORK=${HYSL_NETWORK}

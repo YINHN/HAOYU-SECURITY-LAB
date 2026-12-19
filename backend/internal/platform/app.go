@@ -51,8 +51,10 @@ func New(ctx context.Context, cfg *config.Config, version string) (*App, error) 
 
 	logger := observability.NewLogger(cfg.Log)
 	for _, dir := range []string{cfg.Storage.Root, cfg.Storage.PackageDir, cfg.Storage.ReportDir, cfg.Storage.RecordingDir} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return nil, fmt.Errorf("创建存储目录 %s 失败: %w", dir, err)
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			return nil, fmt.Errorf(
+				"创建存储目录 %s 失败: %w；实际使用绝对路径 %s（父目录 %s），请确认运行用户对父目录有写权限、目录属主正确，或通过 storage.* / HYSL_STORAGE_* 指定可写的绝对路径",
+				dir, err, dir, filepath.Dir(dir))
 		}
 	}
 

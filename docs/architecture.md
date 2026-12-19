@@ -260,7 +260,8 @@ HAOYU-SECURITY-LAB/
 
 - 一台 16C/64G/NVMe 1T：Caddy（TLS + 静态站 + 反代）→ `hysl-server`（systemd）→ PostgreSQL/Redis（容器或宿主直装）→ Docker Engine 承载靶标容器。
 - 靶标只加入 `hysl-targets` 桥接网络；实例端口映射到宿主，`public_host` 由配置决定；演练网段与授权书网段一致。
-- 数据目录 `/var/lib/hysl/{packages,reports,backup}`，权限 0750 属主 `hysl`；systemd 单元启用 `ProtectSystem=strict` 与最小能力集。
+- 数据目录 `/var/lib/hysl/{packages,reports,recordings,backup}`，权限 0750 属主 `hysl`；systemd 单元启用 `ProtectSystem=strict` 与最小能力集。
+- 存储路径统一在启动时解析为绝对路径：`storage.recording_dir` 默认 `/var/lib/hysl/recordings`；相对路径基于 `storage.root` 拼接，历史配置中的相对全路径不会被二次拼接。启动前自动创建目录（含父目录），失败信息会带出实际绝对路径、父目录与权限提示。
 
 ### 6.2 离线导入
 

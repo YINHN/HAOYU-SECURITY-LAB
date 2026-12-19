@@ -7,7 +7,7 @@ DATA_ROOT="${HYSL_DATA_ROOT:-/var/lib/hysl}"
 LOG_ROOT="${HYSL_LOG_ROOT:-/var/log/hysl}"
 
 echo "==> 创建数据目录 ${DATA_ROOT}"
-install -d -m 0750 -o hysl -g hysl "${DATA_ROOT}" "${DATA_ROOT}/packages" "${DATA_ROOT}/reports" "${DATA_ROOT}/backup"
+install -d -m 0750 -o hysl -g hysl "${DATA_ROOT}" "${DATA_ROOT}/packages" "${DATA_ROOT}/reports" "${DATA_ROOT}/recordings" "${DATA_ROOT}/backup"
 install -d -m 0750 -o hysl -g hysl "${LOG_ROOT}"
 
 echo "==> 检查容器运行时"
