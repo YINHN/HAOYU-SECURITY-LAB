@@ -15,6 +15,14 @@ const accounts: Record<Role, { username: string; password: string }> = {
   observer: { username: "observer1", password: "Hysl@Dev2026" },
 };
 
+const roleCodes: Record<Role, string> = {
+  trainee: "OPR",
+  commander: "CMD",
+  auditor: "AUD",
+  admin: "ADM",
+  observer: "OBS",
+};
+
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -50,87 +58,154 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative grid min-h-screen place-items-center overflow-hidden bg-ink-950 px-4 py-10">
-      <div className="pointer-events-none absolute inset-0 grid-backdrop opacity-30" />
-      <div className="pointer-events-none absolute left-1/2 top-0 h-[30rem] w-[30rem] -translate-x-1/2 rounded-full bg-cyber-500/10 blur-[130px]" />
+    <div className="relative min-h-screen overflow-hidden">
+      <div className="pointer-events-none absolute inset-0 z-0">
+        <div className="absolute inset-0 bg-[radial-gradient(1200px_800px_at_0%_0%,rgba(0,198,221,0.18),transparent_58%),radial-gradient(900px_700px_at_100%_100%,rgba(56,80,255,0.16),transparent_60%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(61,240,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(61,240,255,0.04)_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:radial-gradient(900px_700px_at_40%_45%,#000_30%,transparent_80%)]" />
+        <div className="absolute left-[-18%] top-[30%] h-[22rem] w-[80rem] -rotate-[16deg] bg-[linear-gradient(90deg,transparent,rgba(61,240,255,0.06),rgba(255,255,255,0.1),rgba(61,240,255,0.05),transparent)] blur-3xl" />
+      </div>
 
-      <div className="relative z-10 grid w-full max-w-5xl overflow-hidden rounded-3xl border border-line bg-ink-900/80 backdrop-blur lg:grid-cols-[1.05fr_0.95fr]">
-        <div className="flex flex-col justify-between border-b border-line bg-ink-900/60 p-7 lg:border-b-0 lg:border-r">
-          <div>
-            <div className="flex items-center gap-3">
-              <span className="grid h-10 w-10 place-items-center rounded-xl border border-cyber-500/40 bg-cyber-500/10 font-mono text-xs font-bold tracking-widest text-cyber-300">
-                HY
-              </span>
-              <div className="leading-tight">
-                <p className="text-sm font-semibold text-mist-100">{BRAND.nameZh}</p>
-                <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-mist-600">{BRAND.nameEn}</p>
-              </div>
+      <header className="relative z-20 flex items-center justify-between px-5 py-4 lg:px-8">
+        <Link to="/" className="flex items-center gap-3">
+          <span className="relative grid h-9 w-9 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-[11px] font-bold text-cyber-300">
+            HY
+            <span className="absolute -left-1 -top-1 h-2 w-2 border-l border-t border-cyber-300" />
+            <span className="absolute -bottom-1 -right-1 h-2 w-2 border-b border-r border-cyber-300" />
+          </span>
+          <span className="leading-tight">
+            <span className="block text-[12px] font-semibold tracking-[0.1em] text-mist-100">{BRAND.nameZh}</span>
+            <span className="mt-0.5 block font-mono text-[8px] uppercase tracking-[0.24em] text-cyber-400/45">{BRAND.nameEn}</span>
+          </span>
+        </Link>
+        <div className="flex items-center gap-3">
+          <span className="hidden font-mono text-[9px] uppercase tracking-[0.22em] text-mist-600 sm:block">
+            restricted access / authorized personnel only
+          </span>
+          <Link to="/" className="border border-line-strong px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-500 transition-colors hover:border-cyber-400/40 hover:text-cyber-300">
+            返回门户
+          </Link>
+        </div>
+      </header>
+
+      <div className="relative z-10 mx-auto grid min-h-[calc(100vh-64px)] max-w-[1500px] items-stretch gap-0 px-4 pb-6 lg:grid-cols-[1.12fr_0.88fr] lg:px-8">
+        <section className="relative flex flex-col justify-between overflow-hidden border border-cyber-400/15 bg-[#02070d]/55 px-6 py-10 lg:px-12 lg:py-14">
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_500px_at_18%_20%,rgba(0,198,221,0.12),transparent_65%)]" />
+          <div className="relative">
+            <div className="flex items-center gap-3 font-mono text-[9px] uppercase tracking-[0.3em] text-cyber-400/55">
+              <span className="h-px w-10 bg-cyber-400/60" />
+              command access terminal
             </div>
-            <p className="mt-6 text-2xl font-semibold leading-snug text-mist-100">「{BRAND.slogan}」</p>
-            <p className="mt-3 text-xs leading-6 text-mist-400">
+            <h1 className="title-gradient mt-6 text-[clamp(2.6rem,5vw,4.4rem)] font-bold leading-[1.02] tracking-[0.02em]">
+              浩宇攻防
+              <br />
+              实验室
+            </h1>
+            <p className="mt-5 text-xl font-medium text-cyber-300 sm:text-2xl">「{BRAND.slogan}」</p>
+            <p className="mt-3 font-mono text-[9px] uppercase tracking-[0.24em] text-mist-600">
+              {BRAND.vendor} · {BRAND.nameEn}
+            </p>
+            <p className="mt-6 max-w-xl text-[12px] leading-7 text-mist-300">
               登录后按角色获得演练、指挥、审计或平台管理能力。路由与菜单由权限点驱动，越权访问会被拒绝并留痕。
             </p>
+          </div>
 
-            <div className="mt-6">
-              <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-mist-600">five roles</p>
-              <div className="mt-2 grid gap-2">
-                {ROLE_ORDER.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => selectRole(item)}
-                    className={cn(
-                      "rounded-xl border px-3 py-2.5 text-left transition-colors",
-                      role === item
-                        ? "border-cyber-500/50 bg-cyber-500/10"
-                        : "border-line bg-ink-850/60 hover:border-cyber-500/30",
-                    )}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className={cn("text-xs font-medium", role === item ? "text-cyber-300" : "text-mist-200")}>
-                        {ROLE_LABELS[item]}
-                      </span>
-                      <span className="font-mono text-[9px] text-mist-600">{accounts[item].username}</span>
-                    </div>
-                    <p className="mt-1 text-[10px] leading-4 text-mist-600">{ROLE_DUTIES[item]}</p>
-                  </button>
+          <div className="relative mt-10 grid gap-4 sm:grid-cols-[auto_1fr] sm:items-center">
+            <div className="relative mx-auto h-36 w-36 shrink-0 sm:mx-0">
+              <div className="absolute inset-0 rounded-full border border-cyber-400/25" />
+              <div className="absolute inset-[20%] rounded-full border border-cyber-400/15" />
+              <div className="radar-grid absolute inset-0 rounded-full opacity-60" />
+              <div className="radar-sweep" />
+              <span className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-jade-400 shadow-[0_0_18px_rgba(93,255,178,1)]" />
+              <span className="absolute left-[70%] top-[32%] h-1.5 w-1.5 rounded-full bg-cyber-300 shadow-[0_0_12px_rgba(61,240,255,1)]" />
+            </div>
+            <div className="border border-cyber-400/10 bg-[#030a13]/70 p-4 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-600">
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  ["knowledge", "K1–K10"],
+                  ["depth", "L1–L4"],
+                  ["channels", "WEB / SSH"],
+                  ["audit", "IMMUTABLE"],
+                  ["authz", "SIGNED ONLY"],
+                  ["scope", "10.60.0.0/16"],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <p className="text-mist-600">{label}</p>
+                    <p className="mt-1 text-cyber-300">{value}</p>
+                  </div>
                 ))}
               </div>
             </div>
           </div>
 
-          <div className="mt-6 border-t border-line pt-4">
-            <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-mist-600">
-              {ROLE_LABELS[role]} 权限点
-            </p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {ROLE_GRANTS[role].map((permission) => (
-                <span key={permission} className="rounded border border-line-strong bg-ink-850 px-1.5 py-0.5 font-mono text-[9px] text-mist-400">
-                  {PERMISSION_LABELS[permission] ?? permission}
-                </span>
-              ))}
-            </div>
-            <p className="mt-3 font-mono text-[9px] uppercase tracking-[0.2em] text-mist-600">
-              {BRAND.shortEn} / role-based access control
-            </p>
+          <div className="relative mt-8 flex flex-wrap items-center gap-4 border-t border-cyber-400/10 pt-4 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-600">
+            <span className="text-jade-400">system ready</span>
+            <span className="h-3 w-px bg-line-strong" />
+            <span>authorized range only</span>
+            <span className="h-3 w-px bg-line-strong" />
+            <span>all sessions audited</span>
           </div>
-        </div>
+        </section>
 
-        <div className="p-7">
-          <div className="flex items-center justify-between">
+        <section className="relative flex flex-col border border-cyber-400/20 border-l-0 bg-[#03080f]/85 p-6 lg:p-8">
+          <div className="scanline-strip pointer-events-none absolute inset-x-0 top-0 h-16 opacity-30" />
+          <div className="relative flex items-start justify-between">
             <div>
-              <h1 className="text-lg font-semibold text-mist-100">登录</h1>
-              <p className="mt-1 text-[11px] text-mist-600">
-                当前角色 · {ROLE_LABELS[role]} · 登录后进入 {ROLE_LANDING[role]}
+              <p className="hud-kicker">operator authentication</p>
+              <h2 className="mt-2 text-xl font-semibold tracking-[0.06em] text-mist-100">身份接入</h2>
+              <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-600">
+                selected role · {roleCodes[role]} / {ROLE_LABELS[role]}
               </p>
             </div>
-            <Link to="/" className="text-xs text-mist-500 transition-colors hover:text-cyber-300">
-              返回门户
-            </Link>
+            <span
+              className={cn(
+                "border px-2 py-1 font-mono text-[8px] uppercase tracking-[0.14em]",
+                mode === "mock"
+                  ? "border-amber-400/40 bg-amber-400/10 text-amber-400"
+                  : "border-jade-400/30 bg-jade-400/10 text-jade-400",
+              )}
+            >
+              {mode === "mock" ? "mock link" : "live link"}
+            </span>
           </div>
 
-          <form className="mt-6 space-y-4" onSubmit={submit}>
-            <Field label="用户名">
+          <div className="relative mt-5">
+            <div className="flex items-center justify-between">
+              <p className="hud-kicker text-cyber-400/45">role matrix</p>
+              <span className="font-mono text-[8px] text-mist-600">5 ROLES / RBAC</span>
+            </div>
+            <div className="mt-2 grid gap-1.5">
+              {ROLE_ORDER.map((item, index) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => selectRole(item)}
+                  className={cn(
+                    "group relative flex items-center gap-3 border px-3 py-2 text-left transition-all",
+                    role === item
+                      ? "border-cyber-400/45 bg-cyber-500/[0.09] shadow-[inset_2px_0_0_0_var(--color-cyber-400)]"
+                      : "border-line bg-[#02070d]/60 hover:border-line-strong hover:bg-[#050d18]",
+                  )}
+                >
+                  <span className={cn("font-mono text-[9px]", role === item ? "text-cyber-300" : "text-mist-600")}>
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <span className={cn("font-mono text-[9px] tracking-[0.16em]", role === item ? "text-cyber-400/80" : "text-mist-600")}>
+                    {roleCodes[item]}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={cn("block text-[12px] font-medium tracking-wide", role === item ? "text-cyber-300" : "text-mist-200")}>
+                      {ROLE_LABELS[item]}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[9px] text-mist-600">{ROLE_DUTIES[item]}</span>
+                  </span>
+                  <span className={cn("h-1.5 w-1.5 shrink-0", role === item ? "bg-cyber-400 shadow-[0_0_10px_rgba(61,240,255,0.9)]" : "bg-line-strong")} />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <form className="relative mt-5 space-y-3.5" onSubmit={submit}>
+            <Field label="OPERATOR ID / 用户名">
               <Input
                 autoComplete="username"
                 value={username}
@@ -139,7 +214,7 @@ export default function LoginPage() {
                 required
               />
             </Field>
-            <Field label="口令">
+            <Field label="PASSPHRASE / 口令">
               <Input
                 type="password"
                 autoComplete="current-password"
@@ -151,33 +226,31 @@ export default function LoginPage() {
             </Field>
             {error ? <ErrorNote>{error}</ErrorNote> : null}
             <Button className="w-full" disabled={busy} type="submit">
-              {busy ? "登录中…" : `以${ROLE_LABELS[role]}身份登录`}
+              {busy ? "验证中…" : `以${ROLE_LABELS[role]}身份接入 →`}
             </Button>
           </form>
 
-          <div className="mt-5 rounded-xl border border-line bg-ink-850/70 p-3">
+          <div className="relative mt-4 border border-cyber-400/10 bg-[#02070d]/60 p-3">
             <div className="flex items-center justify-between">
-              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-mist-600">environment</p>
-              <span
-                className={cn(
-                  "rounded border px-1.5 py-0.5 font-mono text-[9px]",
-                  mode === "mock"
-                    ? "border-amber-400/40 bg-amber-400/10 text-amber-400"
-                    : "border-jade-400/30 bg-jade-400/10 text-jade-400",
-                )}
-              >
-                {mode === "mock" ? "MOCK 适配层" : "实时接口"}
-              </span>
+              <p className="hud-kicker text-cyber-400/40">granted permissions</p>
+              <span className="font-mono text-[8px] text-mist-600">{ROLE_GRANTS[role].length} SCOPES</span>
             </div>
-            <p className="mt-2 text-[10px] leading-5 text-mist-600">
-              演示账号仅在 <span className="font-mono">bootstrap.dev_seed=true</span> 的本地环境创建；后端未连接时由统一 mock 适配层接管，生产环境必须关闭。
+            <div className="mt-2 flex flex-wrap gap-1">
+              {ROLE_GRANTS[role].map((permission) => (
+                <span key={permission} className="border border-line-strong bg-[#050d18] px-1.5 py-0.5 font-mono text-[8px] text-mist-400">
+                  {PERMISSION_LABELS[permission] ?? permission}
+                </span>
+              ))}
+            </div>
+            <p className="mt-3 text-[9px] leading-4 text-mist-600">
+              演示账号仅在 <span className="font-mono text-mist-500">bootstrap.dev_seed=true</span> 的本地环境创建；后端未连接时由统一 mock 适配层接管。
             </p>
           </div>
 
-          <p className="mt-5 text-center font-mono text-[9px] uppercase tracking-[0.2em] text-mist-600">
-            {BRAND.vendor} · {PLATFORM_VERSION}
+          <p className="relative mt-auto pt-4 text-center font-mono text-[8px] uppercase tracking-[0.2em] text-mist-600">
+            {BRAND.vendor} · {PLATFORM_VERSION} · role-based access control
           </p>
-        </div>
+        </section>
       </div>
     </div>
   );

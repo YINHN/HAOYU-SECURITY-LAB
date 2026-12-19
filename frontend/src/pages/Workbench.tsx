@@ -194,35 +194,48 @@ export default function WorkbenchPage() {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <Link to="/console" className="font-mono text-[10px] uppercase tracking-[0.25em] text-mist-600 transition-colors hover:text-cyber-300">
-            ← 演练大厅 / 演练工作台
-          </Link>
-          <h1 className="mt-2 flex flex-wrap items-center gap-2 text-2xl font-semibold text-mist-100">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link to="/console" className="font-mono text-[10px] uppercase tracking-[0.22em] text-mist-500 transition-colors hover:text-cyber-300">
+          ← 演练大厅 / live operation
+        </Link>
+        <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-mist-600">
+          OPS-{instance.id.slice(0, 8).toUpperCase()} / {instance.targetKey}
+        </span>
+      </div>
+
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-cyber-400/15 pb-5">
+        <div className="min-w-0 animate-rise">
+          <div className="flex items-center gap-3">
+            <span className="h-px w-10 bg-cyber-400/70" />
+            <span className="hud-kicker">live operation / 演练工作台</span>
+          </div>
+          <h1 className="mt-3 flex flex-wrap items-center gap-2 text-[clamp(1.8rem,3.4vw,2.8rem)] font-bold leading-tight tracking-[0.02em] text-mist-100">
             {scene?.scene.name ?? instance.sceneKey}
             <Badge tone={statusTone(instance.status)}>{instanceStatusLabels[instance.status] ?? instance.status}</Badge>
-            {mode === "mock" ? <span className="rounded border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 font-mono text-[9px] text-amber-400">MOCK</span> : null}
+            {mode === "mock" ? <span className="border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 font-mono text-[9px] uppercase text-amber-400">mock</span> : null}
           </h1>
-          <p className="mt-1 font-mono text-[11px] text-mist-600">
-            {instance.id.slice(0, 8)} · {instance.targetKey} · 操作人 {user?.displayName}
+          <p className="mt-2 font-mono text-[10px] tracking-[0.08em] text-mist-600">
+            {instance.id.slice(0, 8)} · {instance.targetKey} · OPERATOR {user?.displayName} · {connected ? "LINK STABLE" : "RECONNECTING"}
           </p>
         </div>
         <div className="flex items-end gap-3">
-          <div className="rounded-xl border border-cyber-500/30 bg-cyber-500/5 px-4 py-2 text-right">
-            <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-mist-600">mission clock</p>
-            <p className="font-mono text-2xl text-cyber-300">{formatClock(elapsed)}</p>
+          <div className="hud-panel relative px-5 py-3 text-right">
+            <p className="hud-kicker text-cyber-400/55">mission clock</p>
+            <p className="hud-readout mt-1 text-3xl font-semibold text-cyber-300">{formatClock(elapsed)}</p>
+            <div className="tick-bar mt-2" />
           </div>
           <Button variant="ghost" size="sm" onClick={() => navigate(`/review/${instance.id}`)}>
-            进入复盘
+            进入复盘 →
           </Button>
         </div>
       </header>
 
       {error ? <ErrorNote>{error}</ErrorNote> : null}
-      {notice ? <div className="rounded-lg border border-jade-400/30 bg-jade-400/10 px-3 py-2 text-xs text-jade-400">{notice}</div> : null}
+      {notice ? (
+        <div className="border border-jade-400/30 bg-jade-400/10 px-3 py-2 font-mono text-[11px] text-jade-400">{notice}</div>
+      ) : null}
       {!isRunning ? (
-        <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-400">
+        <div className="border border-amber-400/30 bg-amber-400/10 px-3 py-2 font-mono text-[10px] text-amber-400">
           实例当前为「{instanceStatusLabels[instance.status] ?? instance.status}」，终端与关卡提交不可用；仍可查看过程记录与评分。
         </div>
       ) : null}
@@ -236,29 +249,32 @@ export default function WorkbenchPage() {
 
       <div className="grid gap-4 xl:grid-cols-[1.55fr_0.95fr]">
         <div className="space-y-4">
-          <Panel className="flex h-[560px] flex-col overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-              <div className="flex gap-1.5">
-                <button
-                  onClick={() => setChannel("browser")}
-                  className={cn(
-                    "rounded-md px-3 py-1.5 text-xs transition-colors",
-                    channel === "browser" ? "bg-cyber-500/15 text-cyber-300" : "text-mist-500 hover:text-mist-100",
-                  )}
-                >
-                  浏览器终端
-                </button>
-                <button
-                  onClick={openJumpbox}
-                  className={cn(
-                    "rounded-md px-3 py-1.5 text-xs transition-colors",
-                    channel === "jumpbox" ? "bg-cyber-500/15 text-cyber-300" : "text-mist-500 hover:text-mist-100",
-                  )}
-                >
-                  跳板机
-                </button>
+          <Panel className="flex h-[600px] flex-col overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cyber-400/15 bg-[#02070d]/70 px-4 py-2.5">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-cyber-400/50">channel</span>
+                <div className="flex gap-1">
+                  <button
+                    onClick={() => setChannel("browser")}
+                    className={cn(
+                      "border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors",
+                      channel === "browser" ? "border-cyber-400/40 bg-cyber-500/10 text-cyber-300" : "border-transparent text-mist-500 hover:text-mist-100",
+                    )}
+                  >
+                    浏览器终端
+                  </button>
+                  <button
+                    onClick={openJumpbox}
+                    className={cn(
+                      "border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors",
+                      channel === "jumpbox" ? "border-cyber-400/40 bg-cyber-500/10 text-cyber-300" : "border-transparent text-mist-500 hover:text-mist-100",
+                    )}
+                  >
+                    跳板机
+                  </button>
+                </div>
               </div>
-              <span className="font-mono text-[10px] text-mist-600">
+              <span className="font-mono text-[9px] tracking-[0.08em] text-mist-600">
                 {instance.accessUrl ? `入口 ${instance.accessUrl}` : "无对外入口"}
               </span>
             </div>
@@ -329,7 +345,7 @@ export default function WorkbenchPage() {
           </Panel>
 
           <Panel>
-            <PanelHeader title="提交关卡" description="flag 仅比对哈希；同一关卡重复提交不重复计分。" />
+            <PanelHeader title="提交关卡" code="FLAG CHECK" description="flag 仅比对哈希；同一关卡重复提交不重复计分。" />
             <div className="grid gap-3 p-5 md:grid-cols-[1fr_1.4fr_auto]">
               <Field label="关卡">
                 <Select value={objective} onChange={(event) => setObjective(event.target.value)}>
@@ -362,14 +378,14 @@ export default function WorkbenchPage() {
                 {objectives.map((item) => {
                   const done = achieved.has(item.key);
                   return (
-                    <li key={item.key} className={cn("flex items-center justify-between gap-2 rounded-lg border px-3 py-2", done ? "border-jade-400/30 bg-jade-400/5" : "border-line bg-ink-900/50")}>
-                      <span className="flex items-center gap-2 text-xs text-mist-300">
-                        <span className={cn("grid h-4 w-4 place-items-center rounded-full border text-[9px]", done ? "border-jade-400/50 text-jade-400" : "border-line-strong text-mist-600")}>
+                    <li key={item.key} className={cn("flex items-center justify-between gap-2 border px-3 py-2", done ? "border-jade-400/30 bg-jade-400/5" : "border-line bg-[#02070d]/60")}>
+                      <span className="flex items-center gap-2 text-[11px] text-mist-300">
+                        <span className={cn("grid h-4 w-4 place-items-center border font-mono text-[8px]", done ? "border-jade-400/50 text-jade-400" : "border-line-strong text-mist-600")}>
                           {done ? "✓" : ""}
                         </span>
                         {item.name}
                       </span>
-                      <span className={cn("font-mono text-[10px]", done ? "text-jade-400" : "text-mist-600")}>{item.points} 分</span>
+                      <span className={cn("hud-readout text-[10px]", done ? "text-jade-400" : "text-mist-600")}>{item.points} 分</span>
                     </li>
                   );
                 })}
@@ -380,58 +396,69 @@ export default function WorkbenchPage() {
 
         <div className="space-y-4">
           <Panel>
-            <PanelHeader title="阶段点亮" description="关卡达成进度映射到参考攻击路径，实时点亮当前阶段。" />
+            <PanelHeader
+              title="阶段点亮"
+              code="PHASE"
+              description="关卡达成进度映射到参考攻击路径，实时点亮当前阶段。"
+              actions={<span className="hud-readout text-sm text-cyber-300">{lit.filter((state) => state === "done").length}/{manifest?.attackPath.length ?? 0}</span>}
+            />
             <ol className="space-y-0 p-5">
               {(manifest?.attackPath ?? []).map((stage, index) => {
                 const state = lit[index] ?? "idle";
                 return (
                   <li key={`${stage.stage}-${index}`} className="relative flex gap-3 pb-4 last:pb-0">
                     {index < (manifest?.attackPath.length ?? 0) - 1 ? (
-                      <span className={cn("absolute left-[11px] top-6 h-full w-px", state === "done" ? "bg-cyber-500/60" : "bg-line-strong")} />
+                      <span className={cn("absolute left-[13px] top-7 h-full w-px", state === "done" ? "bg-cyber-400/60 shadow-[0_0_8px_rgba(61,240,255,0.5)]" : "bg-line-strong")} />
                     ) : null}
                     <span
                       className={cn(
-                        "relative z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full border font-mono text-[10px] transition-colors",
+                        "relative z-10 grid h-7 w-7 shrink-0 place-items-center border font-mono text-[9px] transition-all",
                         state === "done"
-                          ? "border-cyber-400/60 bg-cyber-500/20 text-cyber-300 shadow-[0_0_14px_-2px_rgba(61,214,245,0.7)]"
+                          ? "border-cyber-400/60 bg-cyber-500/20 text-cyber-300 shadow-[0_0_18px_-2px_rgba(61,240,255,0.8)]"
                           : state === "active"
                             ? "animate-pulse border-amber-400/50 bg-amber-400/10 text-amber-400"
-                            : "border-line-strong bg-ink-900 text-mist-600",
+                            : "border-line-strong bg-[#02070d] text-mist-600",
                       )}
                     >
                       {state === "done" ? "✓" : index + 1}
                     </span>
-                    <div className="min-w-0">
-                      <p className={cn("text-xs", state === "idle" ? "text-mist-500" : "text-mist-100")}>
-                        {stage.stage} · {stage.technique}
-                      </p>
-                      <p className="mt-0.5 truncate font-mono text-[10px] text-mist-600">target: {stage.target}</p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className={cn("text-[11px]", state === "idle" ? "text-mist-500" : "text-mist-100")}>
+                          {stage.stage} · {stage.technique}
+                        </p>
+                        <span className={cn("font-mono text-[8px] uppercase tracking-[0.1em]", state === "done" ? "text-cyber-400/60" : state === "active" ? "text-amber-400/70" : "text-mist-600/60")}>
+                          {state === "done" ? "clear" : state === "active" ? "engaged" : "standby"}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate font-mono text-[9px] text-mist-600">target: {stage.target}</p>
+                      <div className={cn("mt-2 h-px", state === "done" ? "bg-cyber-400/25" : "bg-line")} />
                     </div>
                   </li>
                 );
               })}
-              {(manifest?.attackPath ?? []).length === 0 ? <p className="text-xs text-mist-600">场景未声明攻击路径。</p> : null}
+              {(manifest?.attackPath ?? []).length === 0 ? <p className="font-mono text-[10px] text-mist-600">场景未声明攻击路径。</p> : null}
             </ol>
           </Panel>
 
           <Panel>
-            <PanelHeader title="提示" description={`每次提示扣 ${HINT_COST} 分，计入复盘扣分明细，由负责人复核确认。`} />
+            <PanelHeader title="提示" code="INTEL" description={`每次提示扣 ${HINT_COST} 分，计入复盘扣分明细，由负责人复核确认。`} />
             <div className="space-y-2 p-5">
               {HINTS.map((hint, index) => {
                 const used = hints.some((item) => item.text === hint.text);
                 return (
-                  <div key={hint.title} className={cn("rounded-lg border px-3 py-2", used ? "border-amber-400/30 bg-amber-400/5" : "border-line bg-ink-900/60")}>
+                  <div key={hint.title} className={cn("border px-3 py-2", used ? "border-amber-400/30 bg-amber-400/[0.04]" : "border-line bg-[#02070d]/60")}>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs text-mist-300">{used ? hint.title : `提示 ${index + 1}`}</span>
+                      <span className="text-[11px] text-mist-300">{used ? hint.title : `INTEL 0${index + 1}`}</span>
                       {used ? (
-                        <span className="font-mono text-[10px] text-amber-400">-{HINT_COST}</span>
+                        <span className="font-mono text-[9px] text-amber-400">-{HINT_COST}</span>
                       ) : (
-                        <button onClick={() => useHint(index)} className="text-[10px] text-cyber-400/80 transition-colors hover:text-cyber-300" disabled={!canOperate}>
+                        <button onClick={() => useHint(index)} className="font-mono text-[9px] uppercase tracking-[0.08em] text-cyber-400/80 transition-colors hover:text-cyber-300" disabled={!canOperate}>
                           使用（-{HINT_COST}）
                         </button>
                       )}
                     </div>
-                    {used ? <p className="mt-1.5 text-[11px] leading-5 text-mist-500">{hint.text}</p> : null}
+                    {used ? <p className="mt-1.5 text-[10px] leading-5 text-mist-500">{hint.text}</p> : null}
                   </div>
                 );
               })}
@@ -441,30 +468,34 @@ export default function WorkbenchPage() {
           <Panel>
             <PanelHeader
               title="实时战况"
+              code="LIVE FEED"
               description="实例生命周期、终端会话与关卡提交实时推送。"
               actions={<Badge tone={connected ? "jade" : "amber"}>{connected ? "realtime" : "重连中"}</Badge>}
             />
-            <div className="max-h-[300px] divide-y divide-line overflow-auto">
+            <div className="max-h-[300px] divide-y divide-line/70 overflow-auto">
               {feed.map((item) => (
-                <div key={item.key} className="flex items-start justify-between gap-3 px-5 py-2.5">
-                  <div className="min-w-0">
-                    <p className="truncate text-xs text-mist-200">{item.title}</p>
-                    <p className="truncate font-mono text-[10px] text-mist-600">{item.detail}</p>
+                <div key={item.key} className="flex items-start justify-between gap-3 px-5 py-2.5 transition-colors hover:bg-cyber-500/[0.03]">
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <span className="mt-1.5 h-1 w-1 shrink-0 bg-cyber-400/70 shadow-[0_0_6px_rgba(61,240,255,0.8)]" />
+                    <div className="min-w-0">
+                      <p className="truncate text-[11px] text-mist-200">{item.title}</p>
+                      <p className="truncate font-mono text-[9px] text-mist-600">{item.detail}</p>
+                    </div>
                   </div>
                   <div className="shrink-0 text-right">
-                    <span className="font-mono text-[9px] text-mist-600">{item.channel}</span>
-                    <p className="mt-0.5 text-[10px] text-mist-600">{relativeTime(item.at)}</p>
+                    <span className="border border-line px-1 py-0.5 font-mono text-[8px] uppercase text-mist-600">{item.channel}</span>
+                    <p className="mt-1 font-mono text-[9px] text-mist-600">{relativeTime(item.at)}</p>
                   </div>
                 </div>
               ))}
-              {feed.length === 0 ? <p className="p-5 text-xs text-mist-600">等待事件推送…</p> : null}
+              {feed.length === 0 ? <p className="p-5 font-mono text-[10px] text-mist-600">等待事件推送…</p> : null}
             </div>
           </Panel>
 
           {score ? (
             <Panel>
-              <PanelHeader title="当前评分明细" description="随关卡提交与报告复核实时重算。" actions={<Link to={`/review/${instance.id}`} className="text-[11px] text-cyber-300 hover:text-cyber-100">复盘 →</Link>} />
-              <dl className="grid grid-cols-2 gap-2 p-5 text-[11px]">
+              <PanelHeader title="当前评分明细" code="SCORE" description="随关卡提交与报告复核实时重算。" actions={<Link to={`/review/${instance.id}`} className="font-mono text-[10px] uppercase text-cyber-300 hover:text-cyber-100">复盘 →</Link>} />
+              <dl className="grid grid-cols-2 gap-2 p-5 font-mono text-[10px]">
                 {[
                   ["关卡分", score.levelScore],
                   ["深度系数", `×${score.depthCoefficient}`],
@@ -473,23 +504,23 @@ export default function WorkbenchPage() {
                   ["过程分", score.processScore],
                   ["报告分", score.reportScore],
                 ].map(([label, value]) => (
-                  <div key={String(label)} className="rounded-lg border border-line bg-ink-900/60 px-3 py-2">
+                  <div key={String(label)} className="border border-line bg-[#02070d]/60 px-3 py-2">
                     <dt className="text-mist-600">{label}</dt>
-                    <dd className="mt-0.5 font-mono text-sm text-mist-100">{String(value)}</dd>
+                    <dd className="mt-0.5 text-sm text-mist-100">{String(value)}</dd>
                   </div>
                 ))}
               </dl>
-              <div className="border-t border-line px-5 py-3">
+              <div className="border-t border-cyber-400/10 px-5 py-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-mist-500">当前总分</span>
-                  <span className="font-mono text-xl text-cyber-300">{score.total.toFixed(2)}</span>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-mist-500">当前总分</span>
+                  <span className="hud-readout text-2xl text-cyber-300">{score.total.toFixed(2)}</span>
                 </div>
               </div>
             </Panel>
           ) : null}
 
           {!canOperate ? (
-            <p className="rounded-lg border border-line bg-ink-900/50 px-3 py-2 text-[11px] text-mist-600">
+            <p className="border border-line bg-[#02070d]/50 px-3 py-2 font-mono text-[9px] text-mist-600">
               当前角色为观察/审计视角：可查看战况与评分，不可操作终端与关卡。
             </p>
           ) : null}

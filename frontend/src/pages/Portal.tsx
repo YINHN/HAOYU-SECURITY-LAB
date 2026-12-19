@@ -61,31 +61,48 @@ const entryPermissions: Record<string, string> = {
   "/studio": "scene:publish",
 };
 
-function EntryCard({ entry }: { entry: PortalEntry }) {
+function SectionTitle({ index, en, zh, aside }: { index: string; en: string; zh: string; aside?: string }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <div className="flex items-center gap-3">
+          <span className="font-mono text-[10px] text-cyber-400/60">{index}</span>
+          <span className="h-px w-8 bg-gradient-to-r from-cyber-400/70 to-transparent" />
+          <span className="hud-kicker">{en}</span>
+        </div>
+        <h2 className="mt-2 text-xl font-semibold tracking-[0.06em] text-mist-100 sm:text-2xl">{zh}</h2>
+      </div>
+      {aside ? <p className="max-w-md text-right font-mono text-[10px] leading-5 tracking-wide text-mist-600">{aside}</p> : null}
+    </div>
+  );
+}
+
+function EntryCard({ entry, index }: { entry: PortalEntry; index: number }) {
   const permission = entry.permission ?? entryPermissions[entry.path];
   return (
     <Link
       to={entry.path}
-      className="group relative overflow-hidden rounded-2xl border border-line bg-ink-900/70 p-5 transition-colors hover:border-cyber-500/45 hover:bg-ink-900"
+      className="group hud-panel hud-corners relative overflow-hidden p-5 transition-all duration-300 hover:-translate-y-1 hover:border-cyber-400/40"
     >
-      <div className="pointer-events-none absolute -right-6 -top-6 font-mono text-6xl text-cyber-500/5 transition-colors group-hover:text-cyber-500/10">
-        {entryGlyph[entry.key] ?? "▸"}
-      </div>
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_85%_0%,rgba(61,240,255,0.12),transparent_55%)] opacity-0 transition-opacity group-hover:opacity-100" />
       <div className="flex items-center justify-between">
-        <span className="font-mono text-lg text-cyber-300/80">{entryGlyph[entry.key] ?? "▸"}</span>
+        <span className="font-mono text-[10px] tracking-[0.22em] text-mist-600">ENTRY / {String(index + 1).padStart(2, "0")}</span>
         {permission ? (
-          <span className="rounded border border-line-strong bg-ink-800 px-1.5 py-0.5 font-mono text-[9px] text-mist-600">
-            {permission}
-          </span>
+          <span className="border border-line-strong bg-ink-900 px-1.5 py-0.5 font-mono text-[8px] tracking-wide text-mist-600">{permission}</span>
         ) : (
-          <span className="rounded border border-jade-400/30 bg-jade-400/10 px-1.5 py-0.5 font-mono text-[9px] text-jade-400">
-            公开
-          </span>
+          <span className="border border-jade-400/30 bg-jade-400/10 px-1.5 py-0.5 font-mono text-[8px] tracking-wide text-jade-400">公开</span>
         )}
       </div>
-      <p className="mt-3 text-sm font-semibold text-mist-100">{entry.title}</p>
-      <p className="mt-1.5 text-[11px] leading-5 text-mist-500">{entry.description}</p>
-      <span className="mt-3 inline-block font-mono text-[10px] text-cyber-400/70 group-hover:text-cyber-300">{entry.path} →</span>
+      <div className="mt-4 flex items-end justify-between">
+        <span className="font-mono text-3xl text-cyber-400/70 transition-colors group-hover:text-cyber-300">{entryGlyph[entry.key] ?? "▸"}</span>
+        <span className="font-mono text-[10px] text-mist-600 transition-all group-hover:translate-x-1 group-hover:text-cyber-300">OPEN →</span>
+      </div>
+      <p className="mt-4 text-base font-semibold tracking-wide text-mist-100">{entry.title}</p>
+      <p className="mt-2 min-h-[40px] text-[11px] leading-5 text-mist-500">{entry.description}</p>
+      <div className="hud-divider mt-4 flex items-center justify-between pt-3">
+        <span className="font-mono text-[9px] text-mist-600">{entry.path}</span>
+        <span className="h-1 w-1 bg-cyber-400/60 shadow-[0_0_8px_rgba(61,240,255,0.9)]" />
+      </div>
     </Link>
   );
 }
@@ -124,171 +141,226 @@ export default function PortalPage() {
   const selectedDomain = domainFilter ? DOMAINS.find((item) => item.code === domainFilter) : null;
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-ink-950">
-      <div className="pointer-events-none absolute inset-0 grid-backdrop opacity-30" />
-      <div className="pointer-events-none absolute -left-40 top-[-12rem] h-[34rem] w-[34rem] rounded-full bg-cyber-500/10 blur-[130px]" />
-      <div className="pointer-events-none absolute right-[-14rem] top-[24rem] h-[30rem] w-[30rem] rounded-full bg-jade-400/5 blur-[150px]" />
+    <div className="relative min-h-screen overflow-hidden">
+      <div className="pointer-events-none fixed inset-0 z-0">
+        <div className="absolute inset-0 bg-[radial-gradient(1100px_700px_at_15%_0%,rgba(0,198,221,0.17),transparent_60%),radial-gradient(900px_600px_at_95%_10%,rgba(56,80,255,0.13),transparent_62%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(61,240,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(61,240,255,0.04)_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:radial-gradient(1000px_700px_at_35%_25%,#000_20%,transparent_78%)]" />
+        <div className="absolute left-[-10%] top-[18%] h-[26rem] w-[70rem] -rotate-[18deg] bg-[linear-gradient(90deg,transparent,rgba(61,240,255,0.06),rgba(255,255,255,0.1),rgba(61,240,255,0.05),transparent)] blur-3xl" />
+      </div>
 
-      <header className="sticky top-0 z-30 border-b border-line/70 bg-ink-950/75 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
+      <header className="sticky top-0 z-40 border-b border-cyber-400/15 bg-[#02060b]/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-5 px-5 py-3 lg:px-8">
           <Link to="/" className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-xl border border-cyber-500/40 bg-cyber-500/10 font-mono text-xs font-bold tracking-widest text-cyber-300">
+            <span className="relative grid h-10 w-10 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-xs font-bold tracking-widest text-cyber-300 shadow-[0_0_24px_-8px_rgba(61,240,255,0.9)]">
               HY
+              <span className="absolute -left-1 -top-1 h-2 w-2 border-l border-t border-cyber-300" />
+              <span className="absolute -bottom-1 -right-1 h-2 w-2 border-b border-r border-cyber-300" />
             </span>
             <span className="leading-tight">
-              <span className="block text-sm font-semibold tracking-wide text-mist-100">{BRAND.nameZh}</span>
-              <span className="block font-mono text-[9px] uppercase tracking-[0.24em] text-mist-600">{BRAND.nameEn}</span>
+              <span className="block text-[13px] font-semibold tracking-[0.1em] text-mist-100">{BRAND.nameZh}</span>
+              <span className="mt-1 block font-mono text-[8px] uppercase tracking-[0.26em] text-cyber-400/45">{BRAND.nameEn}</span>
             </span>
           </Link>
-          <nav className="hidden items-center gap-6 text-xs text-mist-400 md:flex">
-            <a className="transition-colors hover:text-cyber-300" href="#capabilities">能力</a>
-            <a className="transition-colors hover:text-cyber-300" href="#domains">知识域</a>
-            <a className="transition-colors hover:text-cyber-300" href="#catalog">场景目录</a>
-            <a className="transition-colors hover:text-cyber-300" href="#compliance">合规</a>
+          <nav className="hidden items-center gap-7 font-mono text-[10px] uppercase tracking-[0.18em] text-mist-500 md:flex">
+            <a className="transition-colors hover:text-cyber-300" href="#capabilities">能力 / CAP</a>
+            <a className="transition-colors hover:text-cyber-300" href="#domains">知识域 / K1–K10</a>
+            <a className="transition-colors hover:text-cyber-300" href="#catalog">目录 / CATALOG</a>
+            <a className="transition-colors hover:text-cyber-300" href="#compliance">合规 / COMPLIANCE</a>
           </nav>
           <div className="flex items-center gap-2">
             {mode === "mock" ? (
-              <span className="hidden rounded border border-amber-400/40 bg-amber-400/10 px-2 py-1 font-mono text-[10px] text-amber-400 sm:block">
-                MOCK
+              <span className="hidden border border-amber-400/40 bg-amber-400/10 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.16em] text-amber-400 sm:block">
+                mock
               </span>
             ) : null}
-            <Link to="/login" className="rounded-lg border border-line-strong px-4 py-2 text-sm text-mist-300 transition-colors hover:border-cyber-500/50 hover:text-cyber-300">
+            <Link to="/login" className="border border-line-strong px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-mist-300 transition-colors hover:border-cyber-400/50 hover:text-cyber-300">
               登录
             </Link>
-            <Link to="/console" className="rounded-lg bg-cyber-500 px-4 py-2 text-sm font-medium text-ink-950 transition-colors hover:bg-cyber-400">
-              进入靶场
+            <Link to="/console" className="hidden border border-cyber-400/60 bg-cyber-500/15 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-cyber-300 transition-all hover:bg-cyber-500 hover:text-[#021016] sm:block">
+              进入靶场 →
             </Link>
           </div>
         </div>
       </header>
 
-      <section className="relative z-10 mx-auto grid max-w-6xl gap-10 px-6 pb-12 pt-12 lg:grid-cols-[1.15fr_0.85fr] lg:pt-16">
-        <div className="animate-rise">
+      <section className="relative z-10 mx-auto grid max-w-7xl gap-10 px-5 pb-16 pt-12 lg:grid-cols-[1.08fr_0.92fr] lg:px-8 lg:pt-16">
+        <div className="animate-rise relative">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-2 rounded-full border border-cyber-500/30 bg-cyber-500/10 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.2em] text-cyber-300">
+            <span className="inline-flex items-center gap-2 border border-cyber-400/35 bg-cyber-500/10 px-3 py-1 font-mono text-[9px] uppercase tracking-[0.26em] text-cyber-300">
+              <span className="pulse-live h-1.5 w-1.5 rounded-full bg-jade-400" />
               authorized range only
             </span>
-            <span className="rounded-full border border-line px-3 py-1 font-mono text-[10px] text-mist-500">
+            <span className="border border-line px-3 py-1 font-mono text-[9px] uppercase tracking-[0.16em] text-mist-500">
               {BRAND.shortZh} / {BRAND.shortEn} · {PLATFORM_VERSION}
             </span>
           </div>
 
-          <p className="mt-7 font-mono text-[11px] uppercase tracking-[0.35em] text-mist-600">{BRAND.nameEn}</p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-mist-100 sm:text-4xl">{BRAND.nameZh}</h1>
-          <p className="mt-4 text-balance text-2xl font-medium leading-snug text-cyber-300 sm:text-3xl">「{BRAND.slogan}」</p>
-          <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.25em] text-mist-600">
+          <p className="mt-8 font-mono text-[10px] uppercase tracking-[0.5em] text-cyber-400/50">{BRAND.nameEn}</p>
+          <h1 className="title-gradient mt-3 text-[clamp(2.4rem,5.2vw,4.6rem)] font-bold leading-[1.04] tracking-[0.02em]">
+            浩宇攻防
+            <br />
+            实验室
+          </h1>
+          <div className="mt-5 flex items-center gap-3">
+            <span className="h-px w-16 bg-cyber-400/60" />
+            <p className="text-balance text-xl font-medium leading-snug text-cyber-300 sm:text-2xl">「{BRAND.slogan}」</p>
+          </div>
+          <p className="mt-3 font-mono text-[9px] uppercase tracking-[0.28em] text-mist-600">
             {BRAND.vendor} · 企业内部授权演练平台
           </p>
-          <p className="mt-5 max-w-2xl text-sm leading-7 text-mist-300">{portal.intro}</p>
+          <p className="mt-6 max-w-2xl text-[13px] leading-7 text-mist-300">{portal.intro}</p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Link to="/console" className="rounded-lg bg-cyber-500 px-5 py-3 text-sm font-medium text-ink-950 transition-colors hover:bg-cyber-400">
+            <Link
+              to="/console"
+              className="group flex h-12 items-center gap-3 bg-gradient-to-r from-cyber-300 via-cyber-400 to-cyber-500 px-6 font-mono text-xs font-bold uppercase tracking-[0.16em] text-[#021016] shadow-[0_0_38px_-10px_rgba(61,240,255,0.85)] transition-all hover:brightness-110"
+              style={{ clipPath: "polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%)" }}
+            >
               进入靶场
+              <span className="transition-transform group-hover:translate-x-1">→</span>
             </Link>
-            <Link to="/login" className="rounded-lg border border-line-strong px-5 py-3 text-sm text-mist-300 transition-colors hover:border-cyber-500/50 hover:text-cyber-300">
+            <Link to="/login" className="h-12 border border-line-strong px-6 font-mono text-[11px] uppercase tracking-[0.14em] leading-[3rem] text-mist-300 transition-colors hover:border-cyber-400/50 hover:text-cyber-300">
               使用平台账号登录
             </Link>
-            <a href="#catalog" className="px-2 py-3 text-sm text-mist-500 transition-colors hover:text-cyber-300">
+            <a href="#catalog" className="px-2 font-mono text-[10px] uppercase tracking-[0.12em] text-mist-500 transition-colors hover:text-cyber-300">
               查看脱敏场景目录 →
             </a>
           </div>
 
-          <dl className="mt-9 grid grid-cols-3 gap-4 border-t border-line pt-6">
+          <dl className="mt-10 grid max-w-xl grid-cols-3 gap-px border border-cyber-400/15 bg-cyber-400/10">
             {[
-              { label: "已上架场景", value: stats?.publishedScenes ?? scenes?.total ?? "—" },
-              { label: "运行中实例", value: stats?.runningInstances ?? "—" },
-              { label: "进行中演练", value: stats?.activeExercises ?? "—" },
+              { label: "已上架场景", value: stats?.publishedScenes ?? scenes?.total ?? "—", unit: "SCN" },
+              { label: "运行中实例", value: stats?.runningInstances ?? "—", unit: "RUN" },
+              { label: "进行中演练", value: stats?.activeExercises ?? "—", unit: "EX" },
             ].map((item) => (
-              <div key={item.label}>
-                <dt className="font-mono text-[10px] uppercase tracking-[0.2em] text-mist-600">{item.label}</dt>
-                <dd className="mt-1 font-mono text-2xl text-mist-100">{item.value}</dd>
+              <div key={item.label} className="bg-[#030a13]/90 px-4 py-4">
+                <dt className="font-mono text-[9px] uppercase tracking-[0.2em] text-mist-600">{item.label}</dt>
+                <dd className="mt-2 flex items-end gap-1.5">
+                  <span className="hud-readout text-3xl font-semibold text-mist-100">{item.value}</span>
+                  <span className="mb-1 font-mono text-[9px] text-cyber-400/55">{item.unit}</span>
+                </dd>
+                <div className="tick-bar mt-3" />
               </div>
             ))}
           </dl>
         </div>
 
-        <div className="relative animate-rise rounded-2xl border border-line bg-ink-900/80 p-5 backdrop-blur">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] uppercase tracking-[0.25em] text-mist-600">authorization posture</span>
-            <Badge tone="jade">online</Badge>
-          </div>
-
-          <div className="mt-4 flex items-center gap-4 rounded-xl border border-line bg-ink-950/60 px-3 py-3">
-            <div className="relative grid h-16 w-16 shrink-0 place-items-center rounded-full border border-cyber-500/30">
-              <span className="absolute inset-0 animate-ping rounded-full border border-cyber-500/20" />
-              <span className="absolute inset-2 rounded-full border border-cyber-500/20" />
-              <span className="h-2 w-2 rounded-full bg-jade-400 shadow-[0_0_12px_rgba(74,222,159,0.9)]" />
-            </div>
-            <div>
-              <p className="text-sm text-mist-100">授权窗口内</p>
-              <p className="mt-1 text-[11px] leading-5 text-mist-500">
-                开局校验授权书状态、时间窗、参与人与目标网段覆盖；四项全部满足才允许创建实例。
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4 space-y-2">
-            {["授权书签署", "演练开局", "过程留痕", "到期销毁"].map((step, index) => (
-              <div key={step} className="flex items-center gap-3">
-                <span className="font-mono text-[10px] text-cyber-400/70">0{index + 1}</span>
-                <span className="flex-1 text-xs text-mist-300">{step}</span>
-                <span className={cn("h-1 w-10 rounded-full", index < 2 ? "bg-cyber-500/70" : "bg-line-strong")} />
+        <div className="animate-rise relative" style={{ animationDelay: "120ms" }}>
+          <div className="hud-panel hud-corners scan-overlay relative overflow-hidden p-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="hud-kicker">authorization posture</p>
+                <p className="mt-2 text-sm font-medium tracking-wide text-mist-100">授权态势 / RANGE CONTROL</p>
               </div>
-            ))}
-          </div>
+              <Badge tone="jade">online</Badge>
+            </div>
 
-          <div className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-4">
-            {[
-              { label: "知识域", value: "K1–K10" },
-              { label: "深度", value: "L1–L4" },
-              { label: "场景类型", value: "3 类" },
-            ].map((item) => (
-              <div key={item.label} className="rounded-lg border border-line bg-ink-850 px-2.5 py-2">
-                <p className="text-[10px] text-mist-600">{item.label}</p>
-                <p className="mt-0.5 font-mono text-xs text-cyber-300">{item.value}</p>
+            <div className="relative mt-5 grid grid-cols-[1fr_auto] items-center gap-4 border border-cyber-400/15 bg-[#02070d]/80 p-4">
+              <div className="relative mx-auto h-40 w-40">
+                <div className="absolute inset-0 rounded-full border border-cyber-400/25" />
+                <div className="absolute inset-[18%] rounded-full border border-cyber-400/20" />
+                <div className="absolute inset-[36%] rounded-full border border-cyber-400/15" />
+                <div className="radar-grid absolute inset-0 rounded-full opacity-60" />
+                <div className="radar-sweep" />
+                <span className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-jade-400 shadow-[0_0_18px_rgba(93,255,178,1)]" />
+                <span className="absolute left-[68%] top-[30%] h-1.5 w-1.5 rounded-full bg-cyber-300 shadow-[0_0_12px_rgba(61,240,255,1)]" />
+                <span className="absolute left-[32%] top-[66%] h-1.5 w-1.5 rounded-full bg-amber-400 shadow-[0_0_12px_rgba(255,200,87,1)]" />
               </div>
-            ))}
-          </div>
+              <div className="space-y-3 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-600">
+                <div>
+                  <p className="text-mist-600">scope</p>
+                  <p className="mt-0.5 text-cyber-300">10.60.0.0/16</p>
+                </div>
+                <div>
+                  <p className="text-mist-600">window</p>
+                  <p className="mt-0.5 text-mist-300">T+00:00 / ACTIVE</p>
+                </div>
+                <div>
+                  <p className="text-mist-600">nodes</p>
+                  <p className="mt-0.5 text-jade-400">{stats?.publishedScenes ?? scenes?.total ?? "—"} / READY</p>
+                </div>
+                <div>
+                  <p className="text-mist-600">audit</p>
+                  <p className="mt-0.5 text-cyber-300">IMMUTABLE</p>
+                </div>
+              </div>
+            </div>
 
-          <p className="mt-4 font-mono text-[10px] leading-relaxed text-mist-600">
-            未签署不开局 · 到期强制销毁 · 审计只读 · 授权不可续期
-          </p>
+            <div className="mt-4 space-y-2">
+              {["授权书签署", "演练开局", "过程留痕", "到期销毁"].map((step, index) => (
+                <div key={step} className="flex items-center gap-3 border border-transparent px-1 py-1.5">
+                  <span className="font-mono text-[9px] text-cyber-400/65">0{index + 1}</span>
+                  <span className="flex-1 text-[11px] tracking-wide text-mist-300">{step}</span>
+                  <div className="flex gap-1">
+                    {Array.from({ length: 8 }).map((_, tick) => (
+                      <span
+                        key={tick}
+                        className={cn("h-2 w-1", tick < (index < 2 ? 8 : 4) ? "bg-cyber-400/70" : "bg-line-strong")}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 grid grid-cols-3 gap-px border border-cyber-400/10 bg-cyber-400/10">
+              {[
+                { label: "知识域", value: "K1–K10" },
+                { label: "深度", value: "L1–L4" },
+                { label: "场景类型", value: "3 类" },
+              ].map((item) => (
+                <div key={item.label} className="bg-[#030a13]/90 px-2.5 py-2.5">
+                  <p className="font-mono text-[8px] uppercase tracking-[0.16em] text-mist-600">{item.label}</p>
+                  <p className="mt-1 font-mono text-[11px] text-cyber-300">{item.value}</p>
+                </div>
+              ))}
+            </div>
+
+            <p className="mt-4 border-t border-cyber-400/10 pt-3 font-mono text-[9px] leading-5 tracking-wide text-mist-600">
+              未签署不开局 · 到期强制销毁 · 审计只读 · 授权不可续期
+            </p>
+          </div>
         </div>
       </section>
 
-      <section className="relative z-10 mx-auto max-w-6xl px-6 pb-12">
-        <div className="flex items-end justify-between gap-4">
-          <h2 className="font-mono text-[10px] uppercase tracking-[0.3em] text-mist-600">four entries</h2>
-          <span className="font-mono text-[10px] text-mist-600">入口按角色与权限点收敛</span>
-        </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {entries.map((entry) => (
-            <EntryCard key={entry.key} entry={entry} />
+      <section className="relative z-10 mx-auto max-w-7xl px-5 pb-14 lg:px-8">
+        <SectionTitle index="01" en="access points" zh="四个入口" aside="入口按角色与权限点收敛，越权请求在网关层直接拒绝" />
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {entries.map((entry, index) => (
+            <EntryCard key={entry.key} entry={entry} index={index} />
           ))}
         </div>
       </section>
 
-      <section id="capabilities" className="relative z-10 mx-auto max-w-6xl px-6 pb-14">
-        <h2 className="font-mono text-[10px] uppercase tracking-[0.3em] text-mist-600">capabilities</h2>
-        <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <section id="capabilities" className="relative z-10 mx-auto max-w-7xl px-5 pb-16 lg:px-8">
+        <SectionTitle index="02" en="operational capabilities" zh="能力矩阵" aside="从靶标编排到复盘归档，一条链闭环" />
+        <div className="mt-5 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {portal.capabilities.map((capability, index) => (
-            <article key={capability.title} className="group rounded-2xl border border-line bg-ink-900/60 p-5 transition-colors hover:border-cyber-500/40">
-              <span className="font-mono text-[11px] text-cyber-400/80">{String(index + 1).padStart(2, "0")}</span>
-              <h3 className="mt-3 text-sm font-semibold text-mist-100">{capability.title}</h3>
-              <p className="mt-2 text-xs leading-6 text-mist-500">{capability.description}</p>
+            <article
+              key={capability.title}
+              className="group hud-panel-soft relative overflow-hidden p-5 transition-colors hover:border-cyber-400/35"
+            >
+              <div className="flex items-start justify-between">
+                <span className="hud-readout text-3xl font-semibold text-cyber-400/25 transition-colors group-hover:text-cyber-400/45">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <span className="font-mono text-[8px] uppercase tracking-[0.2em] text-mist-600">cap / {String(index + 1).padStart(2, "0")}</span>
+              </div>
+              <h3 className="mt-3 text-sm font-semibold tracking-wide text-mist-100">{capability.title}</h3>
+              <p className="mt-2 text-[11px] leading-6 text-mist-500">{capability.description}</p>
+              <div className="mt-4 h-px w-full bg-gradient-to-r from-cyber-400/30 to-transparent" />
             </article>
           ))}
         </div>
       </section>
 
-      <section id="domains" className="relative z-10 mx-auto max-w-6xl px-6 pb-14">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="font-mono text-[10px] uppercase tracking-[0.3em] text-mist-600">knowledge matrix K1–K10</h2>
-            <p className="mt-2 text-sm text-mist-300">十个知识域覆盖 Web、API、身份、主机、网络、容器、数据、供应链、检测与应急取证。</p>
-          </div>
-          <span className="font-mono text-[10px] text-mist-600">点击知识域过滤场景目录</span>
-        </div>
+      <section id="domains" className="relative z-10 mx-auto max-w-7xl px-5 pb-16 lg:px-8">
+        <SectionTitle
+          index="03"
+          en="knowledge matrix K1–K10"
+          zh="知识域作战矩阵"
+          aside="点击知识域过滤场景目录；覆盖 Web、API、身份、主机、网络、容器、数据、供应链、检测与取证"
+        />
         <div className="mt-5">
           <DomainMatrix
             values={domainCounts}
@@ -301,37 +373,35 @@ export default function PortalPage() {
         </div>
       </section>
 
-      <section id="catalog" className="relative z-10 mx-auto max-w-6xl px-6 pb-14">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 className="font-mono text-[10px] uppercase tracking-[0.3em] text-mist-600">desensitized catalog</h2>
-            <p className="mt-2 text-sm text-mist-300">公开目录仅展示知识域与难度分布，不暴露靶标、镜像与攻击路径。</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {typeFilters.map((item) => (
-              <button
-                key={item.key}
-                onClick={() => setTypeFilter(item.key)}
-                className={cn(
-                  "rounded-lg border px-3 py-1.5 text-xs transition-colors",
-                  typeFilter === item.key
-                    ? "border-cyber-500/50 bg-cyber-500/10 text-cyber-300"
-                    : "border-line text-mist-400 hover:text-mist-100",
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+      <section id="catalog" className="relative z-10 mx-auto max-w-7xl px-5 pb-16 lg:px-8">
+        <SectionTitle
+          index="04"
+          en="desensitized catalog"
+          zh="脱敏场景目录"
+          aside="公开目录仅展示知识域与难度分布，不暴露靶标、镜像与攻击路径"
+        />
+        <div className="mt-5 flex flex-wrap items-center gap-2 border-y border-cyber-400/10 py-3">
+          {typeFilters.map((item) => (
+            <button
+              key={item.key}
+              onClick={() => setTypeFilter(item.key)}
+              className={cn(
+                "border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors",
+                typeFilter === item.key
+                  ? "border-cyber-400/50 bg-cyber-500/10 text-cyber-300"
+                  : "border-line text-mist-500 hover:border-line-strong hover:text-mist-100",
+              )}
+            >
+              {item.label}
+            </button>
+          ))}
+          <span className="mx-1 h-4 w-px bg-line-strong" />
           {depthFilters.map((item) => (
             <button
               key={item.key}
               onClick={() => setDepthFilter(item.key)}
               className={cn(
-                "rounded-md border px-2.5 py-1 font-mono text-[10px] transition-colors",
+                "border px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.1em] transition-colors",
                 depthFilter === item.key ? "border-jade-400/40 bg-jade-400/10 text-jade-400" : "border-line text-mist-500 hover:text-mist-200",
               )}
             >
@@ -341,55 +411,63 @@ export default function PortalPage() {
           {domainFilter ? (
             <button
               onClick={() => setDomainFilter(null)}
-              className="rounded-md border border-rose-400/40 bg-rose-400/10 px-2.5 py-1 font-mono text-[10px] text-rose-400"
+              className="border border-rose-400/40 bg-rose-400/10 px-2.5 py-1 font-mono text-[9px] uppercase text-rose-400"
             >
               {domainFilter} {selectedDomain?.short} ×
             </button>
           ) : null}
-          <span className="ml-auto font-mono text-[10px] text-mist-600">
+          <span className="ml-auto font-mono text-[9px] tracking-wide text-mist-600">
             {visibleScenes.length} / {scenes?.total ?? 0} 个脱敏条目
           </span>
         </div>
 
         <div className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {visibleScenes.map((scene) => (
-            <article key={scene.id} className="group flex flex-col rounded-xl border border-line bg-ink-900/70 p-4 transition-colors hover:border-cyber-500/35">
+            <article
+              key={scene.id}
+              className="group hud-panel-soft relative flex flex-col overflow-hidden p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-cyber-400/35"
+            >
+              <span className={cn("absolute left-0 top-0 h-full w-px", scene.type === "IR" ? "bg-amber-400/60" : scene.type === "CHAIN" ? "bg-cyber-400/60" : "bg-jade-400/60")} />
               <div className="flex items-center justify-between">
-                <span className="font-mono text-[11px] text-mist-600">{scene.id}</span>
+                <span className="font-mono text-[9px] tracking-[0.18em] text-mist-600">{scene.id}</span>
                 <Badge tone={scene.type === "IR" ? "amber" : scene.type === "CHAIN" ? "cyan" : "jade"}>{scene.typeLabel}</Badge>
               </div>
-              <h3 className="mt-3 text-sm font-medium text-mist-100">{scene.title}</h3>
-              <p className="mt-1.5 flex-1 text-xs leading-5 text-mist-500">{scene.summary}</p>
-              <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-[11px] text-mist-600">
+              <h3 className="mt-3 text-[13px] font-medium tracking-wide text-mist-100">{scene.title}</h3>
+              <p className="mt-1.5 flex-1 text-[11px] leading-5 text-mist-500">{scene.summary}</p>
+              <div className="mt-4 flex items-center justify-between border-t border-cyber-400/10 pt-3 font-mono text-[9px] text-mist-600">
                 <span>{scene.domainLabel}</span>
-                <span className="font-mono text-cyber-300/80">{scene.depth} · {scene.depthLabel}</span>
+                <span className="text-cyber-300/80">{scene.depth} · {scene.depthLabel}</span>
               </div>
-              <Link to="/login" className="mt-3 font-mono text-[10px] text-mist-600 transition-colors hover:text-cyber-300">
-                登录后查看靶标拓扑与技能点 →
-              </Link>
+              <div className="mt-3 flex items-center justify-between">
+                <Link to="/login" className="font-mono text-[9px] uppercase tracking-[0.08em] text-mist-600 transition-colors hover:text-cyber-300">
+                  登录后查看拓扑 →
+                </Link>
+                <span className="font-mono text-[8px] text-mist-600/60">CLASSIFIED / PUBLIC SUMMARY</span>
+              </div>
             </article>
           ))}
           {visibleScenes.length === 0 ? (
-            <p className="col-span-full rounded-xl border border-dashed border-line-strong px-6 py-10 text-center text-xs text-mist-600">
+            <p className="col-span-full border border-dashed border-line-strong px-6 py-12 text-center font-mono text-[11px] text-mist-600">
               当前筛选条件下暂无可展示的脱敏条目。
             </p>
           ) : null}
         </div>
       </section>
 
-      <section id="compliance" className="relative z-10 mx-auto max-w-6xl px-6 pb-16">
-        <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
-          <div className="rounded-2xl border border-line bg-ink-900/70 p-6">
+      <section id="compliance" className="relative z-10 mx-auto max-w-7xl px-5 pb-20 lg:px-8">
+        <SectionTitle index="05" en="rules of engagement" zh="合规声明" aside="授权即边界；所有动作可追溯、可审计、可封存" />
+        <div className="mt-5 grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
+          <div className="hud-panel hud-corners p-6">
             <div className="flex items-center justify-between">
-              <h2 className="font-mono text-[10px] uppercase tracking-[0.3em] text-mist-600">compliance</h2>
-              <span className="rounded-full border border-jade-400/30 bg-jade-400/10 px-2 py-0.5 font-mono text-[9px] text-jade-400">
+              <span className="hud-kicker">compliance directive</span>
+              <span className="border border-jade-400/30 bg-jade-400/10 px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-jade-400">
                 授权即边界
               </span>
             </div>
-            <ul className="mt-4 space-y-3">
+            <ul className="mt-5 space-y-3">
               {portal.compliance.map((item, index) => (
-                <li key={item} className="flex gap-3 text-xs leading-6 text-mist-300">
-                  <span className="mt-0.5 font-mono text-[10px] text-cyber-400/70">{String(index + 1).padStart(2, "0")}</span>
+                <li key={item} className="flex gap-4 border-b border-cyber-400/[0.07] pb-3 text-[11px] leading-6 text-mist-300 last:border-0">
+                  <span className="font-mono text-[9px] text-cyber-400/60">R-{String(index + 1).padStart(2, "0")}</span>
                   <span>{item}</span>
                 </li>
               ))}
@@ -397,33 +475,44 @@ export default function PortalPage() {
           </div>
 
           <div className="space-y-3">
-            <div className="rounded-2xl border border-line bg-ink-900/70 p-5">
-              <h3 className="text-sm font-semibold text-mist-100">演练档案归档</h3>
-              <p className="mt-2 text-xs leading-6 text-mist-500">
+            <div className="hud-panel p-5">
+              <p className="hud-kicker">archive protocol</p>
+              <h3 className="mt-2 text-sm font-semibold text-mist-100">演练档案归档</h3>
+              <p className="mt-2 text-[11px] leading-6 text-mist-500">
                 每次演练结束后生成归档编号 <span className="font-mono text-cyber-300">HYSL-AR-YYYYMMDD-NNN</span>，汇总加权得分、时间线、K1–K10 覆盖与四段式报告，支持 HTML / PDF 导出。
               </p>
             </div>
-            <div className="rounded-2xl border border-line bg-ink-900/70 p-5">
-              <h3 className="text-sm font-semibold text-mist-100">职责分离</h3>
-              <p className="mt-2 text-xs leading-6 text-mist-500">
+            <div className="hud-panel p-5">
+              <p className="hud-kicker">separation of duties</p>
+              <h3 className="mt-2 text-sm font-semibold text-mist-100">职责分离</h3>
+              <p className="mt-2 text-[11px] leading-6 text-mist-500">
                 办赛（负责人）、执裁（审计员）、平台运维（管理员）与观察者互不越权；管理员不具备授权签署与演练指挥能力。
               </p>
+            </div>
+            <div className="hud-panel border-cyber-400/25 p-4">
+              <div className="flex items-center justify-between font-mono text-[9px] uppercase tracking-[0.18em] text-mist-600">
+                <span>audit seal</span>
+                <span className="text-jade-400">verified</span>
+              </div>
+              <div className="stamp mt-3 inline-block px-3 py-1.5 font-mono text-[10px] tracking-[0.14em]">
+                HYSL · RANGE CONTROL · {PLATFORM_VERSION}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      <footer className="relative z-10 border-t border-line px-6 py-8">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4">
+      <footer className="relative z-10 border-t border-cyber-400/15 px-5 py-8 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-sm text-mist-300">{BRAND.nameZh} · {BRAND.nameEn}</p>
-            <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.2em] text-mist-600">
+            <p className="text-sm tracking-wide text-mist-300">{BRAND.nameZh} · {BRAND.nameEn}</p>
+            <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.22em] text-mist-600">
               {BRAND.shortZh} / {BRAND.shortEn} · {BRAND.slogan}
             </p>
           </div>
-          <div className="text-right font-mono text-[10px] leading-5 text-mist-600">
+          <div className="text-right font-mono text-[9px] uppercase leading-5 tracking-[0.14em] text-mist-600">
             <p>{BRAND.vendor} · {PLATFORM_VERSION}</p>
-            <p>authorized environment / audit trail enabled</p>
+            <p className="text-jade-400/60">authorized environment / audit trail enabled</p>
           </div>
         </div>
       </footer>

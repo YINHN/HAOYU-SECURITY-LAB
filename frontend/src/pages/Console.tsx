@@ -268,15 +268,18 @@ export default function ConsolePage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-mist-600">range console</p>
-          <h1 className="mt-2 text-2xl font-semibold text-mist-100">靶场控制台</h1>
-          <p className="mt-1 text-xs text-mist-500">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-cyber-400/15 pb-5">
+        <div className="animate-rise">
+          <div className="flex items-center gap-3">
+            <span className="h-px w-10 bg-cyber-400/70" />
+            <p className="hud-kicker">range control / 演练大厅</p>
+          </div>
+          <h1 className="title-gradient mt-3 text-[clamp(1.8rem,3.2vw,2.6rem)] font-bold tracking-[0.02em]">靶场控制台</h1>
+          <p className="mt-1.5 font-mono text-[10px] tracking-[0.08em] text-mist-600">
             {user?.displayName} · {user?.roleLabel} · 开局与操作均受授权书约束并全量留痕
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-1.5">
           {[
             { key: "range" as const, label: "演练与实例" },
             { key: "authz" as const, label: "授权书" },
@@ -285,10 +288,10 @@ export default function ConsolePage() {
               key={item.key}
               onClick={() => setTab(item.key)}
               className={cn(
-                "rounded-lg border px-3 py-2 text-xs transition-colors",
+                "border px-3.5 py-2 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors",
                 tab === item.key
-                  ? "border-cyber-500/50 bg-cyber-500/10 text-cyber-300"
-                  : "border-line text-mist-400 hover:text-mist-100",
+                  ? "border-cyber-400/40 bg-cyber-500/10 text-cyber-300"
+                  : "border-line text-mist-500 hover:border-line-strong hover:text-mist-100",
               )}
             >
               {item.label}
@@ -360,7 +363,8 @@ export default function ConsolePage() {
             />
             <div className="grid gap-3 p-5 md:grid-cols-2 xl:grid-cols-3">
               {instances.map((instance) => (
-                <article key={instance.id} className="flex flex-col rounded-xl border border-line bg-ink-900/70 p-4">
+                <article key={instance.id} className="hud-panel-soft relative flex flex-col overflow-hidden p-4">
+                  <span className="absolute left-0 top-0 h-full w-px bg-cyber-400/50" />
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="text-sm font-medium text-mist-100">{instance.sceneKey}</p>
@@ -568,7 +572,8 @@ export default function ConsolePage() {
             <PanelHeader title="授权书" description="到期自动置为 expired 并强制销毁实例，不可续期。" />
             <div className="grid gap-3 p-5 md:grid-cols-2">
               {authorizations.map((item) => (
-                <article key={item.id} className="rounded-xl border border-line bg-ink-900/70 p-4">
+                <article key={item.id} className="hud-panel-soft relative overflow-hidden p-4">
+                  <span className={cn("absolute left-0 top-0 h-full w-px", item.effective ? "bg-jade-400/60" : "bg-amber-400/60")} />
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="text-sm font-medium text-mist-100">{item.title}</p>

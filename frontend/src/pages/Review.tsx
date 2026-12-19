@@ -214,18 +214,28 @@ export default function ReviewPage() {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <Link to="/console" className="font-mono text-[10px] uppercase tracking-[0.25em] text-mist-600 transition-colors hover:text-cyber-300">
-            ← 演练大厅 / 演练复盘
-          </Link>
-          <h1 className="mt-2 flex flex-wrap items-center gap-2 text-2xl font-semibold text-mist-100">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link to="/console" className="font-mono text-[10px] uppercase tracking-[0.22em] text-mist-500 transition-colors hover:text-cyber-300">
+          ← 演练大厅 / after action review
+        </Link>
+        <span className="border border-cyber-400/20 bg-cyber-500/[0.06] px-2 py-1 font-mono text-[9px] tracking-[0.12em] text-cyber-300/80">
+          {archive}
+        </span>
+      </div>
+
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-cyber-400/15 pb-5">
+        <div className="min-w-0 animate-rise">
+          <div className="flex items-center gap-3">
+            <span className="h-px w-10 bg-cyber-400/70" />
+            <span className="hud-kicker">after action review / 演练复盘</span>
+          </div>
+          <h1 className="title-gradient mt-3 flex flex-wrap items-center gap-2 text-[clamp(1.8rem,3.4vw,2.8rem)] font-bold leading-tight tracking-[0.02em]">
             {manifest?.name ?? instance.sceneKey}
             <Badge tone={statusTone(instance.status)}>{instanceStatusLabels[instance.status] ?? instance.status}</Badge>
-            {mode === "mock" ? <span className="rounded border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 font-mono text-[9px] text-amber-400">MOCK</span> : null}
+            {mode === "mock" ? <span className="border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 font-mono text-[9px] uppercase text-amber-400">mock</span> : null}
           </h1>
-          <p className="mt-1 font-mono text-[11px] text-mist-600">
-            {archive} · {instance.id.slice(0, 8)} · {user?.displayName}（{user?.roleLabel}）
+          <p className="mt-2 font-mono text-[10px] tracking-[0.08em] text-mist-600">
+            {instance.id.slice(0, 8)} · {user?.displayName}（{user?.roleLabel}） · ARCHIVE SEALED
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -266,20 +276,20 @@ export default function ReviewPage() {
 
       <div className="grid gap-4 xl:grid-cols-[0.95fr_1.05fr]">
         <Panel>
-          <PanelHeader title="加权得分环" description="按关卡 5 : 过程 3 : 报告 2 折算为 100 分制达成度，原始总分保留平台口径。" />
+          <PanelHeader title="加权得分环" code="WEIGHTED" description="按关卡 5 : 过程 3 : 报告 2 折算为 100 分制达成度，原始总分保留平台口径。" />
           <div className="flex flex-col items-center gap-5 p-5 sm:flex-row sm:items-center sm:justify-around">
-            <ScoreRing segments={summary.segments} weighted={summary.weighted} total={score?.total ?? 0} size={230} />
-            <div className="w-full max-w-[240px]">
+            <ScoreRing segments={summary.segments} weighted={summary.weighted} total={score?.total ?? 0} size={248} />
+            <div className="w-full max-w-[250px]">
               <RingLegend segments={summary.segments} />
-              <div className="mt-4 rounded-lg border border-line bg-ink-900/60 px-3 py-2 text-[10px] leading-5 text-mist-600">
-                提示扣分 <span className="font-mono text-amber-400">-{penalty}</span>（{hints.length} 次），已并入关卡分；报告分按复核分 / 100 × 20。
+              <div className="mt-4 border border-cyber-400/10 bg-[#02070d]/60 px-3 py-2 font-mono text-[9px] leading-5 text-mist-600">
+                提示扣分 <span className="text-amber-400">-{penalty}</span>（{hints.length} 次），已并入关卡分；报告分按复核分 / 100 × 20。
               </div>
             </div>
           </div>
         </Panel>
 
         <Panel>
-          <PanelHeader title="评分明细" description="公式：关卡分 × 深度系数 + 技能点覆盖 − 扣分 + 过程分 + 报告分。" />
+          <PanelHeader title="评分明细" code="BREAKDOWN" description="公式：关卡分 × 深度系数 + 技能点覆盖 − 扣分 + 过程分 + 报告分。" />
           <div className="grid gap-2 p-5 sm:grid-cols-3">
             {[
               { label: "关卡分", value: score?.levelScore ?? 0, hint: `${score?.detail.achievedObjectives?.length ?? 0} 个关卡达成` },
@@ -289,20 +299,20 @@ export default function ReviewPage() {
               { label: "过程分", value: score?.processScore ?? 0, hint: "上限 10" },
               { label: "报告分", value: score?.reportScore ?? 0, hint: "上限 20" },
             ].map((item) => (
-              <div key={item.label} className="rounded-lg border border-line bg-ink-900/60 px-3 py-2.5">
-                <p className="text-[10px] text-mist-600">{item.label}</p>
-                <p className="mt-1 font-mono text-lg text-mist-100">{item.value}</p>
-                <p className="mt-0.5 text-[10px] text-mist-600">{item.hint}</p>
+              <div key={item.label} className="border border-line bg-[#02070d]/60 px-3 py-2.5">
+                <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-mist-600">{item.label}</p>
+                <p className="hud-readout mt-1 text-lg text-mist-100">{item.value}</p>
+                <p className="mt-0.5 font-mono text-[9px] text-mist-600">{item.hint}</p>
               </div>
             ))}
           </div>
-          <div className="border-t border-line px-5 py-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="border-t border-cyber-400/10 px-5 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[9px]">
               <span className="text-mist-500">评分口径与明细随归档一并留存，封存后不可改写。</span>
-              <span className="font-mono text-mist-600">computed {formatDateTime(score?.computedAt)}</span>
+              <span className="text-mist-600">computed {formatDateTime(score?.computedAt)}</span>
             </div>
             {score?.sealedAt ? (
-              <p className="mt-2 rounded border border-jade-400/30 bg-jade-400/10 px-2 py-1 font-mono text-[10px] text-jade-400">
+              <p className="mt-2 border border-jade-400/30 bg-jade-400/10 px-2 py-1 font-mono text-[9px] text-jade-400">
                 评分已封存 · {formatDateTime(score.sealedAt)}
               </p>
             ) : null}
@@ -313,8 +323,9 @@ export default function ReviewPage() {
       <Panel>
         <PanelHeader
           title="K1–K10 覆盖矩阵"
+          code="COVERAGE"
           description="按场景声明的技能点与实际覆盖计算；已覆盖为实心，部分覆盖表示已声明但未达成。"
-          actions={<span className="font-mono text-[10px] text-mist-600">scene {manifest?.knowledgeDomain ?? "—"} · {manifest?.depth ?? "—"}</span>}
+          actions={<span className="font-mono text-[9px] uppercase tracking-[0.1em] text-mist-600">scene {manifest?.knowledgeDomain ?? "—"} · {manifest?.depth ?? "—"}</span>}
         />
         <div className="space-y-4 p-5">
           <DomainMatrix values={coverage} mode="coverage" />
@@ -322,9 +333,9 @@ export default function ReviewPage() {
             {(score?.detail.declaredSkillPoints ?? manifest?.skillPoints ?? []).map((skill) => {
               const covered = (score?.detail.coveredSkillPoints ?? []).includes(skill);
               return (
-                <div key={skill} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-ink-900/60 px-3 py-2">
-                  <span className="font-mono text-[11px] text-mist-300">{skill}</span>
-                  <span className={cn("font-mono text-[10px]", covered ? "text-jade-400" : "text-mist-600")}>
+                <div key={skill} className="flex items-center justify-between gap-2 border border-line bg-[#02070d]/60 px-3 py-2">
+                  <span className="font-mono text-[10px] text-mist-300">{skill}</span>
+                  <span className={cn("font-mono text-[9px]", covered ? "text-jade-400" : "text-mist-600")}>
                     {covered ? "已覆盖" : "未覆盖"} · {domainOfSkill(skill)}
                   </span>
                 </div>
@@ -337,6 +348,7 @@ export default function ReviewPage() {
       <Panel>
         <PanelHeader
           title="时间线回放"
+          code="TIMELINE"
           description="过程记录按发生顺序回放，覆盖浏览器终端与跳板机双通道。"
           actions={
             <div className="flex items-center gap-2">
@@ -346,7 +358,7 @@ export default function ReviewPage() {
               <select
                 value={speed}
                 onChange={(event) => setSpeed(Number(event.target.value))}
-                className="h-8 rounded-lg border border-line-strong bg-ink-900 px-2 text-xs text-mist-300"
+                className="h-8 rounded-none border border-line-strong bg-[#03080f] px-2 font-mono text-[10px] text-mist-300"
               >
                 <option value={1}>1×</option>
                 <option value={2}>2×</option>
@@ -368,14 +380,14 @@ export default function ReviewPage() {
               }}
               className="w-full accent-cyan-400"
             />
-            <div className="mt-1 flex justify-between font-mono text-[10px] text-mist-600">
+            <div className="mt-1 flex justify-between font-mono text-[9px] text-mist-600">
               <span>{events[0] ? formatDateTime(events[0].occurredAt) : "—"}</span>
               <span>
                 {events.length === 0 ? 0 : cursor + 1} / {events.length}
               </span>
               <span>{events[events.length - 1] ? formatDateTime(events[events.length - 1].occurredAt) : "—"}</span>
             </div>
-            <div className="mt-3 max-h-[220px] space-y-1 overflow-auto pr-1">
+            <div className="mt-3 max-h-[230px] space-y-1 overflow-auto pr-1">
               {events.map((event, index) => (
                 <button
                   key={event.id}
@@ -384,48 +396,48 @@ export default function ReviewPage() {
                     setCursor(index);
                   }}
                   className={cn(
-                    "flex w-full items-center gap-3 rounded-lg border px-2.5 py-1.5 text-left transition-colors",
-                    index === cursor ? "border-cyber-500/50 bg-cyber-500/10" : "border-transparent hover:bg-ink-800/60",
+                    "flex w-full items-center gap-3 border px-2.5 py-1.5 text-left transition-colors",
+                    index === cursor ? "border-cyber-400/40 bg-cyber-500/[0.08]" : "border-transparent hover:bg-ink-800/60",
                   )}
                 >
-                  <span className="w-14 shrink-0 font-mono text-[9px] text-mist-600">{formatDateTime(event.occurredAt).slice(11)}</span>
+                  <span className="w-14 shrink-0 font-mono text-[8px] text-mist-600">{formatDateTime(event.occurredAt).slice(11)}</span>
                   <span
                     className={cn(
-                      "shrink-0 rounded px-1 py-0.5 font-mono text-[9px]",
-                      event.channel === "jumpbox" ? "bg-amber-400/10 text-amber-400" : "bg-cyber-500/10 text-cyber-300",
+                      "shrink-0 border px-1 py-0.5 font-mono text-[8px]",
+                      event.channel === "jumpbox" ? "border-amber-400/25 bg-amber-400/10 text-amber-400" : "border-cyber-400/25 bg-cyber-500/10 text-cyber-300",
                     )}
                   >
                     {event.channel === "jumpbox" ? "JUMP" : "WEB"}
                   </span>
-                  <span className="truncate text-[11px] text-mist-300">{processKindLabel(event.kind)}</span>
+                  <span className="truncate text-[10px] text-mist-300">{processKindLabel(event.kind)}</span>
                 </button>
               ))}
-              {events.length === 0 ? <p className="px-2 text-xs text-mist-600">暂无可回放的过程记录。</p> : null}
+              {events.length === 0 ? <p className="px-2 font-mono text-[10px] text-mist-600">暂无可回放的过程记录。</p> : null}
             </div>
           </div>
 
-          <div className="rounded-xl border border-line bg-ink-900/60 p-4">
+          <div className="border border-cyber-400/15 bg-[#02070d]/70 p-4">
             {currentEvent ? (
               <>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-cyber-300">{processKindLabel(currentEvent.kind)}</span>
-                  <span className="font-mono text-[10px] text-mist-600">#{currentEvent.id}</span>
+                  <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-cyber-300">{processKindLabel(currentEvent.kind)}</span>
+                  <span className="font-mono text-[9px] text-mist-600">#{currentEvent.id}</span>
                 </div>
-                <p className="mt-2 font-mono text-[11px] text-mist-400">{formatDateTime(currentEvent.occurredAt)}</p>
-                <p className="mt-1 text-[11px] text-mist-500">
+                <p className="mt-2 font-mono text-[10px] text-mist-400">{formatDateTime(currentEvent.occurredAt)}</p>
+                <p className="mt-1 font-mono text-[9px] text-mist-500">
                   通道 {currentEvent.channel === "jumpbox" ? "跳板机 SSH" : "浏览器终端"} · 记录 {currentEvent.id}
                 </p>
                 {currentEvent.payload.command ? (
-                  <pre className="mt-3 overflow-auto rounded-lg border border-line bg-ink-950 px-3 py-2 font-mono text-[11px] leading-5 text-jade-400">
+                  <pre className="mt-3 overflow-auto border border-cyber-400/10 bg-[#010407] px-3 py-2 font-mono text-[10px] leading-5 text-jade-400">
                     $ {String(currentEvent.payload.command)}
                   </pre>
                 ) : null}
-                <pre className="mt-3 max-h-[180px] overflow-auto rounded-lg border border-line bg-ink-950 px-3 py-2 font-mono text-[10px] leading-5 text-mist-400">
+                <pre className="mt-3 max-h-[180px] overflow-auto border border-line bg-[#010407] px-3 py-2 font-mono text-[9px] leading-5 text-mist-400">
                   {JSON.stringify(currentEvent.payload, null, 2)}
                 </pre>
               </>
             ) : (
-              <p className="text-xs text-mist-600">选择左侧记录查看详情。</p>
+              <p className="font-mono text-[10px] text-mist-600">选择左侧记录查看详情。</p>
             )}
           </div>
         </div>
@@ -434,6 +446,7 @@ export default function ReviewPage() {
       <Panel>
         <PanelHeader
           title="四段式演练报告"
+          code="REPORT"
           description="攻击路径、关键证据、修复方案、复盘总结四段不可缺失；提交后由演练负责人复核给分。"
           actions={
             can("report:submit") ? (
@@ -447,16 +460,19 @@ export default function ReviewPage() {
           }
         />
         <div className="grid gap-4 p-5 lg:grid-cols-2">
-          {REPORT_SECTIONS.map((section) => (
-            <div key={section.key} className="rounded-xl border border-line bg-ink-900/60 p-4">
+          {REPORT_SECTIONS.map((section, index) => (
+            <div key={section.key} className="border border-cyber-400/10 bg-[#02070d]/60 p-4">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-mist-100">{section.title}</p>
-                <span className="font-mono text-[10px] text-mist-600">{String(report[section.key] ?? "").length} 字</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[9px] text-cyber-400/50">0{index + 1}</span>
+                  <p className="text-[11px] font-medium text-mist-100">{section.title}</p>
+                </div>
+                <span className="font-mono text-[9px] text-mist-600">{String(report[section.key] ?? "").length} 字</span>
               </div>
-              <p className="mt-1 text-[10px] leading-5 text-mist-600">{section.hint}</p>
+              <p className="mt-1 text-[9px] leading-5 text-mist-600">{section.hint}</p>
               <textarea
                 className={cn(
-                  "mt-3 min-h-[150px] w-full rounded-lg border border-line-strong bg-ink-950 px-3 py-2 text-xs leading-6 text-mist-200 outline-none focus:border-cyber-500/60",
+                  "mt-3 min-h-[150px] w-full rounded-none border border-line-strong bg-[#010407] px-3 py-2 text-[11px] leading-6 text-mist-200 outline-none focus:border-cyber-400/60",
                   !can("report:submit") && "cursor-not-allowed opacity-70",
                 )}
                 value={String(report[section.key] ?? "")}
@@ -475,6 +491,7 @@ export default function ReviewPage() {
       <Panel className="print-report">
         <PanelHeader
           title="末页 · 签章区"
+          code="SIGN-OFF"
           description="签章随报告归档；归档编号一经生成即固定，用于审计检索。"
           actions={<Badge tone="jade">archive</Badge>}
         />
@@ -512,11 +529,12 @@ export default function ReviewPage() {
                 }
               />
             </Field>
-            <div className="rounded-xl border border-line bg-ink-900/70 p-4">
-              <p className="text-[10px] text-mist-600">演练负责人复核</p>
-              <p className="mt-1 text-sm text-mist-100">{score?.detail.reportReviewed ? "已复核" : "待复核"}</p>
-              <p className="mt-1 font-mono text-[10px] text-mist-600">
-                报告分 {score?.reportScore.toFixed(2) ?? "0.00"} / 20
+            <div className="border border-cyber-400/15 bg-[#02070d]/70 p-4">
+              <p className="hud-kicker text-cyber-400/40">reviewer</p>
+              <p className="mt-1.5 text-sm text-mist-100">演练负责人复核</p>
+              <p className="mt-1 font-mono text-[9px] text-mist-600">{score?.detail.reportReviewed ? "已复核" : "待复核"}</p>
+              <p className="mt-2 font-mono text-[10px] text-mist-500">
+                报告分 <span className="text-cyber-300">{score?.reportScore.toFixed(2) ?? "0.00"}</span> / 20
               </p>
               {can("report:review") ? (
                 <div className="mt-3 flex items-end gap-2">
@@ -532,33 +550,40 @@ export default function ReviewPage() {
                 </div>
               ) : null}
             </div>
-            <div className="rounded-xl border border-line bg-ink-900/70 p-4">
-              <p className="text-[10px] text-mist-600">合规审计员见证</p>
-              <p className="mt-1 text-sm text-mist-100">审计链只读</p>
-              <p className="mt-1 font-mono text-[10px] text-mist-600">归档编号 {archive}</p>
-              <p className="mt-1 font-mono text-[10px] text-mist-600">
-                签名时间 {formatDateTime(report.signature?.signedAt)}
-              </p>
+            <div className="border border-cyber-400/15 bg-[#02070d]/70 p-4">
+              <p className="hud-kicker text-cyber-400/40">witness</p>
+              <p className="mt-1.5 text-sm text-mist-100">合规审计员见证</p>
+              <p className="mt-1 font-mono text-[9px] text-jade-400">审计链只读</p>
+              <p className="mt-2 break-all font-mono text-[9px] text-mist-600">归档编号 {archive}</p>
+              <p className="mt-1 font-mono text-[9px] text-mist-600">签名时间 {formatDateTime(report.signature?.signedAt)}</p>
             </div>
           </div>
 
-          <div className="rounded-xl border border-cyber-500/30 bg-cyber-500/5 p-4">
-            <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-cyber-300">archive stamp</p>
-            <p className="mt-3 font-mono text-xl text-mist-100">{archive}</p>
-            <div className="mt-3 space-y-1 font-mono text-[10px] leading-5 text-mist-500">
-              <p>场景 {manifest?.name ?? instance.sceneKey}</p>
-              <p>知识域 {manifest?.knowledgeDomain ?? "—"} / 深度 {manifest?.depth ?? "—"}</p>
-              <p>实例 {instance.id.slice(0, 8)} · 用时 {formatClock(elapsed)}</p>
-              <p>评分 {score ? score.total.toFixed(2) : "—"} · 加权 {summary.weighted.toFixed(1)}</p>
-            </div>
-            <div className="mt-4 border-t border-cyber-500/20 pt-3 text-[10px] leading-5 text-mist-600">
-              本页与报告四段合并归档；导出 HTML / PDF 时包含编号、得分、覆盖矩阵与签章。
+          <div className="relative overflow-hidden border border-cyber-400/30 bg-[#02070d]/80 p-4">
+            <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(61,240,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(61,240,255,0.04)_1px,transparent_1px)] bg-[size:24px_24px]" />
+            <div className="relative">
+              <p className="hud-kicker text-cyber-400/50">archive stamp</p>
+              <p className="hud-readout mt-2 text-xl text-mist-100">{archive}</p>
+              <div className="mt-3 space-y-1 font-mono text-[9px] leading-5 text-mist-500">
+                <p>场景 {manifest?.name ?? instance.sceneKey}</p>
+                <p>知识域 {manifest?.knowledgeDomain ?? "—"} / 深度 {manifest?.depth ?? "—"}</p>
+                <p>实例 {instance.id.slice(0, 8)} · 用时 {formatClock(elapsed)}</p>
+                <p>评分 {score ? score.total.toFixed(2) : "—"} · 加权 {summary.weighted.toFixed(1)}</p>
+              </div>
+              <div className="stamp mt-4 inline-block px-3 py-2 font-mono text-[10px] leading-4 tracking-[0.12em]">
+                浩宇攻防实验室
+                <br />
+                RANGE CONTROL / ARCHIVED
+              </div>
+              <p className="mt-3 text-[9px] leading-5 text-mist-600">
+                本页与报告四段合并归档；导出 HTML / PDF 时包含编号、得分、覆盖矩阵与签章。
+              </p>
             </div>
           </div>
         </div>
       </Panel>
 
-      <p className="text-center font-mono text-[10px] leading-5 text-mist-600">
+      <p className="text-center font-mono text-[9px] uppercase leading-5 tracking-[0.14em] text-mist-600">
         归档编号规则 HYSL-AR-YYYYMMDD-NNN · 审计日志仅追加 · 评分封存后不可改写
       </p>
     </div>
