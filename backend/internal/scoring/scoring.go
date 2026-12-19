@@ -38,6 +38,8 @@ type Input struct {
 	Objectives           []ObjectiveResult
 	DeclaredSkillPoints  []string
 	ProhibitedViolations int
+	HintUsages           int
+	HintPenalty          float64
 	ExtraDeduction       float64
 	Process              ProcessInput
 	ReportScore          *float64 // 报告复核分 0-100，未复核为空
@@ -57,12 +59,12 @@ type Output struct {
 
 // 过程分内部权重：操作密度 50%、通道覆盖 30%、时效 20%。
 const (
-	processDensityWeight  = 0.5
-	processChannelWeight  = 0.3
+	processDensityWeight    = 0.5
+	processChannelWeight    = 0.3
 	processTimelinessWeight = 0.2
-	densitySaturation     = 40 // 40 条以上过程记录记满
-	timelyThreshold       = 90 * time.Minute
-	fullTimelinessWindow  = 4 * time.Hour
+	densitySaturation       = 40 // 40 条以上过程记录记满
+	timelyThreshold         = 90 * time.Minute
+	fullTimelinessWindow    = 4 * time.Hour
 )
 
 // Compute 计算评分明细，结果保留两位小数。
@@ -100,7 +102,7 @@ func Compute(cfg Config, in Input) Output {
 	}
 	skillCoverage := round2(coverageRatio * cfg.SkillCoverageWeight)
 
-	deductions := round2(float64(in.ProhibitedViolations)*cfg.ProhibitedPenalty + in.ExtraDeduction)
+	deductions := round2(float64(in.ProhibitedViolations)*cfg.ProhibitedPenalty + in.HintPenalty + in.ExtraDeduction)
 	processScore := round2(processScore(cfg.ProcessMax, in.Process))
 
 	reportScore := 0.0
@@ -130,16 +132,18 @@ func Compute(cfg Config, in Input) Output {
 		ReportScore:      reportScore,
 		Total:            total,
 		Detail: map[string]any{
-			"formula":             "关卡分 × 深度系数 + 技能点覆盖 − 扣分 + 过程分 + 报告分",
-			"depth":               in.Depth,
-			"achievedObjectives":  achievedKeys(in.Objectives),
-			"coveredSkillPoints":  coveredList,
-			"declaredSkillPoints": in.DeclaredSkillPoints,
-			"skillCoverageRatio":  round4(coverageRatio),
-			"processEvents":       in.Process.Events,
-			"processChannels":     in.Process.Channels,
+			"formula":              "关卡分 × 深度系数 + 技能点覆盖 − 扣分 + 过程分 + 报告分",
+			"depth":                in.Depth,
+			"achievedObjectives":   achievedKeys(in.Objectives),
+			"coveredSkillPoints":   coveredList,
+			"declaredSkillPoints":  in.DeclaredSkillPoints,
+			"skillCoverageRatio":   round4(coverageRatio),
+			"processEvents":        in.Process.Events,
+			"processChannels":      in.Process.Channels,
 			"prohibitedViolations": in.ProhibitedViolations,
-			"reportReviewed":      reportReviewed,
+			"hintUsages":           in.HintUsages,
+			"hintPenalty":          round2(in.HintPenalty),
+			"reportReviewed":       reportReviewed,
 		},
 	}
 }

@@ -159,7 +159,9 @@ type Objective struct {
 	Name           string    `json:"name"`
 	Points         int       `json:"points"`
 	SkillPoints    []string  `json:"skillPoints"`
-	FlagHash       string    `json:"-"`
+	// Hints 仅用于提示接口，不随场景详情对外暴露，避免观察者提前看到答案线索。
+	Hints    []string `json:"-"`
+	FlagHash string   `json:"-"`
 }
 
 // Exercise 是演练。
@@ -237,6 +239,18 @@ type Report struct {
 	HTMLPath    *string    `json:"-"`
 	PDFPath     *string    `json:"-"`
 	ExportedAt  *time.Time `json:"exportedAt,omitempty"`
+}
+
+// HintUsage 是关卡提示使用记录，用于过程留痕与扣分。
+type HintUsage struct {
+	ID          uuid.UUID `json:"id"`
+	InstanceID  uuid.UUID `json:"instanceId"`
+	ActorID     uuid.UUID `json:"actorId"`
+	ObjectiveID uuid.UUID `json:"objectiveId"`
+	Index       int       `json:"index"`
+	Text        string    `json:"text"`
+	Penalty     float64   `json:"penalty"`
+	UsedAt      time.Time `json:"usedAt"`
 }
 
 // Violation 是禁止行为违规记录，由演练负责人复核裁定。

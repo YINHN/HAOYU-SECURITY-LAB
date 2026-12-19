@@ -172,16 +172,27 @@ type contentRow struct {
 }
 
 // 报告正文固定为 FR-503 四段，导出时按此顺序渲染，避免 JSON 键序影响阅读。
-var contentOrder = []string{"summary", "attackPath", "evidence", "remediation"}
+// 首段兼容旧字段 summary 与新字段 scope，其余段落沿用前端既有 mock 字段。
+var contentSections = []struct {
+	Label string
+	Keys  []string
+}{
+	{Label: "目标与授权范围", Keys: []string{"scope", "summary"}},
+	{Label: "过程与攻击路径", Keys: []string{"attackPath"}},
+	{Label: "证据与影响", Keys: []string{"evidence"}},
+	{Label: "加固与复测建议", Keys: []string{"remediation"}},
+}
 
 var contentLabels = map[string]string{
-	"summary":     "目标与授权范围",
-	"attackPath":  "过程与攻击路径",
-	"evidence":    "证据与影响",
-	"remediation": "加固与复测建议",
-	"conclusion":  "结论",
-	"timeline":    "时间线",
-	"impact":      "影响范围",
+	"scope":         "目标与授权范围",
+	"summary":       "目标与授权范围",
+	"attackPath":    "过程与攻击路径",
+	"evidence":      "证据与影响",
+	"remediation":   "加固与复测建议",
+	"retrospective": "复盘总结",
+	"conclusion":    "结论",
+	"timeline":      "时间线",
+	"impact":        "影响范围",
 }
 
 func contentRows(raw json.RawMessage) []contentRow {
@@ -194,14 +205,22 @@ func contentRows(raw json.RawMessage) []contentRow {
 		return []contentRow{{Label: "原始内容", Value: trimmed}}
 	}
 	rows := make([]contentRow, 0, len(object))
-	seen := make(map[string]struct{}, len(contentOrder))
-	for _, key := range contentOrder {
-		value, ok := object[key]
-		if !ok {
-			continue
+	seen := make(map[string]struct{}, len(object))
+	for _, section := range contentSections {
+		chosen := ""
+		for _, key := range section.Keys {
+			if _, ok := object[key]; ok {
+				chosen = key
+				break
+			}
 		}
-		seen[key] = struct{}{}
-		rows = append(rows, contentRow{Label: contentLabels[key], Value: formatValue(value)})
+		// 同一段落的新旧字段都标记为已读，避免重复渲染。
+		for _, key := range section.Keys {
+			seen[key] = struct{}{}
+		}
+		if chosen != "" {
+			rows = append(rows, contentRow{Label: section.Label, Value: formatValue(object[chosen])})
+		}
 	}
 	keys := make([]string, 0, len(object))
 	for key := range object {

@@ -67,6 +67,21 @@ func TestComputeDeductionsAndFloor(t *testing.T) {
 	}
 }
 
+func TestHintPenaltyIncludedInDeductions(t *testing.T) {
+	out := Compute(testConfig(), Input{
+		Depth:                "L1",
+		ProhibitedViolations: 1,
+		HintUsages:           2,
+		HintPenalty:          4,
+	})
+	if out.Deductions != 9 {
+		t.Fatalf("扣分 = %v, want 9（违规 5 + 提示 4）", out.Deductions)
+	}
+	if out.Detail["hintUsages"] != 2 || out.Detail["hintPenalty"] != 4.0 {
+		t.Fatalf("扣分明细缺少提示口径: %+v", out.Detail)
+	}
+}
+
 func TestComputeUnknownDepthFallsBack(t *testing.T) {
 	out := Compute(testConfig(), Input{Depth: "L9", Objectives: []ObjectiveResult{{Points: 10, Achieved: true}}})
 	if out.DepthCoefficient != 1 {

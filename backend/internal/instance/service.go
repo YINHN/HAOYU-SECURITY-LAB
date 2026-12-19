@@ -505,6 +505,11 @@ func (s *Service) computeFor(ctx context.Context, item *store.Instance, subjectI
 		return nil, err
 	}
 
+	hintUsages, hintPenalty, err := s.db.HintStatsFor(ctx, item.ID, subjectID)
+	if err != nil {
+		return nil, err
+	}
+
 	stats, err := s.db.ProcessStatsFor(ctx, item.ID, subjectID)
 	if err != nil {
 		return nil, err
@@ -532,6 +537,8 @@ func (s *Service) computeFor(ctx context.Context, item *store.Instance, subjectI
 		Objectives:           results,
 		DeclaredSkillPoints:  manifest.SkillPoints,
 		ProhibitedViolations: violations,
+		HintUsages:           hintUsages,
+		HintPenalty:          hintPenalty,
 		Process:              processInput,
 		ReportScore:          reportScore,
 	})

@@ -126,7 +126,8 @@ func (s *Service) loadReportInstance(ctx context.Context, actor auth.Principal, 
 		}
 		return nil, err
 	}
-	if item.OwnerID != actor.UserID && !actor.Can(auth.PermReportReview) && !actor.Can(auth.PermScoreAll) {
+	// 本人、负责人（report:review）、审计员/管理员（report:export）可读；观察者无任何报告权限。
+	if item.OwnerID != actor.UserID && !actor.Can(auth.PermReportReview) && !actor.Can(auth.PermReportExport) {
 		return nil, httpx.New(httpx.CodeAuthForbidden, nil)
 	}
 	return item, nil

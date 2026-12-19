@@ -45,7 +45,7 @@ func (db *DB) ListSubmissions(ctx context.Context, instanceID, actorID uuid.UUID
 
 // ObjectivesByVersion 返回版本下全部关卡。
 func (db *DB) ObjectivesByVersion(ctx context.Context, versionID uuid.UUID) ([]Objective, error) {
-	rows, err := db.pool.Query(ctx, `SELECT id, scene_version_id, key, name, points, skill_points, flag_hash
+	rows, err := db.pool.Query(ctx, `SELECT id, scene_version_id, key, name, points, skill_points, hints, flag_hash
 		FROM objectives WHERE scene_version_id = $1 ORDER BY key`, versionID)
 	if err != nil {
 		return nil, err
@@ -54,7 +54,7 @@ func (db *DB) ObjectivesByVersion(ctx context.Context, versionID uuid.UUID) ([]O
 	items := make([]Objective, 0, 8)
 	for rows.Next() {
 		var o Objective
-		if err := rows.Scan(&o.ID, &o.SceneVersionID, &o.Key, &o.Name, &o.Points, &o.SkillPoints, &o.FlagHash); err != nil {
+		if err := rows.Scan(&o.ID, &o.SceneVersionID, &o.Key, &o.Name, &o.Points, &o.SkillPoints, &o.Hints, &o.FlagHash); err != nil {
 			return nil, err
 		}
 		items = append(items, o)
@@ -65,9 +65,9 @@ func (db *DB) ObjectivesByVersion(ctx context.Context, versionID uuid.UUID) ([]O
 // ObjectiveByKey 按 key 查询关卡。
 func (db *DB) ObjectiveByKey(ctx context.Context, versionID uuid.UUID, key string) (*Objective, error) {
 	var o Objective
-	err := db.pool.QueryRow(ctx, `SELECT id, scene_version_id, key, name, points, skill_points, flag_hash
+	err := db.pool.QueryRow(ctx, `SELECT id, scene_version_id, key, name, points, skill_points, hints, flag_hash
 		FROM objectives WHERE scene_version_id = $1 AND key = $2`, versionID, key).
-		Scan(&o.ID, &o.SceneVersionID, &o.Key, &o.Name, &o.Points, &o.SkillPoints, &o.FlagHash)
+		Scan(&o.ID, &o.SceneVersionID, &o.Key, &o.Name, &o.Points, &o.SkillPoints, &o.Hints, &o.FlagHash)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
@@ -129,6 +129,55 @@ func (db *DB) UpdateReportArtifacts(ctx context.Context, reportID uuid.UUID, htm
 		SET html_path = $2, pdf_path = $3, exported_at = now()
 		WHERE id = $1
 		RETURNING `+reportColumns, reportID, htmlPath, pdfPath))
+}
+
+// InsertHintUsage 写入提示使用记录；同一实例、同一人、同一关卡、同一提示只扣一次分。
+func (db *DB) InsertHintUsage(ctx context.Context, h *HintUsage) (bool, error) {
+	if h.ID == uuid.Nil {
+		h.ID = uuid.New()
+	}
+	tag, err := db.pool.Exec(ctx, `INSERT INTO hint_usages (id, instance_id, actor_id, objective_id, hint_index, hint_text, penalty)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (instance_id, actor_id, objective_id, hint_index) DO NOTHING`,
+		h.ID, h.InstanceID, h.ActorID, h.ObjectiveID, h.Index, h.Text, h.Penalty)
+	if err != nil {
+		return false, err
+	}
+	if tag.RowsAffected() == 0 {
+		return false, nil
+	}
+	if err := db.pool.QueryRow(ctx, `SELECT used_at FROM hint_usages WHERE id = $1`, h.ID).Scan(&h.UsedAt); err != nil {
+		return true, err
+	}
+	return true, nil
+}
+
+// ListHintUsages 查询某人在实例上的提示使用记录。
+func (db *DB) ListHintUsages(ctx context.Context, instanceID, actorID uuid.UUID) ([]HintUsage, error) {
+	rows, err := db.pool.Query(ctx, `SELECT id, instance_id, actor_id, objective_id, hint_index, hint_text, penalty, used_at
+		FROM hint_usages WHERE instance_id = $1 AND actor_id = $2 ORDER BY used_at, hint_index`, instanceID, actorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]HintUsage, 0, 8)
+	for rows.Next() {
+		var h HintUsage
+		if err := rows.Scan(&h.ID, &h.InstanceID, &h.ActorID, &h.ObjectiveID, &h.Index, &h.Text, &h.Penalty, &h.UsedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, h)
+	}
+	return items, rows.Err()
+}
+
+// HintStatsFor 返回提示使用次数与累计扣分。
+func (db *DB) HintStatsFor(ctx context.Context, instanceID, actorID uuid.UUID) (int, float64, error) {
+	var count int
+	var penalty float64
+	err := db.pool.QueryRow(ctx, `SELECT count(*), COALESCE(sum(penalty), 0)
+		FROM hint_usages WHERE instance_id = $1 AND actor_id = $2`, instanceID, actorID).Scan(&count, &penalty)
+	return count, penalty, err
 }
 
 // InsertViolation 写入禁止行为违规记录。

@@ -118,7 +118,9 @@ type Objective struct {
 	Name        string   `yaml:"name" json:"name"`
 	Points      int      `yaml:"points" json:"points"`
 	SkillPoints []string `yaml:"skillPoints" json:"skillPoints"`
-	Flag        string   `yaml:"flag" json:"-"`
+	// Hints 为该关卡可逐步揭示的提示，随场景版本落库，不写入 manifest 快照。
+	Hints []string `yaml:"hints" json:"-"`
+	Flag  string   `yaml:"flag" json:"-"`
 }
 
 // Compliance 是场景侧合规声明。
@@ -263,6 +265,11 @@ func (m *Manifest) Validate() error {
 		}
 		if len(o.SkillPoints) == 0 {
 			add("%s.skillPoints 不能为空", prefix)
+		}
+		for j, hint := range o.Hints {
+			if strings.TrimSpace(hint) == "" {
+				add("%s.hints[%d] 不能为空", prefix, j)
+			}
 		}
 		if len(o.Flag) < 8 {
 			add("%s.flag 长度不足（≥8），且需唯一", prefix)

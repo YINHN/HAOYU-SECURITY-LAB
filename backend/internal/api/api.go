@@ -123,6 +123,8 @@ func (a *API) Router() http.Handler {
 		r.With(auth.Require(auth.PermSceneRead)).Post("/api/v1/instances/{id}/start", a.handleStartInstance)
 		r.With(auth.Require(auth.PermSceneRead)).Post("/api/v1/instances/{id}/destroy", a.handleDestroyInstance)
 		r.With(auth.Require(auth.PermInstanceCreate)).Post("/api/v1/instances/{id}/flags", a.handleSubmitFlag)
+		r.With(auth.Require(auth.PermInstanceCreate)).Get("/api/v1/instances/{id}/hints", a.handleListHints)
+		r.With(auth.Require(auth.PermInstanceCreate)).Post("/api/v1/instances/{id}/hints", a.handleUseHint)
 		r.With(auth.Require(auth.PermReportSubmit)).Post("/api/v1/instances/{id}/report", a.handleSubmitReport)
 		r.With(auth.Require(auth.PermReportExport)).Get("/api/v1/instances/{id}/report", a.handleGetReport)
 		r.With(auth.Require(auth.PermReportExport)).Post("/api/v1/instances/{id}/report/export", a.handleExportReport)

@@ -88,7 +88,7 @@ func (p *Publisher) Upload(ctx context.Context, r io.Reader, maxBytes int64, upl
 	for _, objective := range manifest.Objectives {
 		objectives = append(objectives, store.Objective{
 			Key: objective.Key, Name: objective.Name, Points: objective.Points,
-			SkillPoints: objective.SkillPoints,
+			SkillPoints: objective.SkillPoints, Hints: objective.Hints,
 			// 平台只保存答案哈希，明文 flag 仅存在于原始场景包内。
 			FlagHash: auth.HashFlag(objective.Key, objective.Flag),
 		})

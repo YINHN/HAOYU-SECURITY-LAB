@@ -98,7 +98,7 @@ func (db *DB) targetsByVersionIDs(ctx context.Context, ids []uuid.UUID) (map[uui
 }
 
 func (db *DB) objectivesByVersionIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID][]Objective, error) {
-	rows, err := db.pool.Query(ctx, `SELECT id, scene_version_id, key, name, points, skill_points, flag_hash
+	rows, err := db.pool.Query(ctx, `SELECT id, scene_version_id, key, name, points, skill_points, hints, flag_hash
 		FROM objectives WHERE scene_version_id = ANY($1) ORDER BY key`, ids)
 	if err != nil {
 		return nil, err
@@ -107,7 +107,7 @@ func (db *DB) objectivesByVersionIDs(ctx context.Context, ids []uuid.UUID) (map[
 	out := make(map[uuid.UUID][]Objective, len(ids))
 	for rows.Next() {
 		var o Objective
-		if err := rows.Scan(&o.ID, &o.SceneVersionID, &o.Key, &o.Name, &o.Points, &o.SkillPoints, &o.FlagHash); err != nil {
+		if err := rows.Scan(&o.ID, &o.SceneVersionID, &o.Key, &o.Name, &o.Points, &o.SkillPoints, &o.Hints, &o.FlagHash); err != nil {
 			return nil, err
 		}
 		out[o.SceneVersionID] = append(out[o.SceneVersionID], o)
@@ -194,9 +194,9 @@ func (db *DB) CreateSceneVersion(ctx context.Context, v *SceneVersion, targets [
 			if o.ID == uuid.Nil {
 				o.ID = uuid.New()
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO objectives (id, scene_version_id, key, name, points, skill_points, flag_hash)
-				VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-				o.ID, v.ID, o.Key, o.Name, o.Points, o.SkillPoints, o.FlagHash); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO objectives (id, scene_version_id, key, name, points, skill_points, hints, flag_hash)
+				VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, '{}'::text[]), $8)`,
+				o.ID, v.ID, o.Key, o.Name, o.Points, o.SkillPoints, o.Hints, o.FlagHash); err != nil {
 				return err
 			}
 		}

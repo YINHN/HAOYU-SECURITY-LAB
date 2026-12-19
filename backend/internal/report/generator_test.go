@@ -102,7 +102,7 @@ func TestFileBaseName(t *testing.T) {
 }
 
 func TestContentRows(t *testing.T) {
-	rows := contentRows(json.RawMessage(`{"remediation":"复测通过","summary":"授权范围内","nested":{"a":1},"evidence":"回显","attackPath":["侦察","利用"]}`))
+	rows := contentRows(json.RawMessage(`{"remediation":"复测通过","summary":"旧字段不重复","scope":"授权范围内","nested":{"a":1},"evidence":"回显","attackPath":["侦察","利用"]}`))
 	if len(rows) != 5 {
 		t.Fatalf("rows = %d", len(rows))
 	}
@@ -111,5 +111,8 @@ func TestContentRows(t *testing.T) {
 		if rows[i].Label != label {
 			t.Fatalf("第 %d 段标签 = %q，期望 %q: %+v", i, rows[i].Label, label, rows)
 		}
+	}
+	if rows[0].Value != "授权范围内" {
+		t.Fatalf("四段应按 scope 优先渲染: %+v", rows[0])
 	}
 }
