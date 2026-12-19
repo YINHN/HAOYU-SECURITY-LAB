@@ -466,7 +466,7 @@ export default function RangePage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        disabled={busy || !["uploaded", "trial", "gray"].includes(version.state)}
+                        disabled={busy || !["uploaded", "trial"].includes(version.state)}
                         onClick={() => setVersionAction({ version, action: "trial" })}
                       >
                         试跑
@@ -474,7 +474,7 @@ export default function RangePage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        disabled={busy || !["uploaded", "trial", "gray", "published"].includes(version.state)}
+                        disabled={busy || !["uploaded", "trial", "gray"].includes(version.state)}
                         onClick={() => {
                           setGrayPercent(version.grayPercent || 20);
                           setVersionAction({ version, action: "gray" });
@@ -484,7 +484,7 @@ export default function RangePage() {
                       </Button>
                       <Button
                         size="sm"
-                        disabled={busy || version.state === "published"}
+                        disabled={busy || !["uploaded", "trial", "gray"].includes(version.state)}
                         onClick={() => setVersionAction({ version, action: "publish" })}
                       >
                         上架
@@ -492,19 +492,22 @@ export default function RangePage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        disabled={busy || version.state !== "deprecated"}
+                        disabled={busy || version.state !== "deprecated" || !version.publishedAt}
+                        title={version.state === "deprecated" && !version.publishedAt ? "该版本未上架过，不能回滚" : undefined}
                         onClick={() => setVersionAction({ version, action: "rollback" })}
                       >
                         回滚
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        disabled={busy || version.state === "deprecated"}
-                        onClick={() => setVersionAction({ version, action: "deprecate" })}
-                      >
-                        下线
-                      </Button>
+                      {version.state === "published" || version.state === "gray" ? (
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          disabled={busy}
+                          onClick={() => setVersionAction({ version, action: "deprecate" })}
+                        >
+                          下线
+                        </Button>
+                      ) : null}
                     </div>
                   </div>
                 ))}

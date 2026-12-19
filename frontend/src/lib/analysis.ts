@@ -32,34 +32,7 @@ export function stageStates(stages: SceneStage[], objectiveCount: number, achiev
   });
 }
 
-// 提示扣分：每次提示固定扣分，计入复盘扣分明细（由负责人复核确认）。
-export const HINT_COST = 2;
-
-export type HintRecord = {
-  at: string;
-  text: string;
-  penalty: number;
-};
-
-const hintKey = (instanceId: string) => `hysl.hints.${instanceId}`;
-
-export function loadHints(instanceId: string): HintRecord[] {
-  try {
-    const raw = localStorage.getItem(hintKey(instanceId));
-    return raw ? (JSON.parse(raw) as HintRecord[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveHints(instanceId: string, hints: HintRecord[]) {
-  localStorage.setItem(hintKey(instanceId), JSON.stringify(hints));
-}
-
-export function hintPenalty(hints: HintRecord[]): number {
-  return hints.reduce((sum, item) => sum + item.penalty, 0);
-}
-
+// 提示扣分由服务端记录并在评分明细中回传（detail.hintPenalty），前端不再本地累计。
 export type RingSegment = {
   key: string;
   label: string;
@@ -79,7 +52,8 @@ export type RingSummary = {
 };
 
 // 加权得分环：关卡 5 : 过程 3 : 报告 2，按各项达成率折算为 0–100 的可比口径。
-export function ringSummary(sheet: ScoreSheet | null, manifest: SceneManifest | null, penalty: number): RingSummary {
+// 扣分（含提示扣分）直接使用服务端评分明细，避免前端重复扣减。
+export function ringSummary(sheet: ScoreSheet | null, manifest: SceneManifest | null): RingSummary {
   const objectiveMax = (manifest?.objectives ?? []).reduce((sum, item) => sum + item.points, 0);
   if (!sheet) {
     return {
@@ -89,15 +63,16 @@ export function ringSummary(sheet: ScoreSheet | null, manifest: SceneManifest | 
         { key: "process", label: "过程", weight: 3, ratio: 0, points: 0, max: 10, raw: 0 },
         { key: "report", label: "报告", weight: 2, ratio: 0, points: 0, max: 20, raw: 0 },
       ],
-      hintPenalty: penalty,
+      hintPenalty: 0,
       levelRaw: 0,
       levelMax: objectiveMax,
     };
   }
 
+  const penalty = Number(sheet.detail.hintPenalty ?? 0);
   const coefficient = sheet.depthCoefficient || 1;
   const levelMax = objectiveMax * coefficient + 20;
-  const levelRaw = Math.max(0, sheet.levelScore * coefficient + sheet.skillCoverage - sheet.deductions - penalty);
+  const levelRaw = Math.max(0, sheet.levelScore * coefficient + sheet.skillCoverage - sheet.deductions);
   const levelRatio = levelMax > 0 ? Math.min(1, levelRaw / levelMax) : 0;
   const processRatio = Math.min(1, Math.max(0, sheet.processScore / 10));
   const reportRatio = Math.min(1, Math.max(0, sheet.reportScore / 20));

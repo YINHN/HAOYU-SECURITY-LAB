@@ -124,13 +124,14 @@ export default function UsersPage() {
     setError(null);
     setNotice(null);
     try {
-      const data = await api.post<{ user: UserRow; initialPassword: string }>("/api/v1/users", {
+      // 后端创建成功时直接返回扁平的用户视图；仅自动生成口令时才带 password。
+      const data = await api.post<UserRow & { generated?: boolean; password?: string }>("/api/v1/users", {
         username: createName.trim().toLowerCase(),
         displayName: createDisplay.trim(),
         role: createRole,
         password: createPassword,
       });
-      setCreated({ username: data.user.username, password: data.initialPassword });
+      setCreated({ username: data.username, password: data.password ?? createPassword });
       await load();
     } catch (createError) {
       setError(errorMessage(createError));
@@ -144,7 +145,7 @@ export default function UsersPage() {
     setBusy(true);
     setError(null);
     try {
-      await api.post(`/api/v1/users/${roleTarget.id}/role`, { role: roleDraft });
+      await api.patch(`/api/v1/users/${roleTarget.id}/role`, { role: roleDraft });
       setNotice(`已将 ${roleTarget.displayName} 的角色调整为${ROLE_LABELS[roleDraft]}`);
       setRoleTarget(null);
       await load();
@@ -178,7 +179,7 @@ export default function UsersPage() {
     setError(null);
     const next = statusTarget.status === "active" ? "disabled" : "active";
     try {
-      await api.post(`/api/v1/users/${statusTarget.id}/status`, { status: next });
+      await api.patch(`/api/v1/users/${statusTarget.id}/status`, { status: next });
       setNotice(next === "disabled" ? `已禁用 ${statusTarget.displayName} 的账号` : `已启用 ${statusTarget.displayName} 的账号`);
       setStatusTarget(null);
       await load();
@@ -639,7 +640,7 @@ export default function UsersPage() {
       ) : null}
 
       <p className={cn("font-mono text-[11px] leading-7 tracking-wide text-mist-600")}>
-        接口说明：后端用户写接口未就绪时由统一 mock 适配层接管；真实接口启用后按同一路径与字段对齐，前端无需改动。
+        接口说明：角色与状态变更走 PATCH 接口；仅当后端完全不可达且显式开启 mock 降级时，才由本地适配层接管。
       </p>
     </div>
   );

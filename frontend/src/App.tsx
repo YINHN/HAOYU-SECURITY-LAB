@@ -28,21 +28,31 @@ function PageFallback() {
   );
 }
 
+function Booting() {
+  return (
+    <div className="grid min-h-screen place-items-center bg-ink-950">
+      <div className="flex flex-col items-center gap-3">
+        <span className="h-8 w-8 animate-spin rounded-full border-2 border-line-strong border-t-cyber-400" />
+        <span className="font-mono text-xs uppercase tracking-[0.3em] text-mist-600">loading</span>
+      </div>
+    </div>
+  );
+}
+
 function Guard() {
   const { user, loading } = useAuth();
   const location = useLocation();
-  if (loading) {
-    return (
-      <div className="grid min-h-screen place-items-center bg-ink-950">
-        <div className="flex flex-col items-center gap-3">
-          <span className="h-8 w-8 animate-spin rounded-full border-2 border-line-strong border-t-cyber-400" />
-          <span className="font-mono text-xs uppercase tracking-[0.3em] text-mist-600">loading</span>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <Booting />;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return <Outlet />;
+}
+
+// 仅未登录可见：已登录访问 /login 直接回到本角色的落地页。
+function PublicOnly({ children }: { children: ReactNode }) {
+  const { user, loading, landing } = useAuth();
+  if (loading) return <Booting />;
+  if (user) return <Navigate to={landing} replace />;
+  return <>{children}</>;
 }
 
 // 路由级权限：任一权限点满足即可进入，否则回到 403 提示页。
@@ -88,7 +98,14 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<PortalPage />} />
-      <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/login"
+        element={
+          <PublicOnly>
+            <LoginPage />
+          </PublicOnly>
+        }
+      />
       <Route path="/tutorial" element={<TutorialPage />} />
       <Route element={<Guard />}>
         <Route

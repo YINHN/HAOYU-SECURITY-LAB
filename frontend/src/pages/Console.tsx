@@ -123,7 +123,7 @@ export default function ConsolePage() {
   const [flagValue, setFlagValue] = useState("");
   const [reportTarget, setReportTarget] = useState<InstanceRow | null>(null);
   const [reportRow, setReportRow] = useState<ReportRow | null>(null);
-  const [reportSummary, setReportSummary] = useState("");
+  const [reportRetrospective, setReportRetrospective] = useState("");
   const [reportAttackPath, setReportAttackPath] = useState("");
   const [reportEvidence, setReportEvidence] = useState("");
   const [reportRemediation, setReportRemediation] = useState("");
@@ -147,15 +147,19 @@ export default function ConsolePage() {
         api.get<{ exercises: Exercise[] }>("/api/v1/exercises"),
         api.get<{ scenes: SceneRow[] }>("/api/v1/scenes"),
       ]);
+      // 只有已上架与灰度中的场景可以开局，草稿/试跑/下线场景不进入选单。
+      const available = (sceneData.scenes ?? []).filter(
+        (item) => item.status === "published" || item.status === "gray",
+      );
       setExercises(exerciseData.exercises ?? []);
-      setScenes(sceneData.scenes ?? []);
+      setScenes(available);
       let nextScene = sceneKey;
       if (!exerciseId && exerciseData.exercises?.length) {
         const active = exerciseData.exercises.find((item) => item.status === "active") ?? exerciseData.exercises[0];
         setExerciseId(active.id);
         if (active.sceneKey) nextScene = active.sceneKey;
       }
-      if (!nextScene && sceneData.scenes?.length) nextScene = sceneData.scenes[0].key;
+      if (!available.some((item) => item.key === nextScene)) nextScene = available[0]?.key ?? "";
       if (nextScene !== sceneKey) setSceneKey(nextScene);
     } catch (loadError) {
       setError(errorMessage(loadError));
@@ -223,12 +227,15 @@ export default function ConsolePage() {
     },
     [allInstances, can, user],
   );
+  const reportReady = [reportAttackPath, reportEvidence, reportRemediation, reportRetrospective].every(
+    (value) => value.trim().length >= 10,
+  );
   const reportDirty = reportRow
-    ? reportSummary !== textValue(reportRow.content.summary) ||
+    ? reportRetrospective !== textValue(reportRow.content.retrospective) ||
       reportAttackPath !== textValue(reportRow.content.attackPath) ||
       reportEvidence !== textValue(reportRow.content.evidence) ||
       reportRemediation !== textValue(reportRow.content.remediation)
-    : Boolean(reportSummary || reportAttackPath || reportEvidence || reportRemediation);
+    : Boolean(reportRetrospective || reportAttackPath || reportEvidence || reportRemediation);
   const runningCount = instances.filter((item) => item.status === "running").length;
   const objectiveOptions = useMemo(() => {
     if (!flagTarget) return [];
@@ -271,7 +278,7 @@ export default function ConsolePage() {
   async function openReport(instance: InstanceRow) {
     setReportTarget(instance);
     setReportRow(null);
-    setReportSummary("");
+    setReportRetrospective("");
     setReportAttackPath("");
     setReportEvidence("");
     setReportRemediation("");
@@ -279,7 +286,7 @@ export default function ConsolePage() {
       const data = await api.get<{ report: ReportRow }>(`/api/v1/instances/${instance.id}/report`);
       setReportRow(data.report);
       const content = data.report.content ?? {};
-      setReportSummary(textValue(content.summary));
+      setReportRetrospective(textValue(content.retrospective));
       setReportAttackPath(textValue(content.attackPath));
       setReportEvidence(textValue(content.evidence));
       setReportRemediation(textValue(content.remediation));
@@ -359,7 +366,7 @@ export default function ConsolePage() {
           <div className="grid gap-3 sm:grid-cols-3">
             <Stat label="当前演练" value={currentExercise?.code ?? "—"} hint={currentExercise ? exerciseStatusLabels[currentExercise.status] : "未选择演练"} />
             <Stat label="我的实例" value={instances.length} hint={`运行中 ${runningCount}`} tone="jade" />
-            <Stat label="可用场景" value={scenes.length} hint="已上架且可立即开局" />
+            <Stat label="可用场景" value={scenes.length} hint="已上架或灰度中，可立即开局" />
           </div>
 
           <Panel>
@@ -479,7 +486,7 @@ export default function ConsolePage() {
                   const next = event.target.value;
                   setExerciseId(next);
                   const target = exercises.find((item) => item.id === next);
-                  if (target?.sceneKey) setSceneKey(target.sceneKey);
+                  if (target?.sceneKey && scenes.some((item) => item.key === target.sceneKey)) setSceneKey(target.sceneKey);
                 }}>
                   <option value="">全部演练</option>
                   {exercises.map((item) => (
@@ -962,51 +969,55 @@ export default function ConsolePage() {
                 </div>
               </div>
             ) : null}
-            <Field label="目标与授权范围" hint="说明本次演练目标、授权书编号及授权网段/时间窗（≥10 字）。">
+            <Field label="攻击路径" hint="按阶段记录侦察、利用、后渗透与权限维持的关键步骤（≥10 字）。">
               <textarea
                 className="min-h-[72px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
-                value={reportSummary}
-                onChange={(event) => setReportSummary(event.target.value)}
-              />
-            </Field>
-            <Field label="过程与攻击路径" hint="按阶段记录侦察、利用、后渗透与权限维持的关键步骤。">
-              <textarea
-                className="min-h-[64px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
                 value={reportAttackPath}
                 onChange={(event) => setReportAttackPath(event.target.value)}
               />
             </Field>
-            <Field label="证据与影响" hint="命令回显、文件内容、关卡 flag，以及受影响资产与业务影响。">
+            <Field label="关键证据" hint="命令回显、文件内容、关卡 flag，以及受影响资产与业务影响（≥10 字）。">
               <textarea
                 className="min-h-[64px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
                 value={reportEvidence}
                 onChange={(event) => setReportEvidence(event.target.value)}
               />
             </Field>
-            <Field label="加固与复测建议" hint="给出可执行的加固项，并说明复测方法与结果。">
+            <Field label="修复方案" hint="给出可执行的加固项，并说明复测方法与结果（≥10 字）。">
               <textarea
                 className="min-h-[64px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
                 value={reportRemediation}
                 onChange={(event) => setReportRemediation(event.target.value)}
               />
             </Field>
+            <Field label="复盘总结" hint="复盘决策点与改进项，避免只描述工具与结果（≥10 字）。">
+              <textarea
+                className="min-h-[64px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
+                value={reportRetrospective}
+                onChange={(event) => setReportRetrospective(event.target.value)}
+              />
+            </Field>
             <div className="flex flex-wrap gap-2">
               <Button
-                disabled={busy || reportSummary.trim().length < 10}
-                onClick={() =>
-                  run(async () => {
+                disabled={busy}
+                onClick={() => {
+                  if (!reportReady) {
+                    setError("报告尚未完成：攻击路径、关键证据、修复方案、复盘总结均需不少于 10 个字符");
+                    return;
+                  }
+                  void run(async () => {
                     const data = await api.post<{ report: ReportRow }>(`/api/v1/instances/${reportTarget.id}/report`, {
                       content: {
-                        summary: reportSummary,
                         attackPath: reportAttackPath,
                         evidence: reportEvidence,
                         remediation: reportRemediation,
+                        retrospective: reportRetrospective,
                       },
                     });
                     setReportRow(data.report);
                     return `报告已提交并归档：${data.report.archiveNo ?? "编号生成中"}`;
-                  })
-                }
+                  });
+                }}
               >
                 提交报告
               </Button>

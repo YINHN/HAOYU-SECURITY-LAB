@@ -9,6 +9,7 @@ import type {
   Report,
   ReportContent,
   Role,
+  SceneObjective,
   SceneRow,
   ScoreSheet,
   User,
@@ -60,6 +61,8 @@ const INSTANCE_DISPLAY_NAMES: Record<string, string> = {
 
 type MockUserRecord = User & { createdAt?: string };
 
+type MockHintUsage = { objective: string; index: number; usedAt: string };
+
 type MockState = {
   instances: Instance[];
   authorizations: Authorization[];
@@ -68,6 +71,7 @@ type MockState = {
   events: Record<string, ProcessEvent[]>;
   reports: Record<string, Report | undefined>;
   achieved: Record<string, string[]>;
+  hintUsages: Record<string, MockHintUsage[]>;
   eventSeq: number;
   users: MockUserRecord[];
   passwords: Record<string, string>;
@@ -97,6 +101,7 @@ const state: MockState = {
   achieved: Object.fromEntries(
     Object.entries(MOCK_SCORES).map(([key, sheet]) => [key, [...(sheet.detail.achievedObjectives ?? [])]]),
   ),
+  hintUsages: {},
   eventSeq: 500,
   users: initialUsers,
   passwords: Object.fromEntries(MOCK_ROLE_ACCOUNTS.map((account) => [account.username, account.password])),
@@ -178,6 +183,8 @@ function activeAdminCount(excludeId?: string): number {
 
 const DEPTH_COEFF: Record<string, number> = { L1: 1, L2: 1.2, L3: 1.5, L4: 2 };
 const round2 = (value: number) => Math.round(value * 100) / 100;
+// 与后端 instance.HintPenaltyPerUse 一致：每条提示扣 2 分。
+const HINT_PENALTY_PER_USE = 2;
 
 function recomputeScore(instanceId: string): ScoreSheet | undefined {
   const instance = state.instances.find((item) => item.id === instanceId);
@@ -210,7 +217,11 @@ function recomputeScore(instanceId: string): ScoreSheet | undefined {
   const report = state.reports[instanceId];
   const reviewScore = report?.reviewScore;
   const reportScore = reviewScore == null ? 0 : round2((Math.min(100, Math.max(0, reviewScore)) / 100) * 20);
-  const deductions = previous?.deductions ?? 0;
+  // 扣分由违规与提示两部分组成，均按服务端口径重算，避免重复扣减。
+  const prohibitedViolations = previous?.detail?.prohibitedViolations ?? 0;
+  const hintUsages = state.hintUsages[instanceId] ?? [];
+  const hintPenalty = round2(hintUsages.length * HINT_PENALTY_PER_USE);
+  const deductions = round2(prohibitedViolations * 2 + hintPenalty);
 
   const total = round2(Math.max(0, levelScore * coefficient + skillCoverage - deductions + processScore + reportScore));
   const sheet: ScoreSheet = {
@@ -235,6 +246,8 @@ function recomputeScore(instanceId: string): ScoreSheet | undefined {
       processEvents: events.length,
       processChannels: [...channels],
       prohibitedViolations: previous?.detail?.prohibitedViolations ?? 0,
+      hintUsages: hintUsages.length,
+      hintPenalty,
       reportReviewed: reviewScore != null,
     },
     sealedAt: previous?.sealedAt ?? null,
@@ -506,10 +519,11 @@ route("POST", /^\/api\/v1\/users$/, ({ body }) => {
   };
   state.users.push(record);
   state.passwords[username] = password;
-  return { user: { ...record }, initialPassword: password };
+  // 与后端一致：创建成功直接返回扁平用户视图，仅自动生成口令时附带 password。
+  return { ...record, generated: false };
 });
 
-route("POST", /^\/api\/v1\/users\/([^/]+)\/role$/, ({ path, body }) => {
+route("PATCH", /^\/api\/v1\/users\/([^/]+)\/role$/, ({ path, body }) => {
   requireUserManage();
   const id = path.split("/")[4];
   const record = state.users.find((item) => item.id === id);
@@ -538,7 +552,7 @@ route("POST", /^\/api\/v1\/users\/([^/]+)\/password$/, ({ path, body }) => {
   return { user: { ...record } };
 });
 
-route("POST", /^\/api\/v1\/users\/([^/]+)\/status$/, ({ path, body }) => {
+route("PATCH", /^\/api\/v1\/users\/([^/]+)\/status$/, ({ path, body }) => {
   requireUserManage();
   const id = path.split("/")[4];
   const record = state.users.find((item) => item.id === id);
@@ -908,16 +922,110 @@ route("POST", /^\/api\/v1\/instances\/([^/]+)\/start$/, ({ path }) => {
   return { instance: item };
 });
 
+function mockHintTexts(objective: SceneObjective): string[] {
+  const skills = objective.skillPoints.join("、");
+  if (skills) {
+    return [`提示：本关「${objective.name}」考察 ${skills}。先确认授权靶标入口与可利用输入点，结合回显逐步验证，操作不要越出授权网段。`];
+  }
+  return [`提示：本关「${objective.name}」。先确认授权靶标入口与可利用输入点，结合回显逐步验证，操作不要越出授权网段。`];
+}
+
+function mockHintState(instanceId: string, objective: SceneObjective) {
+  const usages = (state.hintUsages[instanceId] ?? []).filter((item) => item.objective === objective.key);
+  const hints = mockHintTexts(objective).map((text, index) => {
+    const usage = usages.find((item) => item.index === index);
+    return {
+      index,
+      level: index + 1,
+      title: `提示 ${index + 1}`,
+      text,
+      penalty: HINT_PENALTY_PER_USE,
+      used: Boolean(usage),
+      usedAt: usage?.usedAt ?? null,
+    };
+  });
+  const used = hints.filter((item) => item.used).length;
+  return {
+    objective: objective.key,
+    objectiveName: objective.name,
+    hints,
+    hint: hints.find((item) => !item.used) ?? null,
+    used,
+    totalPenalty: round2(used * HINT_PENALTY_PER_USE),
+  };
+}
+
+route("GET", /^\/api\/v1\/instances\/([^/]+)\/hints$/, ({ path }) => {
+  const id = path.split("/")[4];
+  const instance = state.instances.find((item) => item.id === id);
+  if (!instance) throw new MockError("HYSL-INST-5001", "实例不存在", 404);
+  const viewer = currentUser();
+  if (instance.ownerId !== viewer.id && !can("instance:manage:all")) {
+    throw new MockError("HYSL-AUTH-2004", "当前角色无权查看该实例提示", 403);
+  }
+  if (instance.status !== "running") {
+    throw new MockError("HYSL-INST-5002", `实例状态为 ${instance.status}，提示不可用`, 409);
+  }
+  const objectives = MOCK_MANIFESTS[instance.sceneKey]?.objectives ?? [];
+  const states = objectives.map((objective) => mockHintState(id, objective));
+  return { objectives: states, total: states.length };
+});
+
+route("POST", /^\/api\/v1\/instances\/([^/]+)\/hints$/, ({ path, body }) => {
+  const id = path.split("/")[4];
+  const instance = state.instances.find((item) => item.id === id);
+  if (!instance) throw new MockError("HYSL-INST-5001", "实例不存在", 404);
+  const viewer = currentUser();
+  if (instance.ownerId !== viewer.id) {
+    throw new MockError("HYSL-AUTH-2004", "仅实例所有者可使用提示", 403);
+  }
+  if (instance.status !== "running") {
+    throw new MockError("HYSL-INST-5002", `实例状态为 ${instance.status}，提示不可用`, 409);
+  }
+  const objectiveKey = String(body?.objective ?? "").trim();
+  const objective = (MOCK_MANIFESTS[instance.sceneKey]?.objectives ?? []).find((item) => item.key === objectiveKey);
+  if (!objective) throw new MockError("HYSL-INST-5001", `关卡 ${objectiveKey} 不存在`, 404);
+  const texts = mockHintTexts(objective);
+  const existing = (state.hintUsages[id] ?? []).filter((item) => item.objective === objectiveKey);
+  const rawIndex = body?.index ?? body?.hintIndex;
+  let chosen = typeof rawIndex === "number" ? rawIndex : texts.findIndex((_, index) => !existing.some((item) => item.index === index));
+  if (chosen < 0) throw new MockError("HYSL-VAL-1002", `关卡 ${objectiveKey} 的提示已全部使用`, 400);
+  if (chosen >= texts.length) throw new MockError("HYSL-VAL-1002", `提示序号必须在 0-${texts.length - 1} 之间`, 400);
+
+  let created = false;
+  if (!existing.some((item) => item.index === chosen)) {
+    const usage = { objective: objectiveKey, index: chosen, usedAt: new Date().toISOString() };
+    state.hintUsages[id] = [...(state.hintUsages[id] ?? []), usage];
+    created = true;
+    appendEvent(id, "browser_terminal", "hint", {
+      objective: objectiveKey, hint: texts[chosen], index: chosen, penalty: HINT_PENALTY_PER_USE,
+    });
+    emitMockEvent({
+      type: "instance.hint_used", topic: "instances", at: usage.usedAt,
+      data: { instanceId: id, objective: objectiveKey, index: chosen },
+    });
+  }
+  const view = mockHintState(id, objective);
+  const score = recomputeScore(id) ?? null;
+  return {
+    ...view,
+    hint: view.hints[chosen],
+    next: view.hint,
+    penalty: HINT_PENALTY_PER_USE,
+    created,
+    score,
+  };
+});
+
 route("POST", /^\/api\/v1\/instances\/([^/]+)\/violations$/, ({ path }) => {
   if (!can("exercise:manage")) throw new MockError("HYSL-AUTH-2004", "当前角色无违规记录权限", 403);
   const id = path.split("/")[4];
   const sheet = state.scores[id] ?? recomputeScore(id);
   if (!sheet) throw new MockError("HYSL-INST-5001", "实例评分不存在", 404);
-  sheet.deductions = Math.round((sheet.deductions + 2) * 100) / 100;
-  sheet.total = Math.round((sheet.total - 2) * 100) / 100;
   sheet.detail.prohibitedViolations = (sheet.detail.prohibitedViolations ?? 0) + 1;
+  const next = recomputeScore(id) ?? sheet;
   appendEvent(id, "browser_terminal", "violation.record", { penalty: 2 });
-  return { instanceId: id, deductions: sheet.deductions, total: sheet.total };
+  return { instanceId: id, deductions: next.deductions, total: next.total };
 });
 
 route("POST", /^\/api\/v1\/instances\/([^/]+)\/report$/, ({ path, body }) => {
@@ -926,14 +1034,19 @@ route("POST", /^\/api\/v1\/instances\/([^/]+)\/report$/, ({ path, body }) => {
   const instance = state.instances.find((entry) => entry.id === id);
   if (!instance) throw new MockError("HYSL-INST-5001", "实例不存在", 404);
   const content = (body?.content ?? {}) as ReportContent;
+  const submittedAt = new Date().toISOString();
+  const previous = state.reports[id];
   const report: Report = {
-    id: state.reports[id]?.id ?? `report-${id}`,
+    id: previous?.id ?? `report-${id}`,
     instanceId: id,
     actorId: loadMockUser()?.id ?? "user-trainee1",
     content,
-    submittedAt: new Date().toISOString(),
+    submittedAt,
     reviewScore: null,
     reviewedAt: null,
+    // 与后端一致：首次提交即分配归档编号，重新提交保留原编号。
+    archiveNo: previous?.archiveNo ?? archiveNumber(id, submittedAt),
+    archivedAt: previous?.archivedAt ?? submittedAt,
   };
   state.reports[id] = report;
   appendEvent(id, "browser_terminal", "report.submit", { sections: 4 });
@@ -1103,12 +1216,6 @@ export function resolveMock(method: string, rawPath: string, body: unknown): Moc
 
 export function mockSceneByKey(key: string): SceneRow | undefined {
   return MOCK_SCENES.find((item) => item.key === key);
-}
-
-export function mockReportFor(instanceId: string): ReportContent | null {
-  const report = state.reports[instanceId];
-  if (!report) return null;
-  return report.content as ReportContent;
 }
 
 export { REVIEW_INSTANCE_ID };

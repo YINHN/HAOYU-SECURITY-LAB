@@ -73,6 +73,9 @@ func TestEvaluatePreflightFailures(t *testing.T) {
 		{"网段越界", func(e *store.Exercise, a *store.Authorization, v *scene.Version, p *auth.Principal) {
 			v.Manifest.Targets[0].Network = "10.60.20.0/24"
 		}, "targetNetwork"},
+		{"场景无靶标", func(e *store.Exercise, a *store.Authorization, v *scene.Version, p *auth.Principal) {
+			v.Manifest.Targets = nil
+		}, "targetNetwork"},
 		{"授权未声明禁止行为", func(e *store.Exercise, a *store.Authorization, v *scene.Version, p *auth.Principal) {
 			a.ProhibitedActions = nil
 		}, "prohibitedActions"},
@@ -125,5 +128,19 @@ func TestNetworkCovered(t *testing.T) {
 	}
 	if networkCovered("not-a-cidr", []string{"10.0.0.0/8"}) {
 		t.Fatal("非法网段应判定未覆盖")
+	}
+}
+
+// 空靶标场景不能因为授权书覆盖任意网段就被判定通过。
+func TestNetworkCheckRejectsEmptyTargets(t *testing.T) {
+	passed, detail, targets := networkCheck(&scene.Manifest{}, []string{"10.0.0.0/8"})
+	if passed {
+		t.Fatal("场景没有靶标时应判定未通过")
+	}
+	if !strings.Contains(detail, "未声明靶标") {
+		t.Fatalf("失败原因应说明缺少靶标: %s", detail)
+	}
+	if len(targets) != 0 {
+		t.Fatalf("靶标列表应为空: %v", targets)
 	}
 }

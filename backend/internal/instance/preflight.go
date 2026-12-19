@@ -149,6 +149,10 @@ func sceneBindingDetail(expected, actual string, passed bool) string {
 }
 
 func networkCheck(manifest *scene.Manifest, authorized []string) (bool, string, []string) {
+	// 未声明靶标的场景没有可验证的攻击面，授权书覆盖判断无从谈起，直接阻断开局。
+	if len(manifest.Targets) == 0 {
+		return false, "场景未声明靶标，禁止开局", []string{}
+	}
 	targets := make([]string, 0, len(manifest.Targets))
 	uncovered := make([]string, 0, len(manifest.Targets))
 	for _, target := range manifest.Targets {

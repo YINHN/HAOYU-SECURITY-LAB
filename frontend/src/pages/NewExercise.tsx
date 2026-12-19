@@ -93,7 +93,9 @@ export default function NewExercisePage() {
         api.get<{ scenes: SceneOption[] }>("/api/v1/scenes"),
         api.get<{ users: Participant[] }>("/api/v1/dict/participants"),
       ]);
-      const published = (sceneData.scenes ?? []).filter((item) => item.status === "published");
+      const published = (sceneData.scenes ?? []).filter(
+        (item) => item.status === "published" || item.status === "gray",
+      );
       setScenes(published);
       setParticipants(userData.users ?? []);
       if (!sceneKey && published.length) {
@@ -154,6 +156,9 @@ export default function NewExercisePage() {
     setError(null);
     setNotice(null);
     if (!sceneKey) return setError("请选择已上架场景");
+    if (!scene) return setError("请选择已上架场景");
+    // 未声明靶标的场景无法通过开局预检，禁止在此创建演练。
+    if (!(scene.manifest?.targets?.length ?? 0)) return setError("该场景未声明靶标，无法开局");
     if (name.trim().length < 2) return setError("演练名称至少 2 个字");
     const start = new Date(startAt);
     const end = new Date(endAt);
@@ -320,7 +325,7 @@ export default function NewExercisePage() {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         <div className="space-y-5">
           <Panel>
-            <PanelHeader title="01 / 场景与名称" description="仅列出已上架场景；演练创建后绑定该场景，开局不可更换。" />
+            <PanelHeader title="01 / 场景与名称" description="仅列出已上架与灰度中的场景；演练创建后绑定该场景，开局不可更换。" />
             <div className="grid gap-4 p-5 sm:grid-cols-2">
               <Field label="已上架场景">
                 <Select value={sceneKey} onChange={(event) => onSceneChange(event.target.value)}>

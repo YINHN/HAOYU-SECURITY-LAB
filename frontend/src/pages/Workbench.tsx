@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage, useApiMode } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useRealtime } from "../lib/realtime";
-import { HINT_COST, elapsedSeconds, formatClock, hintPenalty, loadHints, processKindLabel, realtimeLabel, saveHints, stageStates, type HintRecord } from "../lib/analysis";
+import { elapsedSeconds, formatClock, processKindLabel, realtimeLabel, stageStates } from "../lib/analysis";
 import { instanceStatusLabels, relativeTime, statusTone } from "../lib/format";
 import { TerminalView } from "../components/Terminal";
 import { Badge, Button, ErrorNote, Field, Input, Panel, PanelHeader, Select, Stat, cn } from "../components/ui";
@@ -11,11 +11,32 @@ import type { Instance, JumpboxCredentials, ProcessEvent, SceneDetail, ScoreShee
 
 type FlagResult = { correct: boolean; objectiveId: string; points: number; repeated: boolean; total: number };
 
-const HINTS = [
-  { title: "入口探测", text: "先枚举入口服务的路由与可控参数，确认哪些参数会拼接进服务端执行路径。" },
-  { title: "命令执行", text: "构造载荷验证命令执行后，优先读取主机标识文件，通常位于应用根目录或环境变量指向的位置。" },
-  { title: "提交关卡", text: "flag 需完整复制（包含 HYSL{} 边界与下划线）；提交后在评分明细中核对技能点覆盖。" },
-];
+type HintView = {
+  index: number;
+  level: number;
+  title: string;
+  text: string;
+  penalty: number;
+  used: boolean;
+  usedAt?: string | null;
+};
+
+type HintState = {
+  objective: string;
+  objectiveName: string;
+  hints: HintView[];
+  hint?: HintView | null;
+  used: number;
+  totalPenalty: number;
+};
+
+type HintUseResult = Omit<HintState, "hint"> & {
+  hint: HintView;
+  next?: HintView | null;
+  penalty: number;
+  created: boolean;
+  score?: ScoreSheet | null;
+};
 
 export default function WorkbenchPage() {
   const { instanceId = "" } = useParams();
@@ -31,7 +52,7 @@ export default function WorkbenchPage() {
   const [jumpboxError, setJumpboxError] = useState<string | null>(null);
   const [objective, setObjective] = useState("");
   const [flagValue, setFlagValue] = useState("");
-  const [hints, setHints] = useState<HintRecord[]>([]);
+  const [hintStates, setHintStates] = useState<HintState[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -68,12 +89,27 @@ export default function WorkbenchPage() {
     }
   }, [instanceId]);
 
+  // 提示内容与使用状态以服务端为准；实例未运行时后端不提供提示接口。
+  const loadHints = useCallback(async () => {
+    try {
+      const data = await api.get<{ objectives: HintState[] }>(`/api/v1/instances/${instanceId}/hints`);
+      setHintStates(data.objectives ?? []);
+    } catch {
+      setHintStates([]);
+    }
+  }, [instanceId]);
+
   useEffect(() => {
     loadInstance();
     loadScore();
     loadProcess();
-    setHints(loadHints(instanceId));
   }, [instanceId, loadInstance, loadScore, loadProcess]);
+
+  const runningStatus = instance?.status === "running";
+  useEffect(() => {
+    if (runningStatus) loadHints();
+    else setHintStates([]);
+  }, [runningStatus, loadHints]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -142,13 +178,29 @@ export default function WorkbenchPage() {
     }
   }
 
-  function useHint(index: number) {
-    if (hints.some((item) => item.text === HINTS[index].text)) return;
-    const record: HintRecord = { at: new Date().toISOString(), text: HINTS[index].text, penalty: HINT_COST };
-    const next = [...hints, record];
-    setHints(next);
-    saveHints(instanceId, next);
-    setNotice(`已使用提示，扣 ${HINT_COST} 分（计入复盘扣分明细）`);
+  async function useHint(objectiveKey: string, index: number) {
+    await run(async () => {
+      const result = await api.post<HintUseResult>(`/api/v1/instances/${instanceId}/hints`, {
+        objective: objectiveKey,
+        index,
+      });
+      setHintStates((previous) =>
+        previous.map((item) =>
+          item.objective === result.objective
+            ? {
+                objective: result.objective,
+                objectiveName: result.objectiveName,
+                hints: result.hints,
+                hint: result.next ?? null,
+                used: result.used,
+                totalPenalty: result.totalPenalty,
+              }
+            : item,
+        ),
+      );
+      if (result.created) return `已使用提示 ${result.hint.index + 1}，扣 ${result.penalty} 分（服务端已记录）`;
+      return "该提示已使用过，不重复扣分";
+    });
   }
 
   async function copy(text: string, label: string) {
@@ -171,7 +223,11 @@ export default function WorkbenchPage() {
 
   const isRunning = instance.status === "running";
   const canOperate = can("instance:create") || can("instance:manage:all");
-  const penalty = hintPenalty(hints);
+  // 提示扣分与使用次数以服务端评分明细为准，前端只做展示。
+  const penalty = Number(score?.detail.hintPenalty ?? 0);
+  const hintUsages = Number(
+    score?.detail.hintUsages ?? hintStates.reduce((sum, item) => sum + item.used, 0),
+  );
   const feed = [
     ...realtimeEvents.map((event) => ({
       key: `rt-${event.at}-${event.type}`,
@@ -248,7 +304,7 @@ export default function WorkbenchPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="关卡进度" value={`${achieved.size}/${objectives.length}`} hint={`已完成 ${achieved.size} 个关卡`} tone="jade" />
         <Stat label="当前总分" value={score ? score.total.toFixed(2) : "—"} hint={score ? `${score.depth} ×${score.depthCoefficient}` : "提交关卡后生成"} />
-        <Stat label="提示扣分" value={penalty} hint={`已使用 ${hints.length} 次，每次 -${HINT_COST}`} tone={penalty > 0 ? "rose" : "neutral"} />
+        <Stat label="提示扣分" value={penalty > 0 ? `-${penalty}` : "0"} hint={`已使用 ${hintUsages} 次，服务端计分`} tone={penalty > 0 ? "rose" : "neutral"} />
         <Stat label="过程记录" value={events.length} hint={`事件通道${connected ? "已连接" : "重连中"}`} tone={connected ? "jade" : "amber"} />
       </div>
 
@@ -447,26 +503,42 @@ export default function WorkbenchPage() {
           </Panel>
 
           <Panel>
-            <PanelHeader title="提示" code="INTEL" description={`每次提示扣 ${HINT_COST} 分，计入复盘扣分明细，由负责人复核确认。`} />
+            <PanelHeader title="提示" code="INTEL" description="提示内容、使用状态与扣分均由服务端记录，写入过程记录并计入评分。" />
             <div className="space-y-2 p-5">
-              {HINTS.map((hint, index) => {
-                const used = hints.some((item) => item.text === hint.text);
-                return (
-                  <div key={hint.title} className={cn("border px-3 py-2", used ? "border-amber-400/30 bg-amber-400/[0.04]" : "border-line bg-[#0a0a0c]/60")}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] text-mist-300">{used ? hint.title : `INTEL 0${index + 1}`}</span>
-                      {used ? (
-                        <span className="font-mono text-[11px] text-amber-400">-{HINT_COST}</span>
-                      ) : (
-                        <button onClick={() => useHint(index)} className="font-mono text-[11px] uppercase tracking-[0.08em] text-cyber-400/80 transition-colors hover:text-cyber-300" disabled={!canOperate}>
-                          使用（-{HINT_COST}）
-                        </button>
-                      )}
-                    </div>
-                    {used ? <p className="mt-1.5 text-[12px] leading-8 text-mist-500">{hint.text}</p> : null}
+              {hintStates.map((state) => (
+                <div key={state.objective} className="border border-line bg-[#0a0a0c]/60">
+                  <div className="flex items-center justify-between gap-2 border-b border-line/60 px-3 py-2">
+                    <span className="text-[13px] text-mist-200">{state.objectiveName}</span>
+                    <span className="font-mono text-[11px] text-amber-400">-{state.totalPenalty}</span>
                   </div>
-                );
-              })}
+                  <div className="space-y-1.5 p-3">
+                    {state.hints.map((hint) => (
+                      <div key={hint.index} className={cn("border px-3 py-2", hint.used ? "border-amber-400/30 bg-amber-400/[0.04]" : "border-line")}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[12.5px] text-mist-300">{hint.title}</span>
+                          {hint.used ? (
+                            <span className="font-mono text-[11px] text-amber-400">-{hint.penalty}</span>
+                          ) : (
+                            <button
+                              onClick={() => useHint(state.objective, hint.index)}
+                              className="font-mono text-[11px] uppercase tracking-[0.08em] text-cyber-400/80 transition-colors hover:text-cyber-300 disabled:opacity-40"
+                              disabled={busy || !isRunning || !canOperate}
+                            >
+                              使用（-{hint.penalty}）
+                            </button>
+                          )}
+                        </div>
+                        {hint.used ? <p className="mt-1.5 text-[12px] leading-8 text-mist-500">{hint.text}</p> : null}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              {hintStates.length === 0 ? (
+                <p className="font-mono text-[12px] leading-8 text-mist-600">
+                  {isRunning ? "该场景暂未配置提示。" : "实例未运行，提示不可用。"}
+                </p>
+              ) : null}
             </div>
           </Panel>
 
@@ -505,7 +577,7 @@ export default function WorkbenchPage() {
                   ["关卡分", score.levelScore],
                   ["深度系数", `×${score.depthCoefficient}`],
                   ["技能点覆盖", score.skillCoverage],
-                  ["扣分", `-${score.deductions + penalty}`],
+                  ["扣分", `-${score.deductions}`],
                   ["过程分", score.processScore],
                   ["报告分", score.reportScore],
                 ].map(([label, value]) => (

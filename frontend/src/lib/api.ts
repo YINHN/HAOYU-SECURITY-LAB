@@ -1,5 +1,6 @@
-// 统一 API 客户端：信封解包、访问令牌注入、刷新令牌轮换；
-// 后端不可用或接口未就绪时，按路径自动降级到 mock 适配层并对外暴露当前模式。
+// 统一 API 客户端：信封解包、访问令牌注入、刷新令牌轮换。
+// 后端返回的错误一律上抛；仅当显式开启 VITE_HYSL_FALLBACK 且发生网络错误时，
+// 才按路径降级到 mock 适配层，并对外暴露当前实际服务模式。
 import { useSyncExternalStore } from "react";
 import { hasMockRoute, MockError, resolveMock } from "./mock";
 
@@ -56,9 +57,14 @@ export function clearSession() {
 
 export type ApiMode = "http" | "mock";
 
-const FORCED = (import.meta.env.VITE_HYSL_MOCK ?? "auto").toString().toLowerCase();
-const MOCK_ON = FORCED === "1" || FORCED === "true" || FORCED === "on";
-const FALLBACK_ENABLED = !(FORCED === "0" || FORCED === "false" || FORCED === "off");
+const flagOn = (value: unknown) => {
+  const normalized = String(value ?? "").trim().toLowerCase();
+  return normalized === "1" || normalized === "true" || normalized === "on";
+};
+
+const MOCK_ON = flagOn(import.meta.env.VITE_HYSL_MOCK);
+// 降级必须显式开启：未配置时后端错误一律上抛，避免真实故障被 mock 掩盖。
+const FALLBACK_ENABLED = flagOn(import.meta.env.VITE_HYSL_FALLBACK);
 
 let mode: ApiMode = MOCK_ON ? "mock" : "http";
 const modeListeners = new Set<() => void>();
@@ -96,10 +102,9 @@ function fromMock<T>(method: string, path: string, body: unknown): T {
   }
 }
 
-function canFallback(method: string, path: string, status?: number): boolean {
-  if (!FALLBACK_ENABLED) return false;
-  if (status !== undefined && status < 500 && status !== 404 && status !== 501) return false;
-  return hasMockRoute(method, path);
+// 仅网络错误可触发降级：HTTP 错误码代表后端已明确应答，必须把错误交还调用方。
+function canFallback(method: string, path: string): boolean {
+  return FALLBACK_ENABLED && hasMockRoute(method, path);
 }
 
 let refreshing: Promise<boolean> | null = null;
@@ -184,23 +189,24 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   if (!response.ok) {
-    if (canFallback(method, path, response.status)) return fromMock<T>(method, path, options.body);
+    // 后端返回了明确状态：保留错误码与信息，不做 mock 降级。
     const code = payload?.code ?? `HTTP-${response.status}`;
     const message = payload?.message ?? `请求失败（HTTP ${response.status}）`;
     throw new ApiError(code, message, response.status, payload?.details);
   }
 
-  // 静态站点把 /api 回退成 index.html 时同样视为后端未就绪。
+  // 静态站点把 /api 回退成 index.html 时视为后端契约异常，同样不降级。
   if (!payload) {
-    if (canFallback(method, path, 404)) return fromMock<T>(method, path, options.body);
     throw new ApiError("HYSL-SYS-9002", "接口返回格式异常，请确认后端服务", response.status);
   }
+  setMode("http");
   return (payload.data ?? ({} as T)) as T;
 }
 
 export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) => request<T>(path, { method: "POST", body }),
+  patch: <T>(path: string, body?: unknown) => request<T>(path, { method: "PATCH", body }),
   postForm: <T>(path: string, form: FormData) => request<T>(path, { method: "POST", form }),
   mode: apiMode,
   useMode: useApiMode,

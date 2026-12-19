@@ -1,24 +1,31 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api, errorMessage, useApiMode } from "../lib/api";
+import { ApiError, api, downloadFile, errorMessage, useApiMode } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { DOMAINS, domainOfSkill } from "../lib/domains";
-import {
-  archiveNumber,
-  elapsedSeconds,
-  formatClock,
-  hintPenalty,
-  loadHints,
-  processKindLabel,
-  ringSummary,
-} from "../lib/analysis";
-import { buildReportHtml, downloadHtml, printHtml } from "../lib/export";
-import { emptyReport, loadReport, saveLocalReport } from "../lib/report";
+import { elapsedSeconds, formatClock, processKindLabel, ringSummary } from "../lib/analysis";
+import { emptyReport, loadLocalReport, saveLocalReport } from "../lib/report";
 import { formatDateTime, instanceStatusLabels, statusTone } from "../lib/format";
 import { ScoreRing, RingLegend } from "../components/ScoreRing";
 import { DomainMatrix } from "../components/DomainMatrix";
 import { Badge, Button, ErrorNote, Field, Input, Panel, PanelHeader, Stat, cn } from "../components/ui";
 import type { Instance, ProcessEvent, ReportContent, SceneDetail, ScoreSheet } from "../lib/types";
+
+// 服务端报告视图：报告内容与归档编号均以接口返回为准。
+type ServerReport = {
+  id: string;
+  instanceId: string;
+  actorId: string;
+  content: ReportContent | Record<string, unknown>;
+  submittedAt: string;
+  reviewScore?: number | null;
+  reviewedAt?: string | null;
+  archiveNo?: string | null;
+  archivedAt?: string | null;
+  exportedAt?: string | null;
+  htmlUrl?: string;
+  pdfUrl?: string;
+};
 
 const REPORT_SECTIONS: Array<{ key: keyof ReportContent; title: string; hint: string }> = [
   { key: "attackPath", title: "一、攻击路径", hint: "按阶段描述入口、利用、横向与影响范围，标注对应关卡与技能点。" },
@@ -36,6 +43,8 @@ export default function ReviewPage() {
   const [score, setScore] = useState<ScoreSheet | null>(null);
   const [events, setEvents] = useState<ProcessEvent[]>([]);
   const [report, setReport] = useState<ReportContent>(emptyReport());
+  const [serverReport, setServerReport] = useState<ServerReport | null>(null);
+  const [archiveNo, setArchiveNo] = useState("");
   const [cursor, setCursor] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(2);
@@ -79,12 +88,34 @@ export default function ReviewPage() {
     }
   }, [instanceId]);
 
+  // 报告正文与归档编号从服务端读取；404 表示尚未提交，不是错误。
+  const loadRemoteReport = useCallback(async () => {
+    if (!can("report:export")) return;
+    try {
+      const data = await api.get<{ report: ServerReport | null }>(`/api/v1/instances/${instanceId}/report`);
+      const item = data.report ?? null;
+      setServerReport(item);
+      setArchiveNo(item?.archiveNo ?? "");
+      if (item?.content && typeof item.content === "object") {
+        setReport({ ...emptyReport(), ...(item.content as ReportContent) });
+      } else {
+        setReport(loadLocalReport(instanceId) ?? emptyReport());
+      }
+    } catch (loadError) {
+      if (loadError instanceof ApiError && loadError.status === 404) {
+        setServerReport(null);
+        setArchiveNo("");
+        setReport(loadLocalReport(instanceId) ?? emptyReport());
+        return;
+      }
+      setError(errorMessage(loadError));
+    }
+  }, [can, instanceId]);
+
   useEffect(() => {
     let cancelled = false;
     loadInstance().then((item) => {
       if (!item || cancelled) return;
-      // 实例加载会触发服务模式判定，随后再读取报告，确保 mock 适配层已接管。
-      setReport(loadReport(instanceId));
       api
         .get<SceneDetail>(`/api/v1/scenes/${encodeURIComponent(item.sceneKey)}`)
         .then((data) => {
@@ -94,10 +125,11 @@ export default function ReviewPage() {
     });
     loadScore();
     loadProcess();
+    loadRemoteReport();
     return () => {
       cancelled = true;
     };
-  }, [instanceId, loadInstance, loadScore, loadProcess]);
+  }, [instanceId, loadInstance, loadScore, loadProcess, loadRemoteReport]);
 
   useEffect(() => {
     if (!playing || events.length === 0) return;
@@ -114,10 +146,10 @@ export default function ReviewPage() {
   }, [playing, events.length, speed]);
 
   const manifest = scene?.manifest ?? null;
-  const hints = useMemo(() => loadHints(instanceId), [instanceId]);
-  const penalty = hintPenalty(hints);
-  const summary = useMemo(() => ringSummary(score, manifest, penalty), [score, manifest, penalty]);
-  const archive = useMemo(() => archiveNumber(instanceId, instance?.stoppedAt ?? instance?.createdAt), [instanceId, instance]);
+  // 提示扣分与使用次数取服务端评分明细，前端不再叠加本地记录。
+  const penalty = Number(score?.detail.hintPenalty ?? 0);
+  const hintUsages = Number(score?.detail.hintUsages ?? 0);
+  const summary = useMemo(() => ringSummary(score, manifest), [score, manifest]);
 
   const coverage = useMemo(() => {
     const covered = new Set(score?.detail.coveredSkillPoints ?? []);
@@ -143,7 +175,7 @@ export default function ReviewPage() {
     try {
       const message = await action();
       if (message) setNotice(message);
-      await Promise.all([loadInstance(), loadScore(), loadProcess()]);
+      await Promise.all([loadInstance(), loadScore(), loadProcess(), loadRemoteReport()]);
     } catch (actionError) {
       setError(errorMessage(actionError));
     } finally {
@@ -157,10 +189,19 @@ export default function ReviewPage() {
 
   function saveDraft() {
     saveLocalReport(instanceId, report);
-    setNotice("报告草稿已保存在本机浏览器");
+    setNotice("报告草稿已保存在本机浏览器；提交后以服务端归档内容为准");
   }
 
   async function submitReport() {
+    // 提交前显式校验四段齐全，避免只依赖按钮禁用状态。
+    const missing = REPORT_SECTIONS.filter((section) => String(report[section.key] ?? "").trim().length < 10).map(
+      (section) => section.title,
+    );
+    if (missing.length > 0) {
+      setNotice(null);
+      setError(`报告尚未完成：${missing.join("、")} 均需不少于 10 个字符`);
+      return;
+    }
     await run(async () => {
       const signature = {
         name: report.signature?.name || user?.displayName || "",
@@ -170,9 +211,31 @@ export default function ReviewPage() {
       const content: ReportContent = { ...report, signature };
       await api.post(`/api/v1/instances/${instanceId}/report`, { content });
       setReport(content);
-      saveLocalReport(instanceId, content);
-      return "报告已提交，等待演练负责人复核";
+      return "报告已提交，归档编号由服务端分配";
     });
+  }
+
+  // 归档导出由服务端生成 HTML/PDF 并分配归档号，前端只负责下载。
+  async function exportReport(format: "html" | "pdf") {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const data = await api.post<{ export: { archiveNo: string; htmlUrl: string; pdfUrl: string } }>(
+        `/api/v1/instances/${instanceId}/report/export`,
+      );
+      const item = data.export;
+      const url = format === "html" ? item.htmlUrl : item.pdfUrl;
+      if (!url) throw new Error(`服务端未返回 ${format.toUpperCase()} 归档文件`);
+      setArchiveNo(item.archiveNo);
+      await downloadFile(url, `${item.archiveNo}.${format}`);
+      setNotice(`归档 ${item.archiveNo} 的 ${format.toUpperCase()} 已导出`);
+      await loadRemoteReport();
+    } catch (exportError) {
+      setError(errorMessage(exportError));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submitReview() {
@@ -185,22 +248,6 @@ export default function ReviewPage() {
       await api.post(`/api/v1/instances/${instanceId}/report/review`, { score: value });
       return `报告复核已完成：${value} 分`;
     });
-  }
-
-  function exportPayload() {
-    return {
-      instance: instance!,
-      manifest,
-      score,
-      archive,
-      actorName: report.signature?.name || user?.displayName || "演练队员",
-      actorRole: "演练队员",
-      report,
-      events,
-      ring: { weighted: summary.weighted, segments: summary.segments.map((item) => ({ label: item.label, weight: item.weight, raw: item.raw, max: item.max, ratio: item.ratio })) },
-      coverage,
-      generatedAt: formatDateTime(new Date().toISOString()),
-    };
   }
 
   if (!instance) {
@@ -219,7 +266,7 @@ export default function ReviewPage() {
           ← 演练大厅 / after action review
         </Link>
         <span className="border border-cyber-400/20 bg-cyber-500/[0.06] px-2 py-1 font-mono text-[11px] tracking-[0.12em] text-cyber-300/80">
-          {archive}
+          {archiveNo || "待归档"}
         </span>
       </div>
 
@@ -242,25 +289,27 @@ export default function ReviewPage() {
           <Button variant="ghost" size="sm" onClick={() => window.print()}>
             打印当前视图
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              downloadHtml(`${archive}.html`, buildReportHtml(exportPayload()));
-              setNotice("HTML 归档已导出");
-            }}
-          >
-            导出 HTML
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => {
-              printHtml(buildReportHtml(exportPayload()));
-              setNotice("已打开打印视图，可在浏览器中另存为 PDF");
-            }}
-          >
-            导出 PDF
-          </Button>
+          {can("report:export") ? (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy || !serverReport}
+                title={serverReport ? "由服务端生成 HTML 归档并下载" : "提交报告后才能导出归档"}
+                onClick={() => exportReport("html")}
+              >
+                导出 HTML
+              </Button>
+              <Button
+                size="sm"
+                disabled={busy || !serverReport}
+                title={serverReport ? "由服务端生成 PDF 归档并下载" : "提交报告后才能导出归档"}
+                onClick={() => exportReport("pdf")}
+              >
+                导出 PDF
+              </Button>
+            </>
+          ) : null}
         </div>
       </header>
 
@@ -271,7 +320,7 @@ export default function ReviewPage() {
         <Stat label="加权达成度" value={`${summary.weighted.toFixed(1)}`} hint="关卡 5 : 过程 3 : 报告 2" tone="jade" />
         <Stat label="原始总分" value={score ? score.total.toFixed(2) : "—"} hint={score ? `${score.depth} ×${score.depthCoefficient}` : "暂无评分"} />
         <Stat label="演练用时" value={formatClock(elapsed)} hint={`过程记录 ${events.length} 条`} />
-        <Stat label="归档编号" value={<span className="text-base">{archive}</span>} hint="HYSL-AR-YYYYMMDD-NNN" />
+        <Stat label="归档编号" value={<span className="text-base">{archiveNo || "待归档"}</span>} hint="提交报告后由服务端分配" />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[0.95fr_1.05fr]">
@@ -282,7 +331,7 @@ export default function ReviewPage() {
             <div className="w-full max-w-[250px]">
               <RingLegend segments={summary.segments} />
               <div className="mt-4 border border-line bg-[#0a0a0c]/60 px-3 py-2 font-mono text-[11px] leading-8 text-mist-600">
-                提示扣分 <span className="text-amber-400">-{penalty}</span>（{hints.length} 次），已并入关卡分；报告分按复核分 / 100 × 20。
+                提示扣分 <span className="text-amber-400">-{penalty}</span>（{hintUsages} 次，服务端记录），已并入关卡分；报告分按复核分 / 100 × 20。
               </div>
             </div>
           </div>
@@ -295,7 +344,7 @@ export default function ReviewPage() {
               { label: "关卡分", value: score?.levelScore ?? 0, hint: `${score?.detail.achievedObjectives?.length ?? 0} 个关卡达成` },
               { label: "深度系数", value: score ? `×${score.depthCoefficient}` : "—", hint: score?.depth ?? "—" },
               { label: "技能点覆盖", value: score?.skillCoverage ?? 0, hint: "上限 20" },
-              { label: "扣分", value: `-${(score?.deductions ?? 0) + penalty}`, hint: `禁止行为 ${score?.detail.prohibitedViolations ?? 0} 次` },
+              { label: "扣分", value: `-${score?.deductions ?? 0}`, hint: `禁止行为 ${score?.detail.prohibitedViolations ?? 0} 次 · 含提示扣分` },
               { label: "过程分", value: score?.processScore ?? 0, hint: "上限 10" },
               { label: "报告分", value: score?.reportScore ?? 0, hint: "上限 20" },
             ].map((item) => (
@@ -452,7 +501,7 @@ export default function ReviewPage() {
             can("report:submit") ? (
               <div className="flex gap-2">
                 <Button size="sm" variant="ghost" onClick={saveDraft}>保存草稿</Button>
-                <Button size="sm" disabled={busy || !reportReady} onClick={submitReport}>提交报告</Button>
+                <Button size="sm" disabled={busy} onClick={submitReport}>提交报告</Button>
               </div>
             ) : (
               <Badge tone="neutral">只读</Badge>
@@ -485,6 +534,11 @@ export default function ReviewPage() {
         </div>
         {!reportReady ? (
           <p className="px-5 pb-4 text-[13px] text-amber-400">四段内容均需不少于 10 个字符才可提交。</p>
+        ) : null}
+        {serverReport ? (
+          <p className="px-5 pb-4 font-mono text-[11px] text-mist-600">
+            报告已提交 · {formatDateTime(serverReport.submittedAt)} · 归档编号 {archiveNo || "待分配"}
+          </p>
         ) : null}
       </Panel>
 
@@ -554,7 +608,7 @@ export default function ReviewPage() {
               <p className="hud-kicker text-cyber-400/40">witness</p>
               <p className="mt-1.5 text-sm text-mist-100">合规审计员见证</p>
               <p className="mt-1 font-mono text-[11px] text-jade-400">审计链只读</p>
-              <p className="mt-2 break-all font-mono text-[11px] text-mist-600">归档编号 {archive}</p>
+              <p className="mt-2 break-all font-mono text-[11px] text-mist-600">归档编号 {archiveNo || "待归档"}</p>
               <p className="mt-1 font-mono text-[11px] text-mist-600">签名时间 {formatDateTime(report.signature?.signedAt)}</p>
             </div>
           </div>
@@ -563,7 +617,7 @@ export default function ReviewPage() {
             <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(176,37,54,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(176,37,54,0.04)_1px,transparent_1px)] bg-[size:24px_24px]" />
             <div className="relative">
               <p className="hud-kicker text-cyber-400/50">archive stamp</p>
-              <p className="hud-readout mt-2 text-xl text-mist-100">{archive}</p>
+              <p className="hud-readout mt-2 text-xl text-mist-100">{archiveNo || "待归档"}</p>
               <div className="mt-3 space-y-1 font-mono text-[11px] leading-8 text-mist-500">
                 <p>场景 {manifest?.name ?? instance.sceneKey}</p>
                 <p>知识域 {manifest?.knowledgeDomain ?? "—"} / 深度 {manifest?.depth ?? "—"}</p>
@@ -584,7 +638,7 @@ export default function ReviewPage() {
       </Panel>
 
       <p className="text-center font-mono text-[11px] uppercase leading-8 tracking-[0.14em] text-mist-600">
-        归档编号规则 HYSL-AR-YYYYMMDD-NNN · 审计日志仅追加 · 评分封存后不可改写
+        归档编号由服务端在提交报告时分配 · 审计日志仅追加 · 评分封存后不可改写
       </p>
     </div>
   );

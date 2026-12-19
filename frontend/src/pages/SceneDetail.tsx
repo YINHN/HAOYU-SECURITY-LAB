@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { DOMAINS, DEPTHS, REMEDIATION_BASELINES, TYPE_LABELS, domainMeta } from "../lib/domains";
-import { exerciseStatusLabels, formatDateTime } from "../lib/format";
+import { exerciseStatusLabels, formatDateTime, sceneStatusLabels } from "../lib/format";
 import { Topology } from "../components/Topology";
 import { DomainMatrix } from "../components/DomainMatrix";
 import { Badge, Button, Empty, ErrorNote, Field, Input, Modal, Panel, PanelHeader, Select, cn } from "../components/ui";
@@ -79,15 +79,23 @@ export default function SceneDetailPage() {
   const skillPoints = manifest?.skillPoints ?? detail?.scene.skillPoints ?? [];
 
   const applicable = useMemo(() => {
+    // 未声明靶标的场景无法通过开局预检，任何授权书都不视为适用。
+    if (targets.length === 0) return [];
     return authorizations.filter((item) => {
       if (item.status !== "signed") return false;
-      if (targets.length === 0) return true;
       return targets.every((target) => item.targetCidrs.some((cidr) => covers(cidr, target.network)));
     });
   }, [authorizations, targets]);
 
   const signable = useMemo(
-    () => authorizations.filter((item) => item.status === "draft" && (targets.length === 0 || targets.every((target) => item.targetCidrs.some((cidr) => covers(cidr, target.network))))),
+    () =>
+      targets.length === 0
+        ? []
+        : authorizations.filter(
+            (item) =>
+              item.status === "draft" &&
+              targets.every((target) => item.targetCidrs.some((cidr) => covers(cidr, target.network))),
+          ),
     [authorizations, targets],
   );
 
@@ -108,7 +116,16 @@ export default function SceneDetailPage() {
 
   const authz = authorizations.find((item) => item.id === selectedAuthz) ?? null;
   const exercise = exercises.find((item) => item.id === exerciseId) ?? null;
-  const canStart = can("instance:create") && Boolean(authz?.effective) && Boolean(exercise) && acceptedScope && acceptedRules;
+  // 只有已上架与灰度中的场景可开局；草稿/试跑仅供预览。
+  const startable = detail?.scene.status === "published" || detail?.scene.status === "gray";
+  const canStart =
+    startable &&
+    targets.length > 0 &&
+    can("instance:create") &&
+    Boolean(authz?.effective) &&
+    Boolean(exercise) &&
+    acceptedScope &&
+    acceptedRules;
   const domain = domainMeta(detail?.scene.knowledgeDomain ?? manifest?.knowledgeDomain ?? "K1");
   const depth = DEPTHS[detail?.scene.depth ?? manifest?.depth ?? "L1"];
   const remediation = REMEDIATION_BASELINES[domain.code] ?? [];
@@ -178,6 +195,10 @@ export default function SceneDetailPage() {
             <Badge tone="cyan">{TYPE_LABELS[detail.scene.type] ?? detail.scene.type}</Badge>
             <Badge tone="jade">{domain.code} {domain.short}</Badge>
             <Badge tone="amber">{detail.scene.depth} {depth.label}</Badge>
+            <Badge tone={startable ? "jade" : "amber"}>
+              {sceneStatusLabels[detail.scene.status] ?? detail.scene.status}
+              {startable ? "" : " · 不可开局"}
+            </Badge>
             <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-mist-600">
               更新 {formatDateTime(detail.scene.updatedAt)}
             </span>
@@ -341,7 +362,15 @@ export default function SceneDetailPage() {
           <Panel>
             <PanelHeader title="授权与开局" code="ROE / GO" description="勾选确认后可签署并开局；服务端会再次校验全部条件。" />
             <div className="space-y-4 p-5">
-              {applicable.length > 0 ? (
+              {!startable ? (
+                <div className="border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[12px] leading-8 text-amber-400">
+                  该场景当前状态为「{sceneStatusLabels[detail.scene.status] ?? detail.scene.status}」，尚未上架，不能开局。请先在靶场管理完成试跑与上架。
+                </div>
+              ) : targets.length === 0 ? (
+                <div className="border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-[12px] leading-8 text-rose-400">
+                  该场景未声明靶标，无法通过开局预检，授权书也不视为适用；请重新上传包含靶标的场景包。
+                </div>
+              ) : applicable.length > 0 ? (
                 <Field label="适用授权书">
                   <Select value={selectedAuthz} onChange={(event) => setSelectedAuthz(event.target.value)}>
                     {applicable.map((item) => (
@@ -353,7 +382,7 @@ export default function SceneDetailPage() {
                 </Field>
               ) : (
                 <div className="border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[12px] leading-8 text-amber-400">
-                  没有覆盖全部靶标网段的已签署授权书。请由演练负责人在授权书中声明 {targets.map((item) => item.network).join("、") || "目标网段"}。
+                  没有覆盖全部靶标网段的已签署授权书。请由演练负责人在授权书中声明 {targets.map((item) => item.network).join("、")}。
                 </div>
               )}
 
