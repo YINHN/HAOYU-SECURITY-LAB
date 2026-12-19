@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage, useApiMode } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useRealtime } from "../lib/realtime";
+import { useToast } from "../lib/toast";
 import { elapsedSeconds, formatClock, processKindLabel, realtimeLabel, stageStates } from "../lib/analysis";
 import { instanceStatusLabels, relativeTime, statusTone } from "../lib/format";
 import { TerminalView } from "../components/Terminal";
@@ -55,6 +56,7 @@ export default function WorkbenchPage() {
   const [hintStates, setHintStates] = useState<HintState[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const { events: realtimeEvents, connected } = useRealtime(true);
@@ -133,6 +135,19 @@ export default function WorkbenchPage() {
   );
   const elapsed = instance ? elapsedSeconds(instance.startedAt, instance.stoppedAt) : 0;
   void now;
+
+  // 全局成功 / 失败统一走顶部 toast，提交与复制结果不再插入页面文档流。
+  useEffect(() => {
+    if (!error) return;
+    toast.error(error);
+    setError(null);
+  }, [error, toast]);
+
+  useEffect(() => {
+    if (!notice) return;
+    toast.success(notice);
+    setNotice(null);
+  }, [notice, toast]);
 
   useEffect(() => {
     if (!objective && objectives.length > 0) setObjective(objectives[0].key);
@@ -291,10 +306,6 @@ export default function WorkbenchPage() {
         <span className="type-line">session established -- uplink encrypted</span>
       </div>
 
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
-      {notice ? (
-        <div className="border border-jade-400/30 bg-jade-400/10 px-3 py-2 font-mono text-[13px] text-jade-400">{notice}</div>
-      ) : null}
       {!isRunning ? (
         <div className="border border-amber-400/30 bg-amber-400/10 px-3 py-2 font-mono text-[12px] text-amber-400">
           实例当前为「{instanceStatusLabels[instance.status] ?? instance.status}」，终端与关卡提交不可用；仍可查看过程记录与评分。

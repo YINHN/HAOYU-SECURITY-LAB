@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Badge, Button, Empty, ErrorNote, Field, Input, Modal, Panel, PanelHeader, Select, Stat, cn } from "../components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, Panel, PanelHeader, Select, Stat, cn } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { formatDateTime, relativeTime } from "../lib/format";
 import { ROLE_DUTIES, ROLE_LABELS, ROLE_ORDER } from "../lib/roles";
+import { useToast } from "../lib/toast";
 import type { Role, User } from "../lib/types";
 
 type UserRow = User;
@@ -41,6 +42,7 @@ export default function UsersPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -48,6 +50,7 @@ export default function UsersPage() {
   const [createDisplay, setCreateDisplay] = useState("");
   const [createRole, setCreateRole] = useState<Role>("trainee");
   const [createPassword, setCreatePassword] = useState("");
+  const [createErrors, setCreateErrors] = useState<Record<string, string | undefined>>({});
   const [created, setCreated] = useState<{ username: string; password: string } | null>(null);
 
   const [roleTarget, setRoleTarget] = useState<UserRow | null>(null);
@@ -76,6 +79,19 @@ export default function UsersPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // 全局成功 / 失败统一走顶部 toast，弹窗内只保留字段级错误。
+  useEffect(() => {
+    if (!error) return;
+    toast.error(error);
+    setError(null);
+  }, [error, toast]);
+
+  useEffect(() => {
+    if (!notice) return;
+    toast.success(notice);
+    setNotice(null);
+  }, [notice, toast]);
 
   const filtered = useMemo(() => {
     const keyword = search.trim().toLowerCase();
@@ -109,6 +125,7 @@ export default function UsersPage() {
     setCreateDisplay("");
     setCreateRole("trainee");
     setCreatePassword(generatePassword());
+    setCreateErrors({});
     setError(null);
     setNotice(null);
   }
@@ -117,16 +134,35 @@ export default function UsersPage() {
     setCreateOpen(false);
     setCreated(null);
     setCreatePassword("");
+    setCreateErrors({});
   }
 
   async function submitCreate() {
+    const username = createName.trim().toLowerCase();
+    const errors: Record<string, string | undefined> = {};
+    if (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(username)) {
+      errors.username = "需为 3–32 位小写字母、数字或 . _ -，且以字母数字开头";
+    }
+    if (!createDisplay.trim()) errors.display = "请填写姓名";
+    if (createPassword.length < 10) errors.password = "初始口令至少 10 位";
+    setCreateErrors(errors);
+    if (Object.values(errors).some(Boolean)) {
+      const first = ["username", "display", "password"].find((key) => errors[key]);
+      if (first) {
+        const element = document.getElementById(`create-${first}`);
+        element?.scrollIntoView({ behavior: "smooth", block: "center" });
+        window.setTimeout(() => element?.focus({ preventScroll: true }), 200);
+      }
+      return;
+    }
+
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
       // 后端创建成功时直接返回扁平的用户视图；仅自动生成口令时才带 password。
       const data = await api.post<UserRow & { generated?: boolean; password?: string }>("/api/v1/users", {
-        username: createName.trim().toLowerCase(),
+        username,
         displayName: createDisplay.trim(),
         role: createRole,
         password: createPassword,
@@ -218,11 +254,6 @@ export default function UsersPage() {
           <Button onClick={openCreate}>创建账户</Button>
         </div>
       </header>
-
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
-      {notice ? (
-        <div className="border border-jade-400/30 bg-jade-400/10 px-3 py-2 text-[13px] text-jade-400">{notice}</div>
-      ) : null}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="账户总数" value={counts.total} hint="全部角色" />
@@ -450,18 +481,28 @@ export default function UsersPage() {
             <div className="space-y-3">
               <Field label="用户名" hint="3–32 位小写字母、数字或 . _ -，创建后不可修改。">
                 <Input
+                  id="create-username"
                   value={createName}
-                  onChange={(event) => setCreateName(event.target.value)}
+                  onChange={(event) => {
+                    setCreateName(event.target.value);
+                    setCreateErrors((previous) => ({ ...previous, username: undefined }));
+                  }}
                   placeholder="如 trainee3"
                   autoComplete="off"
                 />
+                {createErrors.username ? <p className="text-[12px] leading-6 text-rose-400">{createErrors.username}</p> : null}
               </Field>
               <Field label="姓名" hint="用于审计日志、授权参与人与评分排行展示。">
                 <Input
+                  id="create-display"
                   value={createDisplay}
-                  onChange={(event) => setCreateDisplay(event.target.value)}
+                  onChange={(event) => {
+                    setCreateDisplay(event.target.value);
+                    setCreateErrors((previous) => ({ ...previous, display: undefined }));
+                  }}
                   placeholder="如 周野"
                 />
+                {createErrors.display ? <p className="text-[12px] leading-6 text-rose-400">{createErrors.display}</p> : null}
               </Field>
               <Field label="角色" hint={ROLE_DUTIES[createRole]}>
                 <Select value={createRole} onChange={(event) => setCreateRole(event.target.value as Role)}>
@@ -475,21 +516,23 @@ export default function UsersPage() {
               <Field label="初始口令" hint="至少 10 位；创建后仅展示一次。">
                 <div className="flex gap-2">
                   <Input
+                    id="create-password"
                     className="flex-1"
                     value={createPassword}
-                    onChange={(event) => setCreatePassword(event.target.value)}
+                    onChange={(event) => {
+                      setCreatePassword(event.target.value);
+                      setCreateErrors((previous) => ({ ...previous, password: undefined }));
+                    }}
                     autoComplete="new-password"
                   />
                   <Button size="sm" variant="ghost" onClick={() => setCreatePassword(generatePassword())}>
                     随机生成
                   </Button>
                 </div>
+                {createErrors.password ? <p className="text-[12px] leading-6 text-rose-400">{createErrors.password}</p> : null}
               </Field>
               <div className="flex flex-wrap gap-2 pt-1">
-                <Button
-                  disabled={busy || !createName.trim() || !createDisplay.trim() || createPassword.length < 10}
-                  onClick={submitCreate}
-                >
+                <Button disabled={busy} onClick={submitCreate}>
                   {busy ? "创建中…" : "创建账户"}
                 </Button>
                 <Button variant="ghost" onClick={closeCreate}>

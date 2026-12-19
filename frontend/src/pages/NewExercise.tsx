@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Badge, Button, ErrorNote, Field, Input, Panel, PanelHeader, Select, cn } from "../components/ui";
+import { Badge, Button, Field, Input, Panel, PanelHeader, Select, cn } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import {
@@ -9,6 +9,7 @@ import {
   statusTone,
 } from "../lib/format";
 import { ROLE_LABELS } from "../lib/roles";
+import { useToast } from "../lib/toast";
 import type { Authorization, Exercise, Participant } from "../lib/types";
 
 type SceneOption = {
@@ -86,6 +87,8 @@ export default function NewExercisePage() {
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({});
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<CreatedResult | null>(null);
 
@@ -134,6 +137,19 @@ export default function NewExercisePage() {
     loadParticipants();
   }, [loadParticipants]);
 
+  // 全局成功 / 失败统一走顶部 toast，表单内只保留字段级错误。
+  useEffect(() => {
+    if (!error) return;
+    toast.error(error);
+    setError(null);
+  }, [error, toast]);
+
+  useEffect(() => {
+    if (!notice) return;
+    toast.success(notice);
+    setNotice(null);
+  }, [notice, toast]);
+
   const scene = useMemo(() => scenes.find((item) => item.key === sceneKey) ?? null, [scenes, sceneKey]);
 
   const sceneCidrs = useMemo(() => {
@@ -180,27 +196,70 @@ export default function NewExercisePage() {
     setSelected((previous) =>
       previous.includes(username) ? previous.filter((item) => item !== username) : [...previous, username],
     );
+    clearField("participants");
+  }
+
+  const FIELD_IDS: Record<string, string> = {
+    scene: "exercise-scene",
+    name: "exercise-name",
+    start: "exercise-start",
+    end: "exercise-end",
+    participants: "exercise-participants",
+    cidrs: "exercise-cidrs",
+    confirm: "exercise-confirm",
+    signerName: "exercise-signer-name",
+    signerOrg: "exercise-signer-org",
+  };
+
+  function clearField(key: string) {
+    setFieldErrors((previous) => (previous[key] ? { ...previous, [key]: undefined } : previous));
+  }
+
+  // 滚动并聚焦到第一个错误字段，避免用户停留在页面底部看不到提示。
+  function focusFirstError(errors: Record<string, string | undefined>) {
+    const first = Object.keys(FIELD_IDS).find((key) => errors[key]);
+    if (!first) return;
+    const element = document.getElementById(FIELD_IDS[first]);
+    if (!element) return;
+    element.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (typeof (element as HTMLElement).focus === "function") {
+      window.setTimeout(() => (element as HTMLElement).focus({ preventScroll: true }), 240);
+    }
   }
 
   async function submit() {
-    setError(null);
-    setNotice(null);
-    if (!sceneKey) return setError("请选择已上架场景");
-    if (!scene) return setError("请选择已上架场景");
-    // 未声明靶标的场景无法通过开局预检，禁止在此创建演练。
-    if (!(scene.manifest?.targets?.length ?? 0)) return setError("该场景未声明靶标，无法开局");
-    if (name.trim().length < 2) return setError("演练名称至少 2 个字");
     const start = new Date(startAt);
     const end = new Date(endAt);
-    if (!(end > start)) return setError("结束时间必须晚于开始时间");
-    if (end.getTime() <= Date.now()) return setError("结束时间必须晚于当前时间");
-    if (end.getTime() - start.getTime() > 30 * 86400_000) return setError("单个演练时间窗不得超过 30 天");
-    if (!selected.length) return setError("至少选择一名参与人");
     const targetCidrs = unique(cidrs.split(/[,，\s]+/));
-    if (!targetCidrs.length) return setError("至少填写一个授权网段");
-    if (!targetCidrs.every((item) => item.includes("/"))) return setError("授权网段需使用 CIDR 格式，例如 10.60.10.0/24");
-    if (!confirmed) return setError("请确认禁止行为与授权声明");
-    if (!signerName.trim() || !signerOrg.trim()) return setError("请填写签署人姓名与单位");
+    const errors: Record<string, string | undefined> = {};
+
+    if (!sceneKey || !scene) errors.scene = "请选择已上架场景";
+    // 未声明靶标的场景无法通过开局预检，禁止在此创建演练。
+    else if (!(scene.manifest?.targets?.length ?? 0)) errors.scene = "该场景未声明靶标，无法开局";
+    if (name.trim().length < 2) errors.name = "演练名称至少 2 个字";
+    const startInvalid = Number.isNaN(start.getTime());
+    const endInvalid = Number.isNaN(end.getTime());
+    if (startInvalid) errors.start = "请选择开始时间";
+    if (endInvalid) errors.end = "请选择结束时间";
+    if (!startInvalid && !endInvalid) {
+      if (!(end > start)) errors.end = "结束时间必须晚于开始时间";
+      else if (end.getTime() <= Date.now()) errors.end = "结束时间必须晚于当前时间";
+      else if (end.getTime() - start.getTime() > 30 * 86400_000) errors.end = "单个演练时间窗不得超过 30 天";
+    }
+    if (!selected.length) errors.participants = "至少选择一名参与人";
+    if (!targetCidrs.length) errors.cidrs = "至少填写一个授权网段";
+    else if (!targetCidrs.every((item) => item.includes("/"))) {
+      errors.cidrs = "授权网段需使用 CIDR 格式，例如 10.60.10.0/24";
+    }
+    if (!confirmed) errors.confirm = "请确认禁止行为与授权声明";
+    if (!signerName.trim()) errors.signerName = "请填写签署人姓名";
+    if (!signerOrg.trim()) errors.signerOrg = "请填写签署人单位";
+
+    setFieldErrors(errors);
+    if (Object.values(errors).some(Boolean)) {
+      focusFirstError(errors);
+      return;
+    }
 
     setBusy(true);
     let authorizationId = "";
@@ -305,11 +364,6 @@ export default function NewExercisePage() {
               ))}
             </dl>
 
-            {error ? <ErrorNote>{error}</ErrorNote> : null}
-            {notice ? (
-              <div className="border border-jade-400/30 bg-jade-400/10 px-3 py-2 text-[12.5px] text-jade-400">{notice}</div>
-            ) : null}
-
             <div className="flex flex-wrap gap-2">
               <Button disabled={busy} onClick={activateAndLaunch}>
                 {created.exercise.status === "active" ? "立即开局" : "激活并立即开局"}
@@ -350,24 +404,39 @@ export default function NewExercisePage() {
         </p>
       </header>
 
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
-
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         <div className="space-y-5">
           <Panel>
             <PanelHeader title="01 / 场景与名称" description="仅列出已上架与灰度中的场景；演练创建后绑定该场景，开局不可更换。" />
             <div className="grid gap-4 p-5 sm:grid-cols-2">
               <Field label="已上架场景">
-                <Select value={sceneKey} onChange={(event) => onSceneChange(event.target.value)}>
+                <Select
+                  id="exercise-scene"
+                  value={sceneKey}
+                  onChange={(event) => {
+                    onSceneChange(event.target.value);
+                    clearField("scene");
+                  }}
+                >
                   {scenes.map((item) => (
                     <option key={item.key} value={item.key}>
                       {item.name}（{item.depth}）
                     </option>
                   ))}
                 </Select>
+                {fieldErrors.scene ? <p className="text-[12px] leading-6 text-rose-400">{fieldErrors.scene}</p> : null}
               </Field>
               <Field label="演练名称" hint="用于列表、授权书与复盘归档">
-                <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="例如：Q1 Web 入口攻防演练" />
+                <Input
+                  id="exercise-name"
+                  value={name}
+                  onChange={(event) => {
+                    setName(event.target.value);
+                    clearField("name");
+                  }}
+                  placeholder="例如：Q1 Web 入口攻防演练"
+                />
+                {fieldErrors.name ? <p className="text-[12px] leading-6 text-rose-400">{fieldErrors.name}</p> : null}
               </Field>
               {scene ? (
                 <div className="sm:col-span-2 border border-line bg-[#101013]/60 p-4">
@@ -394,16 +463,67 @@ export default function NewExercisePage() {
             <PanelHeader title="02 / 时间窗与参与人" description="时间窗须落在授权书范围内且不超过 30 天；创建人自动加入参与人。" />
             <div className="grid gap-4 p-5 sm:grid-cols-2">
               <Field label="开始时间">
-                <Input type="datetime-local" value={startAt} onChange={(event) => setStartAt(event.target.value)} />
+                <Input
+                  id="exercise-start"
+                  type="datetime-local"
+                  value={startAt}
+                  onChange={(event) => {
+                    setStartAt(event.target.value);
+                    clearField("start");
+                  }}
+                />
+                {fieldErrors.start ? <p className="text-[12px] leading-6 text-rose-400">{fieldErrors.start}</p> : null}
               </Field>
               <Field label="结束时间">
-                <Input type="datetime-local" value={endAt} onChange={(event) => setEndAt(event.target.value)} />
+                <Input
+                  id="exercise-end"
+                  type="datetime-local"
+                  value={endAt}
+                  onChange={(event) => {
+                    setEndAt(event.target.value);
+                    clearField("end");
+                  }}
+                />
+                {fieldErrors.end ? <p className="text-[12px] leading-6 text-rose-400">{fieldErrors.end}</p> : null}
               </Field>
               <div className="sm:col-span-2">
                 <Field label="参与人" hint={`已选择 ${selected.length} 人；创建人 ${user?.displayName ?? ""} 自动加入`}>
-                  <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索用户名或姓名" />
+                  <Input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="搜索用户名或姓名"
+                    autoComplete="off"
+                  />
                 </Field>
-                <div className="mt-2 max-h-64 overflow-y-auto border border-line">
+                {selected.length > 0 ? (
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {selected.map((username) => {
+                      const member = participants.find((candidate) => candidate.username === username);
+                      return (
+                        <span
+                          key={username}
+                          className="inline-flex items-center gap-1.5 border border-cyber-400/35 bg-cyber-500/10 px-2 py-1 text-[12px] text-cyber-200"
+                        >
+                          {member?.displayName ?? username}
+                          <span className="font-mono text-[10px] text-cyber-400/70">@{username}</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleParticipant(username)}
+                            aria-label={`移除参与人 ${username}`}
+                            className="ml-0.5 px-0.5 font-mono text-[13px] leading-none text-cyber-300/70 transition-colors hover:text-rose-400"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                <div
+                  id="exercise-participants"
+                  tabIndex={-1}
+                  className="mt-2 max-h-64 overflow-y-auto border border-line outline-none focus:border-cyber-400/60"
+                >
                   {participantGroups.map((group) => (
                     <div key={group.role}>
                       <p className="sticky top-0 border-b border-line bg-[#0f0f12] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">
@@ -434,9 +554,54 @@ export default function NewExercisePage() {
                     </div>
                   ))}
                   {participantGroups.length === 0 ? (
-                    <p className="px-3 py-4 text-[12px] text-mist-600">没有匹配的启用账户</p>
+                    <div className="px-3 py-4 text-[12px] leading-6 text-mist-500">
+                      {participantLoading ? (
+                        "正在加载可用账号…"
+                      ) : participantError ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-rose-400">参与人目录加载失败：{participantError}</span>
+                          <Button size="sm" variant="ghost" onClick={loadParticipants}>
+                            重新加载
+                          </Button>
+                        </div>
+                      ) : participants.length === 0 ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>暂无可用账号，先去用户管理创建</span>
+                          <Link to="/users" className="text-cyber-300 underline underline-offset-4 hover:text-cyber-200">
+                            前往用户管理 →
+                          </Link>
+                          <Button size="sm" variant="ghost" onClick={loadParticipants}>
+                            刷新
+                          </Button>
+                        </div>
+                      ) : !search.trim() ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>除创建人外暂无可选账号，可先去用户管理创建</span>
+                          <Link to="/users" className="text-cyber-300 underline underline-offset-4 hover:text-cyber-200">
+                            前往用户管理 →
+                          </Link>
+                          <Button size="sm" variant="ghost" onClick={loadParticipants}>
+                            刷新
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>没有匹配的启用账户</span>
+                          <button
+                            type="button"
+                            onClick={() => setSearch("")}
+                            className="text-cyber-300 underline underline-offset-4 hover:text-cyber-200"
+                          >
+                            清空搜索
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   ) : null}
                 </div>
+                {fieldErrors.participants ? (
+                  <p className="mt-1 text-[12px] leading-6 text-rose-400">{fieldErrors.participants}</p>
+                ) : null}
               </div>
             </div>
           </Panel>
@@ -445,7 +610,16 @@ export default function NewExercisePage() {
             <PanelHeader title="03 / 授权网段与禁止行为" description="网段按场景靶标自动带出，可按实际授权范围微调；缩小网段会导致开局校验失败。" />
             <div className="space-y-4 p-5">
               <Field label="授权目标网段（CIDR，逗号分隔）" hint={sceneCidrs.length ? `场景默认：${sceneCidrs.join(", ")}` : "该场景未声明靶标网段，请手动填写"}>
-                <Input value={cidrs} onChange={(event) => setCidrs(event.target.value)} placeholder="10.60.10.0/24" />
+                <Input
+                  id="exercise-cidrs"
+                  value={cidrs}
+                  onChange={(event) => {
+                    setCidrs(event.target.value);
+                    clearField("cidrs");
+                  }}
+                  placeholder="10.60.10.0/24"
+                />
+                {fieldErrors.cidrs ? <p className="text-[12px] leading-6 text-rose-400">{fieldErrors.cidrs}</p> : null}
               </Field>
               <div>
                 <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.14em] text-mist-600">禁止行为清单（随授权书签署）</p>
@@ -460,15 +634,20 @@ export default function NewExercisePage() {
               </div>
               <label className="flex cursor-pointer items-start gap-3 border border-jade-400/30 bg-jade-400/[0.06] p-3">
                 <input
+                  id="exercise-confirm"
                   type="checkbox"
                   checked={confirmed}
-                  onChange={(event) => setConfirmed(event.target.checked)}
+                  onChange={(event) => {
+                    setConfirmed(event.target.checked);
+                    clearField("confirm");
+                  }}
                   className="mt-1 h-3.5 w-3.5 accent-[#d8a92a]"
                 />
                 <span className="text-[12.5px] leading-7 text-mist-300">
                   本人已获得授权方书面批准，确认以上时间窗、参与人、目标网段与禁止行为，并承诺全程仅在授权范围内作业。
                 </span>
               </label>
+              {fieldErrors.confirm ? <p className="-mt-2 text-[12px] leading-6 text-rose-400">{fieldErrors.confirm}</p> : null}
             </div>
           </Panel>
         </div>
@@ -478,10 +657,26 @@ export default function NewExercisePage() {
             <PanelHeader title="签署与创建" description="提交后依次生成授权书、完成签署并创建演练。" />
             <div className="space-y-4 p-5">
               <Field label="签署人姓名">
-                <Input value={signerName} onChange={(event) => setSignerName(event.target.value)} />
+                <Input
+                  id="exercise-signer-name"
+                  value={signerName}
+                  onChange={(event) => {
+                    setSignerName(event.target.value);
+                    clearField("signerName");
+                  }}
+                />
+                {fieldErrors.signerName ? <p className="text-[12px] leading-6 text-rose-400">{fieldErrors.signerName}</p> : null}
               </Field>
               <Field label="签署人单位">
-                <Input value={signerOrg} onChange={(event) => setSignerOrg(event.target.value)} />
+                <Input
+                  id="exercise-signer-org"
+                  value={signerOrg}
+                  onChange={(event) => {
+                    setSignerOrg(event.target.value);
+                    clearField("signerOrg");
+                  }}
+                />
+                {fieldErrors.signerOrg ? <p className="text-[12px] leading-6 text-rose-400">{fieldErrors.signerOrg}</p> : null}
               </Field>
               <dl className="space-y-2 border-t border-line pt-3 text-[12.5px]">
                 {[

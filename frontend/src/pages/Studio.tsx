@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, Empty, ErrorNote, Panel, PanelHeader, cn } from "../components/ui";
+import { Badge, Button, Empty, Panel, PanelHeader, cn } from "../components/ui";
+import { SceneUpload } from "../components/SceneUpload";
 import { api, errorMessage } from "../lib/api";
+import { useToast } from "../lib/toast";
 import { sceneStatusLabels, statusTone } from "../lib/format";
 
 type SceneRow = {
@@ -33,6 +35,7 @@ export default function StudioPage() {
   const [versions, setVersions] = useState<VersionRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
 
   const loadScenes = useCallback(async () => {
@@ -62,6 +65,19 @@ export default function StudioPage() {
     if (selected) loadVersions(selected);
   }, [selected, loadVersions]);
 
+  // 全局成功 / 失败统一用顶部 toast。
+  useEffect(() => {
+    if (!error) return;
+    toast.error(error);
+    setError(null);
+  }, [error, toast]);
+
+  useEffect(() => {
+    if (!notice) return;
+    toast.success(notice);
+    setNotice(null);
+  }, [notice, toast]);
+
   async function run(action: () => Promise<string>) {
     setBusy(true);
     setError(null);
@@ -78,15 +94,6 @@ export default function StudioPage() {
     }
   }
 
-  async function upload(file: File) {
-    const form = new FormData();
-    form.append("package", file);
-    await run(async () => {
-      const result = await api.postForm<{ sceneKey: string; semver: string; state: string }>("/api/v1/scenes/packages", form);
-      return `上传成功：${result.sceneKey} ${result.semver}（${result.state}），下一步试跑或灰度`;
-    });
-  }
-
   return (
     <div className="page-enter stagger space-y-6">
       <header>
@@ -97,28 +104,17 @@ export default function StudioPage() {
         </p>
       </header>
 
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
-      {notice ? <div className="rounded-lg border border-jade-400/30 bg-jade-400/10 px-3 py-2 text-xs text-jade-400">{notice}</div> : null}
-
       <Panel>
         <PanelHeader
           title="上传场景包"
           description="离线导入 .hyslpkg（tar.gz + scene.yaml）。上传即校验清单、语义化版本与包校验和。"
           actions={
-            <label className="cursor-pointer rounded-lg bg-cyber-500 px-3 py-2 text-xs font-medium text-ink-950 hover:bg-cyber-400">
-              选择文件
-              <input
-                type="file"
-                accept=".hyslpkg,.tar.gz,.tgz"
-                className="hidden"
-                disabled={busy}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) upload(file);
-                  event.target.value = "";
-                }}
-              />
-            </label>
+            <SceneUpload
+              label="选择文件"
+              disabled={busy}
+              className="rounded-lg px-3 py-2 text-xs font-medium normal-case tracking-normal"
+              onUploaded={(message) => run(async () => message)}
+            />
           }
         />
       </Panel>

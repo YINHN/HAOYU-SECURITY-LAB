@@ -321,7 +321,14 @@ function mockRecording(instanceId: string): InstanceRecording {
 
   const events = (state.events[instanceId] ?? []).slice().sort((a, b) => a.id - b.id);
   const startedAt = instance.startedAt ?? events[0]?.occurredAt ?? instance.createdAt;
-  const endedAt = instance.stoppedAt ?? instance.destroyedAt ?? events[events.length - 1]?.occurredAt ?? startedAt;
+  // 录制终点取停止时间与最后一条事件中较晚者，避免报告/复核事件落在时间轴之外。
+  const candidates = [instance.stoppedAt, instance.destroyedAt, events[events.length - 1]?.occurredAt, startedAt].filter(
+    (value): value is string => Boolean(value),
+  );
+  const endedAt = candidates.reduce(
+    (latest, value) => (new Date(value).getTime() > new Date(latest).getTime() ? value : latest),
+    startedAt,
+  );
   const startMs = new Date(startedAt).getTime();
   const objectives = MOCK_MANIFESTS[instance.sceneKey]?.objectives ?? [];
 

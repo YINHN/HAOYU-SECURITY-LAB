@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge, Button, Empty, ErrorNote, Panel, PanelHeader, Stat } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { useToast } from "../lib/toast";
 import {
   authorizationStatusLabels,
   exerciseStatusLabels,
@@ -33,7 +34,21 @@ export default function ExerciseDetailPage() {
   const [scenes, setScenes] = useState<SceneRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
+
+  // 全局成功 / 失败统一走顶部 toast；字段级问题仍留在表单内。
+  useEffect(() => {
+    if (!error) return;
+    toast.error(error);
+    setError(null);
+  }, [error, toast]);
+
+  useEffect(() => {
+    if (!notice) return;
+    toast.success(notice);
+    setNotice(null);
+  }, [notice, toast]);
 
   const load = useCallback(async () => {
     setError(null);
@@ -145,11 +160,6 @@ export default function ExerciseDetailPage() {
           </div>
         </div>
       </header>
-
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
-      {notice ? (
-        <div className="border border-jade-400/30 bg-jade-400/10 px-3 py-2 text-[12.5px] text-jade-400">{notice}</div>
-      ) : null}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="演练状态" value={exerciseStatusLabels[exercise.status] ?? exercise.status} hint={exercise.code} />

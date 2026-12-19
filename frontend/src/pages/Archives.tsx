@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Badge, Button, Empty, ErrorNote, Field, Input, Panel, PanelHeader, Select, Stat, cn } from "../components/ui";
+import { Button, Empty, Field, Input, Panel, PanelHeader, Select, Stat, cn } from "../components/ui";
 import { api, downloadFile, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { formatDateTime } from "../lib/format";
+import { useToast } from "../lib/toast";
 import type { ArchiveBundle, ArchiveEntry, ArchiveFile, ArchivePage, SceneRow } from "../lib/types";
 
 // 归档检索：按时间范围、场景、参与人与归档编号筛选；支持分页、单条 HTML/PDF 下载与批量 zip 导出。
@@ -34,6 +35,7 @@ export default function ArchivesPage() {
   const [downloading, setDownloading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const toast = useToast();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -68,6 +70,19 @@ export default function ArchivesPage() {
       .then((result) => setScenes(result.scenes ?? []))
       .catch(() => undefined);
   }, []);
+
+  // 检索与导出结果统一用顶部 toast，列表滚动到底部也能看到。
+  useEffect(() => {
+    if (!error) return;
+    toast.error(error);
+    setError(null);
+  }, [error, toast]);
+
+  useEffect(() => {
+    if (!notice) return;
+    toast.success(notice);
+    setNotice(null);
+  }, [notice, toast]);
 
   const items = data?.items ?? [];
   const totalPages = data?.totalPages ?? 1;
@@ -161,9 +176,6 @@ export default function ArchivesPage() {
           </Button>
         </div>
       </header>
-
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
-      {notice ? <div className="border border-jade-400/30 bg-jade-400/10 px-3 py-2 text-[12.5px] text-jade-400">{notice}</div> : null}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="命中归档" value={data?.total ?? 0} hint="按当前筛选条件" tone="jade" />

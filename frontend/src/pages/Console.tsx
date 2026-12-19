@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { TerminalPanel } from "../components/Terminal";
-import { Badge, Button, Empty, ErrorNote, Field, Input, Modal, Panel, PanelHeader, Select, Stat, cn } from "../components/ui";
+import { Badge, Button, Empty, Field, Input, Modal, Panel, PanelHeader, Select, Stat, cn } from "../components/ui";
 import { ApiError, api, downloadFile, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { useToast } from "../lib/toast";
+import type { InstanceParticipant } from "../lib/types";
 import {
   authorizationStatusLabels,
   exerciseStatusLabels,
@@ -130,8 +132,12 @@ export default function ConsolePage() {
   const [preflight, setPreflight] = useState<PreflightResult | null>(null);
   const [jumpbox, setJumpbox] = useState<{ instance: InstanceRow; credentials: JumpboxCredentials } | null>(null);
   const [score, setScore] = useState<{ instance: InstanceRow; row: ScoreRow } | null>(null);
+  const [participantsTarget, setParticipantsTarget] = useState<InstanceRow | null>(null);
+  const [participants, setParticipants] = useState<InstanceParticipant[]>([]);
+  const [participantsLoading, setParticipantsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
 
   const [authzTitle, setAuthzTitle] = useState("内部攻防演练授权书");
@@ -213,6 +219,19 @@ export default function ConsolePage() {
     loadAuthorizations();
   }, [loadAuthorizations]);
 
+  // 全局提示改为顶部 toast：失败保留后端信息，成功不再插入文档流。
+  useEffect(() => {
+    if (!error) return;
+    toast.error(error);
+    setError(null);
+  }, [error, toast]);
+
+  useEffect(() => {
+    if (!notice) return;
+    toast.success(notice);
+    setNotice(null);
+  }, [notice, toast]);
+
   const currentExercise = useMemo(() => exercises.find((item) => item.id === exerciseId), [exercises, exerciseId]);
   const sceneMap = useMemo(() => new Map(scenes.map((item) => [item.key, item])), [scenes]);
   const authorizationMap = useMemo(
@@ -272,6 +291,23 @@ export default function ConsolePage() {
       setError(errorMessage(preflightError));
     } finally {
       setBusy(false);
+    }
+  }
+
+  // 参与人明细：实例所属人 + 该演练授权书声明的参与人，接口只读。
+  async function openParticipants(instance: InstanceRow) {
+    setParticipantsTarget(instance);
+    setParticipants([]);
+    setParticipantsLoading(true);
+    try {
+      const data = await api.get<{ participants: InstanceParticipant[] }>(
+        `/api/v1/instances/${instance.id}/participants`,
+      );
+      setParticipants(data.participants ?? []);
+    } catch (participantError) {
+      setError(errorMessage(participantError));
+    } finally {
+      setParticipantsLoading(false);
     }
   }
 
@@ -355,11 +391,6 @@ export default function ConsolePage() {
           </div>
         </div>
       </header>
-
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
-      {notice ? (
-        <div className="rounded-lg border border-jade-400/30 bg-jade-400/10 px-3 py-2 text-xs text-jade-400">{notice}</div>
-      ) : null}
 
       {tab === "range" ? (
         <>
@@ -605,6 +636,9 @@ export default function ConsolePage() {
                       setFlagValue("");
                     }}>
                       提交关卡
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => openParticipants(instance)}>
+                      参与人
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => openReport(instance)}>
                       报告与归档
@@ -1026,6 +1060,45 @@ export default function ConsolePage() {
               </Button>
             </div>
           </div>
+        </Modal>
+      ) : null}
+
+      {participantsTarget ? (
+        <Modal
+          title={`实例参与人 · ${participantsTarget.id.slice(0, 8)}`}
+          description="参与人来自实例所属人与所属演练授权书，只读；变更需走授权书流程。"
+          onClose={() => {
+            setParticipantsTarget(null);
+            setParticipants([]);
+          }}
+          width="max-w-lg"
+        >
+          {participantsLoading ? (
+            <div className="flex items-center gap-2 px-1 py-4 font-mono text-[12px] text-mist-500">
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-line-strong border-t-cyber-400" />
+              正在读取参与人…
+            </div>
+          ) : participants.length ? (
+            <ul className="space-y-2">
+              {participants.map((person) => (
+                <li
+                  key={person.id}
+                  className="flex items-center justify-between gap-3 border border-line bg-ink-850 px-3 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] text-mist-100">{person.displayName}</p>
+                    <p className="mt-0.5 font-mono text-[11px] text-mist-600">@{person.username}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Badge tone="neutral">{person.roleLabel}</Badge>
+                    {person.owner ? <Badge tone="jade">所属人</Badge> : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Empty title="暂无参与人信息" description="参与人目录为空，或该演练授权书未声明参与人。" />
+          )}
         </Modal>
       ) : null}
 

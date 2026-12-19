@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { useToast } from "../lib/toast";
 import { DOMAINS, DEPTHS, REMEDIATION_BASELINES, TYPE_LABELS, domainMeta } from "../lib/domains";
 import { exerciseStatusLabels, formatDateTime, sceneStatusLabels } from "../lib/format";
 import { Topology } from "../components/Topology";
@@ -38,11 +39,25 @@ export default function SceneDetailPage() {
   const [acceptedRules, setAcceptedRules] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [signOpen, setSignOpen] = useState(false);
   const [signerName, setSignerName] = useState("");
   const [signerOrg, setSignerOrg] = useState("浩宇软件 安全部");
   const [signDraftId, setSignDraftId] = useState("");
+
+  // 全局成功 / 失败统一走顶部 toast；签署等字段问题仍留在弹窗内。
+  useEffect(() => {
+    if (!error) return;
+    toast.error(error);
+    setError(null);
+  }, [error, toast]);
+
+  useEffect(() => {
+    if (!notice) return;
+    toast.success(notice);
+    setNotice(null);
+  }, [notice, toast]);
 
   const load = useCallback(async () => {
     try {
@@ -222,11 +237,6 @@ export default function SceneDetailPage() {
           ))}
         </div>
       </div>
-
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
-      {notice ? (
-        <div className="border border-jade-400/30 bg-jade-400/10 px-3 py-2 font-mono text-[13px] text-jade-400">{notice}</div>
-      ) : null}
 
       <div className="grid gap-5 xl:grid-cols-[1.45fr_0.85fr]">
         <div className="space-y-5">

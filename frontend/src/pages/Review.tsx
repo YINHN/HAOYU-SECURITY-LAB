@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, api, downloadFile, errorMessage, useApiMode } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { useToast } from "../lib/toast";
 import { DOMAINS, domainOfSkill } from "../lib/domains";
 import { elapsedSeconds, formatClock, processKindLabel, ringSummary } from "../lib/analysis";
 import { emptyReport, loadLocalReport, saveLocalReport } from "../lib/report";
 import { formatDateTime, instanceStatusLabels, statusTone } from "../lib/format";
 import { ScoreRing, RingLegend } from "../components/ScoreRing";
 import { DomainMatrix } from "../components/DomainMatrix";
-import { Badge, Button, ErrorNote, Field, Input, Panel, PanelHeader, Stat, cn } from "../components/ui";
+import { Badge, Button, Empty, ErrorNote, Field, Input, Panel, PanelHeader, Stat, cn } from "../components/ui";
 import type { Instance, InstanceRecording, ProcessEvent, RecordingEvent, ReportContent, SceneDetail, ScoreSheet } from "../lib/types";
 
 // 服务端报告视图：报告内容与归档编号均以接口返回为准。
@@ -55,7 +56,7 @@ export default function ReviewPage() {
   const terminalRef = useRef<HTMLDivElement | null>(null);
   const canRecording = can("recording:read");
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [reviewScore, setReviewScore] = useState("85");
 
@@ -130,9 +131,9 @@ export default function ReviewPage() {
         setReport(loadLocalReport(instanceId) ?? emptyReport());
         return;
       }
-      setError(errorMessage(loadError));
+      toast.error(errorMessage(loadError));
     }
-  }, [can, instanceId]);
+  }, [can, instanceId, toast]);
 
   useEffect(() => {
     let cancelled = false;
@@ -206,14 +207,12 @@ export default function ReviewPage() {
 
   async function run(action: () => Promise<string | void>) {
     setBusy(true);
-    setError(null);
-    setNotice(null);
     try {
       const message = await action();
-      if (message) setNotice(message);
+      if (message) toast.success(message);
       await Promise.all([loadInstance(), loadScore(), loadProcess(), loadRemoteReport()]);
     } catch (actionError) {
-      setError(errorMessage(actionError));
+      toast.error(errorMessage(actionError));
     } finally {
       setBusy(false);
     }
@@ -225,7 +224,7 @@ export default function ReviewPage() {
 
   function saveDraft() {
     saveLocalReport(instanceId, report);
-    setNotice("报告草稿已保存在本机浏览器；提交后以服务端归档内容为准");
+    toast.success("报告草稿已保存在本机浏览器；提交后以服务端归档内容为准");
   }
 
   async function submitReport() {
@@ -234,8 +233,8 @@ export default function ReviewPage() {
       (section) => section.title,
     );
     if (missing.length > 0) {
-      setNotice(null);
-      setError(`报告尚未完成：${missing.join("、")} 均需不少于 10 个字符`);
+      toast.error(`报告尚未完成：${missing.join("、")} 均需不少于 10 个字符`);
+      document.getElementById("report-sections")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
     await run(async () => {
@@ -254,8 +253,6 @@ export default function ReviewPage() {
   // 归档导出由服务端生成 HTML/PDF 并分配归档号，前端只负责下载。
   async function exportReport(format: "html" | "pdf") {
     setBusy(true);
-    setError(null);
-    setNotice(null);
     try {
       const data = await api.post<{ export: { archiveNo: string; htmlUrl: string; pdfUrl: string } }>(
         `/api/v1/instances/${instanceId}/report/export`,
@@ -265,10 +262,10 @@ export default function ReviewPage() {
       if (!url) throw new Error(`服务端未返回 ${format.toUpperCase()} 归档文件`);
       setArchiveNo(item.archiveNo);
       await downloadFile(url, `${item.archiveNo}.${format}`);
-      setNotice(`归档 ${item.archiveNo} 的 ${format.toUpperCase()} 已导出`);
+      toast.success(`归档 ${item.archiveNo} 的 ${format.toUpperCase()} 已导出`);
       await loadRemoteReport();
     } catch (exportError) {
-      setError(errorMessage(exportError));
+      toast.error(errorMessage(exportError));
     } finally {
       setBusy(false);
     }
@@ -277,7 +274,7 @@ export default function ReviewPage() {
   async function submitReview() {
     const value = Number(reviewScore);
     if (!Number.isFinite(value) || value < 0 || value > 100) {
-      setError("复核分需为 0–100 的数字");
+      toast.error("复核分需为 0–100 的数字");
       return;
     }
     await run(async () => {
@@ -348,9 +345,6 @@ export default function ReviewPage() {
           ) : null}
         </div>
       </header>
-
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
-      {notice ? <div className="rounded-lg border border-jade-400/30 bg-jade-400/10 px-3 py-2 text-xs text-jade-400">{notice}</div> : null}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="加权达成度" value={`${summary.weighted.toFixed(1)}`} hint="关卡 5 : 过程 3 : 报告 2" tone="jade" />
@@ -430,103 +424,195 @@ export default function ReviewPage() {
         </div>
       </Panel>
 
-      <Panel>
-        <PanelHeader
-          title="时间线回放"
-          code="TIMELINE"
-          description="过程记录按发生顺序回放，覆盖浏览器终端与跳板机双通道。"
-          actions={
-            <div className="flex items-center gap-2">
-              <Button size="sm" variant="ghost" onClick={() => setPlaying((value) => !value)} disabled={events.length === 0}>
-                {playing ? "暂停" : "播放"}
-              </Button>
-              <select
-                value={speed}
-                onChange={(event) => setSpeed(Number(event.target.value))}
-                className="h-8 rounded-none border border-line-strong bg-[#0b0b0d] px-2 font-mono text-[12px] text-mist-300"
-              >
-                <option value={1}>1×</option>
-                <option value={2}>2×</option>
-                <option value={4}>4×</option>
-              </select>
-            </div>
-          }
-        />
-        <div className="grid gap-4 p-5 lg:grid-cols-[1.1fr_0.9fr]">
-          <div>
-            <input
-              type="range"
-              min={0}
-              max={Math.max(0, events.length - 1)}
-              value={cursor}
-              onChange={(event) => {
-                setPlaying(false);
-                setCursor(Number(event.target.value));
-              }}
-              className="w-full accent-[#b02536]"
-            />
-            <div className="mt-1 flex justify-between font-mono text-[11px] text-mist-600">
-              <span>{events[0] ? formatDateTime(events[0].occurredAt) : "—"}</span>
-              <span>
-                {events.length === 0 ? 0 : cursor + 1} / {events.length}
-              </span>
-              <span>{events[events.length - 1] ? formatDateTime(events[events.length - 1].occurredAt) : "—"}</span>
-            </div>
-            <div className="mt-3 max-h-[230px] space-y-1 overflow-auto pr-1">
-              {events.map((event, index) => (
-                <button
-                  key={event.id}
+      {canRecording ? (
+        <Panel>
+          <PanelHeader
+            title="操作回放"
+            code="RECORDING"
+            description="按录制事件流回放终端画面，支持播放/暂停、1×/2×/4× 倍速、拖动进度与按关卡节点跳转；仅演练负责人与合规审计员可见。"
+            actions={
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={!recording || recording.durationMs <= 0}
                   onClick={() => {
-                    setPlaying(false);
-                    setCursor(index);
+                    if (!recording) return;
+                    if (position >= recording.durationMs) setPosition(0);
+                    setPlaying((value) => !value);
                   }}
-                  className={cn(
-                    "flex w-full items-center gap-3 border px-2.5 py-1.5 text-left transition-colors",
-                    index === cursor ? "border-line-strong bg-cyber-500/[0.08]" : "border-transparent hover:bg-ink-800/60",
-                  )}
                 >
-                  <span className="w-14 shrink-0 font-mono text-[10px] text-mist-600">{formatDateTime(event.occurredAt).slice(11)}</span>
-                  <span
-                    className={cn(
-                      "shrink-0 border px-1 py-0.5 font-mono text-[10px]",
-                      event.channel === "jumpbox" ? "border-amber-400/25 bg-amber-400/10 text-amber-400" : "border-cyber-400/25 bg-cyber-500/10 text-cyber-300",
-                    )}
-                  >
-                    {event.channel === "jumpbox" ? "JUMP" : "WEB"}
-                  </span>
-                  <span className="truncate text-[12px] text-mist-300">{processKindLabel(event.kind)}</span>
-                </button>
-              ))}
-              {events.length === 0 ? <p className="px-2 font-mono text-[12px] text-mist-600">暂无可回放的过程记录。</p> : null}
+                  {playing ? "暂停" : "播放"}
+                </Button>
+                <select
+                  value={playbackRate}
+                  onChange={(event) => setPlaybackRate(Number(event.target.value))}
+                  className="h-8 rounded-none border border-line-strong bg-[#0b0b0d] px-2 font-mono text-[12px] text-mist-300"
+                  aria-label="回放倍速"
+                >
+                  <option value={1}>1×</option>
+                  <option value={2}>2×</option>
+                  <option value={4}>4×</option>
+                </select>
+              </div>
+            }
+          />
+          {recordingLoading ? (
+            <div className="grid place-items-center py-14">
+              <span className="h-6 w-6 animate-spin rounded-full border-2 border-line-strong border-t-cyber-400" />
             </div>
-          </div>
-
-          <div className="border border-line bg-[#0a0a0c]/70 p-4">
-            {currentEvent ? (
-              <>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-cyber-300">{processKindLabel(currentEvent.kind)}</span>
-                  <span className="font-mono text-[11px] text-mist-600">#{currentEvent.id}</span>
+          ) : recordingError ? (
+            <div className="p-5">
+              <Empty title="录制暂不可用" description={recordingError} />
+            </div>
+          ) : !recording || recording.events.length === 0 ? (
+            <div className="p-5">
+              <Empty title="暂无录制事件" description="该实例还没有可回放的操作记录。" />
+            </div>
+          ) : (
+            <div className="grid gap-4 p-5 lg:grid-cols-[1.15fr_0.85fr]">
+              <div>
+                <div className="overflow-hidden border border-line-strong bg-[#050507]">
+                  <div className="flex items-center justify-between border-b border-line px-3 py-2">
+                    <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-mist-500">
+                      <span className={cn("h-1.5 w-1.5 rounded-full", playing ? "bg-jade-400" : "bg-mist-600")} />
+                      terminal replay
+                    </span>
+                    <span className="font-mono text-[10px] text-mist-600">
+                      #{currentRecordingEvent?.seq ?? "—"} · {formatClock(position / 1000)}
+                    </span>
+                  </div>
+                  <div ref={terminalRef} className="h-[300px] overflow-auto px-3 py-3 font-mono text-[11.5px] leading-6">
+                    {terminalLines.map((line, index) => (
+                      <div key={index} className={terminalTone[line.tone]}>
+                        {line.text || "\u00a0"}
+                      </div>
+                    ))}
+                    {terminalLines.length === 0 ? <p className="text-mist-600">回放起点：等待第一条事件…</p> : null}
+                    <span className="mt-1 inline-block h-3 w-1.5 animate-pulse bg-jade-400/70 align-middle" />
+                  </div>
                 </div>
-                <p className="mt-2 font-mono text-[12px] text-mist-400">{formatDateTime(currentEvent.occurredAt)}</p>
-                <p className="mt-1 font-mono text-[11px] text-mist-500">
-                  通道 {currentEvent.channel === "jumpbox" ? "跳板机 SSH" : "浏览器终端"} · 记录 {currentEvent.id}
-                </p>
-                {currentEvent.payload.command ? (
-                  <pre className="mt-3 overflow-auto border border-line bg-[#08080a] px-3 py-2 font-mono text-[12px] leading-8 text-jade-400">
-                    $ {String(currentEvent.payload.command)}
-                  </pre>
-                ) : null}
-                <pre className="mt-3 max-h-[180px] overflow-auto border border-line bg-[#08080a] px-3 py-2 font-mono text-[11px] leading-8 text-mist-400">
-                  {JSON.stringify(currentEvent.payload, null, 2)}
-                </pre>
-              </>
-            ) : (
-              <p className="font-mono text-[12px] text-mist-600">选择左侧记录查看详情。</p>
-            )}
-          </div>
-        </div>
-      </Panel>
+
+                <div className="mt-3">
+                  <div className="relative h-7">
+                    {recording.markers.map((marker) => (
+                      <button
+                        key={`${marker.seq}-${marker.objective}`}
+                        onClick={() => {
+                          setPlaying(false);
+                          setPosition(marker.offsetMs);
+                        }}
+                        title={`${marker.name} · ${formatClock(marker.offsetMs / 1000)}`}
+                        style={{
+                          left: `${recording.durationMs > 0 ? Math.min(100, (marker.offsetMs / recording.durationMs) * 100) : 0}%`,
+                        }}
+                        className="absolute top-0 -translate-x-1/2 whitespace-nowrap border border-cyber-400/40 bg-cyber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyber-300 transition-colors hover:border-cyber-400 hover:text-mist-100"
+                      >
+                        ◆ {marker.name}
+                      </button>
+                    ))}
+                    <div className="absolute inset-x-0 bottom-0 h-px bg-line-strong" />
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.max(1, recording.durationMs)}
+                    step={100}
+                    value={position}
+                    aria-label="回放进度"
+                    onChange={(event) => {
+                      setPlaying(false);
+                      setPosition(Number(event.target.value));
+                    }}
+                    className="w-full accent-[#b02536]"
+                  />
+                  <div className="mt-1 flex justify-between font-mono text-[11px] text-mist-600">
+                    <span>00:00:00</span>
+                    <span>
+                      {formatClock(position / 1000)} / {formatClock(recording.durationMs / 1000)}
+                    </span>
+                    <span>{formatDateTime(recording.endedAt)}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="border border-line bg-[#0a0a0c]/70 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-cyber-300">当前事件</span>
+                    <span className="font-mono text-[11px] text-mist-600">
+                      {currentRecordingEvent ? `#${currentRecordingEvent.seq}` : "—"}
+                    </span>
+                  </div>
+                  {currentRecordingEvent ? (
+                    <>
+                      <p className="mt-2 text-[13px] text-mist-200">{processKindLabel(currentRecordingEvent.kind)}</p>
+                      <p className="mt-1 font-mono text-[11px] text-mist-500">
+                        {formatDateTime(currentRecordingEvent.at)} ·{" "}
+                        {currentRecordingEvent.channel === "jumpbox" ? "跳板机 SSH" : "浏览器终端"}
+                      </p>
+                      {typeof currentRecordingEvent.payload.command === "string" ? (
+                        <pre className="mt-3 max-h-24 overflow-auto border border-line bg-[#08080a] px-3 py-2 font-mono text-[11px] leading-6 text-jade-400">
+                          $ {String(currentRecordingEvent.payload.command)}
+                        </pre>
+                      ) : null}
+                      <pre className="mt-2 max-h-28 overflow-auto border border-line bg-[#08080a] px-3 py-2 font-mono text-[10.5px] leading-6 text-mist-400">
+                        {JSON.stringify(currentRecordingEvent.payload, null, 2)}
+                      </pre>
+                    </>
+                  ) : (
+                    <p className="mt-2 font-mono text-[12px] text-mist-600">拖动进度或播放以查看事件。</p>
+                  )}
+                </div>
+
+                <div className="border border-line bg-[#0a0a0c]/70">
+                  <div className="flex items-center justify-between border-b border-line px-3 py-2 font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">
+                    <span>事件流</span>
+                    <span>
+                      {visibleEvents.length} / {recording.events.length}
+                    </span>
+                  </div>
+                  <div className="max-h-[210px] overflow-y-auto">
+                    {recording.events.map((event) => {
+                      const reached = event.offsetMs <= position;
+                      const active = currentRecordingEvent?.seq === event.seq;
+                      return (
+                        <button
+                          key={event.seq}
+                          onClick={() => {
+                            setPlaying(false);
+                            setPosition(event.offsetMs);
+                          }}
+                          className={cn(
+                            "flex w-full items-center gap-2 border-b border-line/50 px-3 py-1.5 text-left transition-colors last:border-0",
+                            active ? "bg-cyber-500/[0.09]" : "hover:bg-ink-800/60",
+                            reached ? "" : "opacity-40",
+                          )}
+                        >
+                          <span className="w-14 shrink-0 font-mono text-[10px] text-mist-600">
+                            +{formatClock(event.offsetMs / 1000)}
+                          </span>
+                          <span
+                            className={cn(
+                              "shrink-0 border px-1 py-0.5 font-mono text-[9px]",
+                              event.channel === "jumpbox"
+                                ? "border-amber-400/25 bg-amber-400/10 text-amber-400"
+                                : "border-cyber-400/25 bg-cyber-500/10 text-cyber-300",
+                            )}
+                          >
+                            {event.channel === "jumpbox" ? "JUMP" : "WEB"}
+                          </span>
+                          <span className="truncate text-[11.5px] text-mist-300">{processKindLabel(event.kind)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </Panel>
+      ) : null}
 
       <Panel>
         <PanelHeader
@@ -544,7 +630,7 @@ export default function ReviewPage() {
             )
           }
         />
-        <div className="grid gap-4 p-5 lg:grid-cols-2">
+        <div id="report-sections" className="grid gap-4 p-5 lg:grid-cols-2">
           {REPORT_SECTIONS.map((section, index) => (
             <div key={section.key} className="border border-line bg-[#0a0a0c]/60 p-4">
               <div className="flex items-center justify-between">
@@ -678,4 +764,67 @@ export default function ReviewPage() {
       </p>
     </div>
   );
+}
+
+type TerminalLine = { tone: "cmd" | "out" | "note" | "flag" | "hint"; text: string };
+
+const terminalTone: Record<TerminalLine["tone"], string> = {
+  cmd: "text-jade-400",
+  out: "text-mist-400",
+  note: "text-mist-600",
+  flag: "text-cyber-300",
+  hint: "text-amber-400",
+};
+
+// 把录制事件流还原为终端画面：命令、输出、关卡与提示按发生顺序堆叠。
+function buildTerminalLines(events: RecordingEvent[]): TerminalLine[] {
+  const lines: TerminalLine[] = [];
+  events.forEach((event) => {
+    const channel = event.channel === "jumpbox" ? "JUMPBOX" : "BROWSER";
+    switch (event.kind) {
+      case "terminal.open":
+        lines.push({ tone: "note", text: `[${channel}] session attached at ${formatDateTime(event.at)}` });
+        break;
+      case "jumpbox.open":
+        lines.push({
+          tone: "note",
+          text: `[JUMPBOX] ssh ${String(event.payload.username ?? "hysl")}@${String(event.payload.host ?? "")}:${String(
+            event.payload.port ?? "22",
+          )}`,
+        });
+        break;
+      case "command":
+        lines.push({ tone: "cmd", text: `$ ${String(event.payload.command ?? "")}` });
+        if (typeof event.payload.output === "string" && event.payload.output) {
+          String(event.payload.output)
+            .split("\n")
+            .forEach((line) => lines.push({ tone: "out", text: line }));
+        }
+        if (typeof event.payload.summary === "string" && event.payload.summary) {
+          lines.push({ tone: "note", text: `# ${event.payload.summary}` });
+        }
+        break;
+      case "flag.submit":
+        lines.push({
+          tone: event.payload.correct ? "flag" : "hint",
+          text: `[flag] ${String(event.payload.objective ?? "")} ${event.payload.correct ? "accepted" : "rejected"}`,
+        });
+        break;
+      case "hint":
+        lines.push({ tone: "hint", text: `[hint] ${String(event.payload.hint ?? "")}` });
+        break;
+      case "report.submit":
+        lines.push({ tone: "note", text: `[report] submitted (${String(event.payload.sections ?? 0)} sections)` });
+        break;
+      case "report.review":
+        lines.push({ tone: "note", text: `[review] score ${String(event.payload.score ?? "-")}` });
+        break;
+      case "terminal.close":
+        lines.push({ tone: "note", text: `[${channel}] session closed` });
+        break;
+      default:
+        lines.push({ tone: "note", text: `[${event.kind}]` });
+    }
+  });
+  return lines;
 }

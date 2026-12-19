@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, Empty, ErrorNote, Input, Modal, Panel, PanelHeader, Select, Stat } from "../components/ui";
+import { Badge, Button, Empty, Input, Modal, Panel, PanelHeader, Select, Stat } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import { ROLE_LABELS } from "../lib/roles";
+import { useToast } from "../lib/toast";
 
 type AuditLog = {
   seq: number;
@@ -38,7 +39,15 @@ export default function AuditPage() {
   const [verify, setVerify] = useState<VerifyResult | null>(null);
   const [selected, setSelected] = useState<AuditLog | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
+
+  // 检索与哈希链校验的失败提示固定顶部展示，避免长列表滚动后看不到。
+  useEffect(() => {
+    if (!error) return;
+    toast.error(error);
+    setError(null);
+  }, [error, toast]);
 
   const load = useCallback(async () => {
     try {
@@ -87,8 +96,6 @@ export default function AuditPage() {
           {busy ? "校验中…" : "校验哈希链"}
         </Button>
       </header>
-
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
 
       {verify ? (
         <div className="grid gap-3 sm:grid-cols-4">
