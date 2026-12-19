@@ -5,9 +5,27 @@
 # 不包含任何密钥或 token；仅准备运行环境。
 set -euo pipefail
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# 解析脚本绝对路径（支持任意 cwd、sudo 与软链），并校验依赖库是否随包解压
+SCRIPT_PATH="${BASH_SOURCE[0]}"
+if command -v readlink >/dev/null 2>&1; then
+  SCRIPT_PATH="$(readlink -f -- "${SCRIPT_PATH}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")"
+fi
+SCRIPT_DIR="$(cd -- "$(dirname -- "${SCRIPT_PATH}")" >/dev/null 2>&1 && pwd -P)" || SCRIPT_DIR=""
+COMMON_LIB="${SCRIPT_DIR}/lib/common.sh"
+if [[ -z "${SCRIPT_DIR}" || ! -r "${COMMON_LIB}" ]]; then
+  cat >&2 <<EOF
+[error] 部署脚本不完整：找不到依赖库 lib/common.sh
+  当前脚本：${BASH_SOURCE[0]}
+  期望路径：${COMMON_LIB}
+处理方式：
+  1. 解压完整脚本包，保留 lib/common.sh 与 *.sh 的相对目录结构；
+  2. 进入解压后的 hysl-deploy-scripts/ 目录执行：sudo ./bootstrap.sh
+  3. 不要只单独复制某个 .sh 文件到 /root 等目录。
+EOF
+  exit 1
+fi
 # shellcheck source=lib/common.sh
-source "${SCRIPT_DIR}/lib/common.sh"
+source "${COMMON_LIB}"
 
 APT_PACKAGES=(
   ca-certificates curl gnupg git build-essential make jq openssl xz-utils
