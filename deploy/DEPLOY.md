@@ -111,11 +111,29 @@ sudo env SEED_DEMO=1 ./deploy.sh
 
 平台自身启动不依赖靶标镜像，但创建实例时，运行时会按 `scenes/*/scene.yaml` 中 `targets[].image` 启动容器。**目标机没有对应镜像时，实例一定「编排失败」**，且界面通常只显示状态，不显示具体原因。
 
+> 同一个服务器重新部署时，已有镜像仍在，**不需要重建**；只有换服务器、清理过 Docker（如 `docker system prune -a`）或首次部署时，才需要构建或 `--load` 导入。
+
+### 部署时自动补齐缺失镜像（可选）
+
+`deploy.sh` 与 `update.sh` 支持 `BUILD_TARGETS=1`（默认关闭）：
+
+```bash
+sudo env BUILD_TARGETS=1 ./deploy.sh
+sudo env BUILD_TARGETS=1 ./update.sh
+```
+
+- 部署/更新完成后逐个 `docker image inspect`，只构建缺失的镜像；已存在的镜像不会重复构建。
+- 某个镜像构建失败时，只列出场景与镜像名，**不阻断平台启动**；最后汇总提示仍需处理的镜像。
+- 基础镜像仍需提前就绪（见 `scenes/images/README.md`），默认 `PULL=never`。
+
 ### 在目标机构建
 
 ```bash
 # 全部靶标镜像
 sudo /opt/hysl/src/deploy/build-targets.sh
+
+# 只构建缺失的镜像（幂等，等价于 BUILD_TARGETS=1 使用的模式）
+sudo /opt/hysl/src/deploy/build-targets.sh --missing
 
 # 只构建指定场景（可重复 -s 或逗号分隔）
 sudo /opt/hysl/src/deploy/build-targets.sh --scene web-sqli
@@ -198,6 +216,7 @@ sudo /opt/hysl/src/deploy/build-targets.sh --load /root/offline-targets
 | `HYSL_ADMIN_USER` | `admin` | 管理员用户名 |
 | `HYSL_ADMIN_PASSWORD` | 随机生成 | 管理员口令（≥10 位）；其余角色口令自动随机 |
 | `SEED_DEMO` | `0` | `1` 时增加额外演示账号与示例数据，不影响基础账号 |
+| `BUILD_TARGETS` | `0` | `1` 时部署/更新后只构建缺失的靶标镜像，失败不阻断平台 |
 | `HYSL_REPO_URL` | 本仓库 GitHub 地址 | 源码来源 |
 
 ```bash

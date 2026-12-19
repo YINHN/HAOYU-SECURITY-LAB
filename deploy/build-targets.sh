@@ -44,12 +44,14 @@ LIST=""
 LOAD_DIR=""
 RECORD_FILE=""
 LIST_ONLY=0
+MISSING_ONLY=0
 PULL="${PULL:-never}"
 SCENES=()
 IMAGES=()
 CONTEXTS=()
 SCENE_KEYS=()
 OK=()
+SKIP=()
 FAILED=()
 
 usage() {
@@ -58,6 +60,7 @@ usage() {
 
   -s, --scene KEY    只构建指定场景，可重复或逗号分隔（如 web-sqli,web-upload）
   -l, --load DIR     离线导入 DIR 下的 *.tar / *.tar.gz / *.tgz，不执行构建
+      --missing      只构建缺失的镜像（已存在则跳过，幂等）
       --root DIR     源码根目录（默认自动探测仓库根目录或 /opt/hysl/src）
       --pull MODE    docker build 拉取策略：never（默认）/ missing / always
       --record FILE  将成功镜像、镜像 ID、场景写入 TSV（可用于固定 digest）
@@ -125,6 +128,10 @@ while (( $# > 0 )); do
       ;;
     --list)
       LIST_ONLY=1
+      shift
+      ;;
+    --missing)
+      MISSING_ONLY=1
       shift
       ;;
     -h | --help)
@@ -202,6 +209,13 @@ build_images() {
     context="${CONTEXTS[$i]}"
     scene_key="${SCENE_KEYS[$i]}"
     ctx="${ROOT}/${context}"
+    if (( MISSING_ONLY == 1 )); then
+      if image_id="$(docker image inspect --format '{{.Id}}' "${image}" 2>/dev/null)"; then
+        SKIP+=("${image}|${scene_key}|${image_id}")
+        log "已存在，跳过构建：${image}"
+        continue
+      fi
+    fi
     step "构建 ${image}"
     log "场景：${scene_key}，上下文：${context}"
     if [[ ! -f "${ctx}/Dockerfile" ]]; then
@@ -258,7 +272,7 @@ write_record() {
   local item image scene_key image_id
   {
     printf '# image\timage-id\tscene\n'
-    for item in "${OK[@]}"; do
+    for item in "${OK[@]}" "${SKIP[@]}"; do
       IFS='|' read -r image scene_key image_id <<< "${item}"
       printf '%s\t%s\t%s\n' "${image}" "${image_id}" "${scene_key}"
     done
@@ -275,6 +289,12 @@ print_summary() {
       printf '  \033[1;32mOK\033[0m   %-42s %-14s %s\n' "${image}" "${scene_key}" "${image_id}"
     done
   fi
+  if (( ${#SKIP[@]} > 0 )); then
+    for item in "${SKIP[@]}"; do
+      IFS='|' read -r image scene_key image_id <<< "${item}"
+      printf '  \033[1;36mSKIP\033[0m %-42s %-14s %s\n' "${image}" "${scene_key}" "${image_id}"
+    done
+  fi
   if (( ${#FAILED[@]} > 0 )); then
     for item in "${FAILED[@]}"; do
       IFS='|' read -r image scene_key image_id <<< "${item}"
@@ -282,7 +302,7 @@ print_summary() {
     done
   fi
 
-  printf '\n成功 %d 个，失败 %d 个\n' "${#OK[@]}" "${#FAILED[@]}"
+  printf '\n成功 %d 个，跳过已存在 %d 个，失败 %d 个\n' "${#OK[@]}" "${#SKIP[@]}" "${#FAILED[@]}"
   if (( ${#FAILED[@]} > 0 )); then
     warn "缺少靶标镜像时创建实例一定编排失败；请修复后重试，或使用 --load 导入离线 tar"
     exit 1

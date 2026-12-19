@@ -159,6 +159,7 @@ sudo env TLS_MODE=off deploy/deploy.sh
 | `HYSL_ADMIN_USER` | `admin` | 管理员用户名 |
 | `HYSL_ADMIN_PASSWORD` | 随机生成 | 管理员口令（≥10 位）；其余角色口令自动随机 |
 | `SEED_DEMO` | `0` | `1` 时增加额外演示账号与示例数据，不影响基础账号 |
+| `BUILD_TARGETS` | `0` | `1` 时部署/更新后只构建缺失的靶标镜像，失败不阻断平台 |
 | `HYSL_REPO_URL` | 本仓库 GitHub 地址 | 源码来源；私有仓库请先配置凭据 |
 
 部署脚本会完成：拉取 `main` → 构建 `hysl-server`/`hysl` 与前端静态文件 → 启动 PostgreSQL 17 与 Redis 7 → 执行迁移 → 切换 `current` 软链 → 注册并启动 `hysl-server` → 生成 `/etc/caddy/Caddyfile` 并重载 Caddy。
@@ -270,11 +271,16 @@ sudo deploy/scripts/backup.sh
 
 ### 9. 靶标镜像
 
-平台自身启动不依赖靶标镜像，但创建实例时运行时会按 `scene.yaml` 的 `targets[].image` 启动容器；**目标机缺少镜像时，实例一定「编排失败」**。
+平台自身启动不依赖靶标镜像，但创建实例时运行时会按 `scene.yaml` 的 `targets[].image` 启动容器；**目标机缺少镜像时，实例一定「编排失败」**。同机重新部署镜像仍在，无需重建；换服务器或清理过 Docker 后才需要构建/导入。
 
 ```bash
-# 在目标机构建（默认 PULL=never，需先导入基础镜像）
+# 部署/更新时自动补齐缺失镜像（只构建缺失项，失败不阻断平台）
+sudo env BUILD_TARGETS=1 deploy/deploy.sh
+sudo env BUILD_TARGETS=1 deploy/update.sh
+
+# 手动构建（默认 PULL=never，需先导入基础镜像）
 sudo deploy/build-targets.sh
+sudo deploy/build-targets.sh --missing
 sudo deploy/build-targets.sh --scene web-sqli
 sudo deploy/build-targets.sh --list
 

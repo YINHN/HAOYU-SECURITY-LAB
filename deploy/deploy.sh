@@ -13,6 +13,7 @@
 #   HYSL_ADMIN_USER=admin             管理员用户名
 #   HYSL_ADMIN_PASSWORD=...           管理员口令（≥10 位；未设置则随机生成）
 #   SEED_DEMO=1                       额外演示账号与示例数据（不影响五类基础账号，仅临时环境）
+#   BUILD_TARGETS=1                   部署后检查并构建缺失的靶标镜像（失败不阻断平台启动）
 #   HYSL_REPO_URL=...                 GitHub 仓库地址（私有仓库请先配置凭据，脚本不保存 token）
 set -euo pipefail
 
@@ -157,6 +158,8 @@ main() {
   render_caddy
   reload_caddy
   edge_probe
+
+  build_missing_targets
 
   summary
 }

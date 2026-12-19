@@ -7,6 +7,7 @@
 # 常用参数（环境变量）：
 #   FORCE=1        无新提交时也强制重新构建
 #   RELEASE_KEEP=5 保留的历史版本数
+#   BUILD_TARGETS=1 更新后检查并构建缺失的靶标镜像（失败不阻断平台）
 set -euo pipefail
 
 # 解析脚本绝对路径（支持任意 cwd、sudo 与软链），并校验依赖库是否随包解压
@@ -99,6 +100,7 @@ main() {
 
   log "服务健康：http://127.0.0.1:${APP_PORT}/healthz"
   log "当前版本：$(basename "${RELEASE_DIR}")（${RELEASE_VERSION}）"
+  build_missing_targets
   prune_releases "${PREV_VERSION}" "$(basename "${RELEASE_DIR}")"
   log "更新完成；Caddy 入口无需变更（如需调整域名/TLS，请重新执行 deploy/deploy.sh）"
 }

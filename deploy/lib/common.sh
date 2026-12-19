@@ -205,6 +205,25 @@ build_release() {
   log "发布目录：${RELEASE_DIR}（版本 ${RELEASE_VERSION}）"
 }
 
+# ---------- 靶标镜像 ----------
+# BUILD_TARGETS=1 时在部署/更新完成后补齐缺失的靶标镜像；失败只提示，不阻断平台。
+build_missing_targets() {
+  [[ "${BUILD_TARGETS:-0}" == "1" ]] || return 0
+  local script="${HYSL_SRC_DIR}/deploy/build-targets.sh"
+  if [[ ! -x "${script}" ]]; then
+    warn "未找到靶标构建脚本：${script}（跳过 BUILD_TARGETS）"
+    return 0
+  fi
+  step "检查并构建缺失的靶标镜像"
+  if "${script}" --missing; then
+    log "靶标镜像已就绪（已存在的镜像未重复构建）"
+    return 0
+  fi
+  warn "靶标镜像准备未全部成功：平台已启动，但缺失镜像的场景创建实例会编排失败"
+  warn "按上方 FAIL 清单修复后重试：sudo ${script} --missing"
+  return 0
+}
+
 # ---------- 配置与密钥 ----------
 random_hex() { openssl rand -hex "$1"; }
 
