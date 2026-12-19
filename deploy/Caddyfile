@@ -1,16 +1,23 @@
-# 生产单机入口：TLS 终止 + 静态站点 + API/WS 反代
-# 前置：caddy 已安装（离线环境使用预置的 caddy 二进制或镜像）
+# 入口参考示例（手工部署用）
+#
+# deploy/deploy.sh 会按 LAB_DOMAIN / SCREEN_DOMAIN / TLS_MODE 自动生成
+# /etc/caddy/Caddyfile；日常部署无需手工复制本文件。
+# 证书由 Caddy 自动申请与续期，本文件不写死任何证书路径。
+#
+# 站点约定：
+#   - 主站：https://lab.haoyu888.com（门户 / 登录 / 工作台 / 复盘）
+#   - 大屏：https://screen.haoyu888.com，根路径进入 /screen
+#   - 兜底：http://<任意 Host>，用于 IP 直连或证书尚未就绪时访问
+#   - 域名 HTTP 入口统一 301 到 HTTPS
+
 {
-	# 内网环境可换成内部 CA；对外暴露时必须使用受信证书
-	email ops@example.internal
 	admin off
 }
 
-hysl.example.internal {
+(hysl_app) {
 	encode zstd gzip
-	root * /opt/hysl/web
+	root * /opt/hysl/current/web
 
-	# 安全响应头
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
@@ -21,10 +28,8 @@ hysl.example.internal {
 		-Server
 	}
 
-	# WebSocket：终端与事件通道
-	@ws {
-		path /ws/*
-	}
+	# WebSocket：事件通道与浏览器终端，关闭缓冲保证实时性
+	@ws path /ws/*
 	handle @ws {
 		reverse_proxy 127.0.0.1:8080 {
 			flush_interval -1
@@ -52,4 +57,35 @@ hysl.example.internal {
 		}
 		format json
 	}
+}
+
+# 大屏站点：根路径进入 /screen，其余路由与主站一致
+(hysl_screen_app) {
+	handle / {
+		redir / /screen 302
+	}
+	import hysl_app
+}
+
+# 靶场主站
+https://lab.haoyu888.com {
+	import hysl_app
+}
+
+# 态势大屏
+https://screen.haoyu888.com {
+	import hysl_screen_app
+}
+
+# 域名 HTTP 入口统一跳转 HTTPS
+http://lab.haoyu888.com {
+	redir https://{host}{uri} permanent
+}
+http://screen.haoyu888.com {
+	redir https://{host}{uri} permanent
+}
+
+# IP 直连兜底
+http:// {
+	import hysl_app
 }

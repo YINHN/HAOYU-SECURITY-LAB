@@ -96,19 +96,154 @@ HYSL_RUNTIME_DRIVER=disabled ./bin/hysl-server serve -config deploy/config.dev.y
 
 通过 API 上架即时生效（内存快照原子替换）；若绕过 API 直接改库（如 CLI `seed-demo`），注册表会在 30 秒内兜底热加载。
 
-## 生产部署（单机）
+## Ubuntu Server 24.04 临时服务器一键部署
+
+面向临时服务器：从 GitHub 拉取 `main` 源码，在目标机完成构建、启动与反向代理。三个脚本均幂等、带错误检查，**不包含任何密钥或 token**（密钥在首次部署时本机生成）。
+
+| 脚本 | 作用 |
+| --- | --- |
+| `deploy/bootstrap.sh` | 初始化系统：Docker Engine + Compose 插件、git、构建工具、Caddy、Go 1.27.1、Node.js 24.13.0 |
+| `deploy/deploy.sh` | 一键部署：拉源码 → 构建后端/前端 → 启动 PostgreSQL/Redis → 迁移 → systemd → Caddy |
+| `deploy/update.sh` | 拉最新 `main` → 重新构建 → 迁移 → 原子切换 → 重启 → 健康检查，失败自动回滚 |
+
+### 前置条件
+
+- Ubuntu Server 24.04 LTS（x86_64 / aarch64），具备 root 或 sudo 权限。
+- 服务器可访问 GitHub、Docker 官方源、go.dev、nodejs.org；受限网络请先配置 HTTP 代理或改用备用镜像。
+- 域名已生效：`lab.haoyu888.com`（主站）与 `screen.haoyu888.com`（大屏）的 A 记录指向本机公网 IP，安全组/防火墙放通 80、443。
+- 临时服务器没有域名时，可只用 IP + 80 端口访问（见下文 `ENABLE_DOMAINS=0`）。
+- 私有仓库需在服务器上自行准备 Git 凭据（SSH key 或 credential helper）；脚本不会保存任何凭据。
+
+### 1. 获取脚本
+
+```bash
+sudo apt-get update && sudo apt-get install -y git
+sudo git clone --depth 1 https://github.com/YINHN/HAOYU-SECURITY-LAB.git /opt/hysl-deploy
+cd /opt/hysl-deploy
+```
+
+已手动 clone 过也可直接 `cd` 到仓库目录执行后续脚本。
+
+### 2. 初始化系统
+
+```bash
+sudo deploy/bootstrap.sh
+```
+
+安装并固定：Docker Engine + Compose 插件、git、build-essential、Caddy、Go 1.27.1、Node.js 24.13.0。重复执行会检测版本并跳过已安装部分。
+
+### 3. 一键部署
+
+```bash
+# 默认：主站 https://lab.haoyu888.com，大屏 https://screen.haoyu888.com，自动申请证书
+sudo deploy/deploy.sh
+
+# 域名不同
+sudo env LAB_DOMAIN=lab.example.com SCREEN_DOMAIN=screen.example.com deploy/deploy.sh
+
+# 临时服务器没有域名：仅 IP + 80 端口，不申请证书
+sudo env ENABLE_DOMAINS=0 deploy/deploy.sh
+
+# 有域名但只需要 HTTP（例如证书暂时无法签发）
+sudo env TLS_MODE=off deploy/deploy.sh
+```
+
+| 环境变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `LAB_DOMAIN` | `lab.haoyu888.com` | 主站域名（门户 / 登录 / 工作台 / 复盘） |
+| `SCREEN_DOMAIN` | `screen.haoyu888.com` | 态势大屏域名，根路径自动进入 `/screen` |
+| `ENABLE_DOMAINS` | `1` | `0` 表示不使用域名，仅 IP + 80 端口 |
+| `TLS_MODE` | `auto` | `auto` 自动 HTTPS；`off` 域名走 HTTP，不申请证书 |
+| `HYSL_REPO_URL` | 本仓库 GitHub 地址 | 源码来源；私有仓库请先配置凭据 |
+
+部署脚本会完成：拉取 `main` → 构建 `hysl-server`/`hysl` 与前端静态文件 → 启动 PostgreSQL 17 与 Redis 7 → 执行迁移 → 切换 `current` 软链 → 注册并启动 `hysl-server` → 生成 `/etc/caddy/Caddyfile` 并重载 Caddy。
+
+### 4. 访问
+
+| 入口 | 地址 | 说明 |
+| --- | --- | --- |
+| 主站 | `https://lab.haoyu888.com/` | 门户、登录、控制台、工作台、复盘 |
+| 大屏 | `https://screen.haoyu888.com/` | 自动跳转 `/screen`；与主站不同源，需在该域名单独登录 |
+| IP 兜底 | `http://<服务器IP>/` | 无域名或证书尚未就绪时使用 |
+
+初始管理员账号为 `admin`，口令在首次部署时生成：
+
+```bash
+sudo cat /etc/hysl/initial-admin.txt   # 0600；登录后立即改密并删除该文件
+```
+
+### 5. 目录与配置
+
+| 路径 | 用途 |
+| --- | --- |
+| `/opt/hysl/src` | 源码（`git` 工作区，跟踪 `main`） |
+| `/opt/hysl/releases/<时间戳>` | 每次构建的不可变产物（二进制 + `web/`） |
+| `/opt/hysl/current` | 指向当前版本的软链，原子切换 |
+| `/etc/hysl/config.yaml` | 运行配置（来自 `deploy/config.prod.yaml`） |
+| `/etc/hysl/hysl.env` | systemd 读取的密钥与运行参数，0600 |
+| `/etc/hysl/compose.env` | Compose 使用的数据库口令，0600 |
+| `/etc/hysl/initial-admin.txt` | 初始管理员口令，0600 |
+| `/var/lib/hysl` | 场景包、报告、备份 |
+| `/var/log/hysl` | Caddy 访问日志 |
+
+### 6. 更新与回滚
+
+```bash
+sudo deploy/update.sh                # 拉最新 main、重建、迁移、切换、重启、健康检查
+sudo env FORCE=1 deploy/update.sh    # 无新提交也强制重建
+```
+
+任何阶段失败都不会切换流量；重启或健康检查失败会自动切回上一版本并重启。历史版本默认保留 5 个（`RELEASE_KEEP` 可调）。
+
+### 7. 运维命令
+
+```bash
+systemctl status hysl-server caddy
+journalctl -u hysl-server -f
+journalctl -u caddy -f
+curl -fsS http://127.0.0.1:8080/healthz
+curl -fsS http://127.0.0.1:8080/readyz    # 数据库 / Redis / 容器运行时明细
+docker ps --filter name=hysl-
+sudo deploy/scripts/backup.sh
+```
+
+### 8. TLS 与证书
+
+- 域名模式使用 Caddy 自动 HTTPS：证书申请、续期、存储均由 Caddy 管理，脚本不写死任何证书路径。
+- 首次签发要求 80/443 可达且域名已解析到本机；证书就绪前可通过 `http://<服务器IP>/` 兜底访问。
+- `TLS_MODE=off` 只服务 HTTP；`ENABLE_DOMAINS=0` 完全不申请证书。
+- 域名 HTTP 入口会 301 跳转到 HTTPS，IP 入口保持 HTTP。
+
+### 9. 靶标镜像
+
+平台自身启动不依赖靶标镜像；创建实例前需将场景对应的靶标镜像构建或离线导入到本机 Docker：
+
+```bash
+deploy/scripts/load-images.sh deploy/dist/offline
+```
+
+靶标容器只会加入 `hysl-targets` 桥接网络，与平台进程隔离。
+
+### 10. 安全说明
+
+- 脚本不含任何口令、token 或证书；JWT 密钥、数据库口令、初始管理员口令均在首次部署时用 `openssl` 生成并写入 0600 文件。
+- `hysl-server` 以系统用户 `hysl` 运行，systemd 单元启用 `ProtectSystem=strict`、只读 `/opt/hysl` 与 `/etc/hysl`。
+- 私有仓库凭据由操作者自行配置，脚本不会写入或回显凭据。
+
+## 生产部署（单机，手工/离线）
 
 ```bash
 # 1. 目标机准备用户与目录
 sudo useradd --system --home /opt/hysl --shell /usr/sbin/nologin hysl
-sudo install -d -m 0755 /opt/hysl/releases /opt/hysl/web /etc/hysl
+sudo install -d -m 0755 /opt/hysl/releases /etc/hysl
 sudo install -d -m 0750 -o hysl -g hysl /var/lib/hysl /var/log/hysl
 
 # 2. 离线镜像与二进制
 deploy/scripts/load-images.sh deploy/dist/offline          # 目标机
+sudo install -d -m 0755 /opt/hysl/releases/<版本>/web
 sudo install -m 0755 bin/hysl-server /opt/hysl/releases/<版本>/hysl-server
+sudo cp -r frontend/dist/* /opt/hysl/releases/<版本>/web/
 sudo ln -sfn /opt/hysl/releases/<版本> /opt/hysl/current
-sudo cp -r frontend/dist/* /opt/hysl/web/
 
 # 3. 配置与密钥
 sudo cp deploy/config.prod.yaml /etc/hysl/config.yaml
@@ -120,13 +255,16 @@ deploy/scripts/init-runtime.sh
 sudo cp deploy/systemd/hysl-server.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now hysl-server
 
-# 5. 反向代理（TLS + WS + SPA）
+# 5. 反向代理（TLS + WS + SPA + 大屏域名 + IP 兜底）
+# 推荐直接执行 deploy/deploy.sh 自动生成；手工部署可参考 deploy/Caddyfile
 sudo cp deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
 ```
 
 健康检查：`curl http://127.0.0.1:8080/readyz`。
 
 ### 升级（停服 ≤5 分钟）
+
+源码部署使用 `sudo deploy/update.sh`（自动拉取 main、构建、回滚）；离线二进制升级使用：
 
 ```bash
 sudo deploy/scripts/upgrade.sh ./hysl-server-<新版本>
