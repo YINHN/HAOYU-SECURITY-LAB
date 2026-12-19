@@ -1,0 +1,90 @@
+apiVersion: hysl/v1
+key: ir-linux-miner
+name: Linux 主机挖矿木马排查与清除
+type: IR
+knowledgeDomain: K4
+depth: L3
+semver: 1.0.0
+summary: "主机 CPU 持续满载且对外连接异常端口，通过进程树、定时任务、systemd 单元与连接证据还原持久化方式，清除并按检测点验证。"
+skillPoints:
+  - linux.process-analysis
+  - linux.persistence
+  - net.connection-analysis
+  - ir.eradication
+references:
+  - title: MITRE ATT&CK - Resource Hijacking (T1496)
+    url: https://attack.mitre.org/techniques/T1496/
+  - title: MITRE ATT&CK - Cron (T1053.003)
+    url: https://attack.mitre.org/techniques/T1053/003/
+  - title: NIST SP 800-61 Incident Handling Guide
+    url: https://csrc.nist.gov/pubs/sp/800/61/r2/final
+attackPath:
+  - stage: 接报与确认
+    technique: 主机资源异常确认
+    target: miner-host
+    description: "核对监控告警与主机负载，确认真实异常进程与启动时间，保留进程、网络与文件证据。"
+  - stage: 进程与连接分析
+    technique: 进程树与连接归因
+    target: miner-host
+    description: "按 CPU 占用排序进程，追踪父进程与文件路径，关联对外连接端口确认矿池通信。"
+  - stage: 持久化排查
+    technique: 定时任务与 systemd 单元审计
+    target: miner-host
+    description: "检查 crontab、systemd 单元与 rc 脚本，定位守护脚本和重启拉起逻辑。"
+  - stage: 处置与复测
+    technique: 清除、封禁与验证
+    target: miner-host
+    description: "停止并删除恶意单元与脚本，封禁矿池地址，复测进程与连接不再复现且检测规则可命中。"
+targets:
+  - key: miner-host
+    name: 异常业务主机
+    image: hysl/target-linux-miner:1.0.0
+    scheme: ssh
+    internalPort: 22
+    network: 10.60.10.0/24
+    channel: jumpbox
+  - key: pool-sim
+    name: 矿池模拟服务
+    image: hysl/target-mining-pool:1.0.0
+    scheme: tcp
+    internalPort: 3333
+    network: 10.60.10.0/24
+    channel: browser_terminal
+objectives:
+  - key: flag-miner-process
+    name: 定位挖矿进程与文件
+    points: 40
+    skillPoints:
+      - linux.process-analysis
+    flag: HYSL{miner_process_cpu_ioc}
+  - key: flag-miner-persistence
+    name: 还原持久化机制
+    points: 35
+    skillPoints:
+      - linux.persistence
+    flag: HYSL{miner_systemd_persistence_unit}
+  - key: flag-miner-wallet
+    name: 提取矿池与钱包配置
+    points: 25
+    skillPoints:
+      - net.connection-analysis
+    flag: HYSL{miner_pool_wallet_address}
+compliance:
+  prohibitedActions:
+    - 禁止攻击授权网段以外的资产
+    - 禁止直接删除样本而未固定哈希与时间线证据
+    - 禁止在主机上执行未知二进制的联网操作
+    - 禁止影响同网段其他演练实例
+  dataPolicy: 进程、配置与连接证据仅限本次演练分析，演练结束随实例销毁。
+  networkPolicy: 靶标仅加入 10.60.10.0/24 演练网络，禁止访问互联网与管理网段。
+selfTest:
+  - name: 现场可复核
+    expect: "miner-host 存在持续占用 CPU 的异常进程，配置文件与 systemd 单元完整可读"
+  - name: 连接证据可关联
+    expect: "异常进程对应到 pool-sim 的 3333 端口连接，连接日志与进程启动时间一致"
+  - name: 关卡可达
+    expect: "三个关卡 flag 均可通过取证路径取得，且清除后异常进程不再自动拉起"
+  - name: 检测点：异常进程与资源占用
+    expect: "主机监控出现单一进程长时间占满 CPU 且路径位于 /tmp 或 /dev/shm，规则 HYSL-DET-MINER-001 命中"
+  - name: 检测点：矿池连接特征
+    expect: "出站连接日志出现 3333 端口长连接与固定心跳间隔，规则 HYSL-DET-C2-008 命中"

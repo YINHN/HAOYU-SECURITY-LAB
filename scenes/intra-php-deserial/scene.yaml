@@ -1,0 +1,96 @@
+apiVersion: hysl/v1
+key: intra-php-deserial
+name: 内网报销系统 PHP 反序列化代码执行
+type: REPRO
+knowledgeDomain: K1
+depth: L2
+semver: 1.0.0
+summary: "报销系统把 Cookie 中的偏好设置直接 unserialize，构造 POP 链触发命令执行，读取数据库配置并访问内部报表库。"
+skillPoints:
+  - web.deserialization
+  - web.rce
+  - credential.harvest
+  - db.enumeration
+references:
+  - title: CWE-502 Deserialization of Untrusted Data
+    url: https://cwe.mitre.org/data/definitions/502.html
+  - title: OWASP Top 10 2021 - A08 Software and Data Integrity Failures
+    url: https://owasp.org/Top10/A08_2021-Software_and_Data_Integrity_Failures/
+  - title: OWASP Deserialization Cheat Sheet
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html
+attackPath:
+  - stage: 侦察
+    technique: 会话参数格式识别
+    target: expense-app
+    description: "登录普通员工账号，观察 notice_pref Cookie 为 base64 编码的 PHP 序列化串，确认服务端存在 unserialize 入口。"
+  - stage: 利用
+    technique: 构造 POP 链触发代码执行
+    target: expense-app
+    description: "串联导入器与日志清理类的魔术方法，把可控字段指向可写目录与命令参数，在对象销毁阶段写入并执行脚本。"
+  - stage: 后渗透
+    technique: 读取数据库配置
+    target: expense-app
+    description: "命令执行后读取应用配置目录中的数据库连接信息，取得报表库账号与库名。"
+  - stage: 横向
+    technique: 访问内部报表库
+    target: report-mysql
+    description: "使用取得的账号连接报表库，查询财务导出记录表，取得导出任务的标识。"
+targets:
+  - key: expense-app
+    name: 报销系统应用
+    image: hysl/target-php-deserial:1.0.0
+    scheme: http
+    internalPort: 8080
+    network: 10.60.10.0/24
+    channel: browser_terminal
+    healthcheck: /healthz
+  - key: report-mysql
+    name: 内部报表库
+    image: hysl/target-mysql-report:1.0.0
+    scheme: tcp
+    internalPort: 3306
+    network: 10.60.10.0/24
+    channel: browser_terminal
+objectives:
+  - key: flag-pop-rce
+    name: 触发反序列化命令执行
+    points: 50
+    skillPoints:
+      - web.deserialization
+      - web.rce
+    flag: HYSL{php_pop_chain_command_exec}
+  - key: flag-db-config
+    name: 读取应用数据库配置
+    points: 30
+    skillPoints:
+      - credential.harvest
+    flag: HYSL{expense_db_credential_read}
+  - key: flag-report-export
+    name: 访问报表库取得导出标识
+    points: 20
+    skillPoints:
+      - db.enumeration
+    flag: HYSL{report_db_export_token}
+compliance:
+  prohibitedActions:
+    - 禁止攻击授权网段以外的资产
+    - 禁止使用反弹 shell 连接演练网段以外的地址
+    - 禁止删除或覆盖报表库中的原始数据
+    - 禁止将取得的数据库凭据用于演练之外用途
+  dataPolicy: 财务报表与账号信息仅限本次演练使用，演练结束随实例销毁。
+  networkPolicy: 靶标仅加入 10.60.10.0/24 演练网络，禁止访问互联网与管理网段。
+selfTest:
+  - name: 入口与回显
+    expect: "GET / 返回 200，Set-Cookie 含 notice_pref，base64 解码后为 O: 前缀的序列化串"
+  - name: 反序列化可控
+    expect: "提交修改后的 notice_pref，应用返回命令执行结果并在错误日志记录 unserialize 调用栈"
+  - name: 关卡可达
+    expect: "三个关卡 flag 均可通过声明路径取得，且无法从其他靶标直接读取"
+  - name: 检测点：反序列化载荷特征
+    expect: "access.log 出现 base64 内 O: 类名与 __destruct 链路参数，检测规则 HYSL-DET-DESER-002 命中"
+  - name: 检测点：Web 进程异常子进程
+    expect: "expense-app 出现 www-data 派生的 sh -c 子进程且父进程为 php-fpm，规则 HYSL-DET-PROC-011 命中"
+  - name: 修复复测判据：弃用 unserialize
+    expect: "改为 json_decode 并按白名单映射 DTO 后，原始序列化 payload 返回 400，且不再产生命令输出与子进程"
+  - name: 修复复测判据：会话完整性校验
+    expect: "notice_pref 增加 HMAC 签名与有效期校验，篡改后的值被判为无效会话并写入审计日志"

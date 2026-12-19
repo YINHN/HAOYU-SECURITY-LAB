@@ -1,0 +1,92 @@
+apiVersion: hysl/v1
+key: intra-api-idor
+name: 工单 API 越权读取运维凭据
+type: CHAIN
+knowledgeDomain: K2
+depth: L2
+semver: 1.0.0
+summary: "工单系统只校验登录态未做对象级授权，通过遍历自增编号下载他人工单附件，取得控制台密钥并进入内部凭据仓库。"
+skillPoints:
+  - api.idor
+  - api.authz
+  - credential.harvest
+references:
+  - title: CWE-639 Authorization Bypass Through User-Controlled Key
+    url: https://cwe.mitre.org/data/definitions/639.html
+  - title: OWASP Top 10 2021 - A01 Broken Access Control
+    url: https://owasp.org/Top10/A01_2021-Broken_Access_Control/
+  - title: OWASP API Security Top 10 - API1 Broken Object Level Authorization
+    url: https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/
+attackPath:
+  - stage: 侦察
+    technique: 接口枚举与参数分析
+    target: ticket-api
+    description: "使用普通员工令牌调用工单列表与详情接口，确认附件下载路径使用自增数字编号且无租户标识。"
+  - stage: 越权
+    technique: 对象级授权缺失利用
+    target: ticket-api
+    description: "替换附件编号批量下载他人工单附件，从运维交接文档中获取控制台地址与调用密钥。"
+  - stage: 横向
+    technique: 复用控制台密钥
+    target: ops-console
+    description: "使用取得的密钥调用管理控制台接口，确认密钥具备凭据读取权限。"
+  - stage: 目标达成
+    technique: 导出凭据清单
+    target: ops-console
+    description: "调用凭据仓库导出接口，读取标识文件完成关卡目标。"
+targets:
+  - key: ticket-api
+    name: 内部工单 API
+    image: hysl/target-ticket-api:1.0.0
+    scheme: http
+    internalPort: 8080
+    network: 10.60.10.0/24
+    channel: browser_terminal
+    healthcheck: /healthz
+  - key: ops-console
+    name: 运维管理控制台
+    image: hysl/target-ops-console:1.0.0
+    scheme: http
+    internalPort: 8080
+    network: 10.60.10.0/24
+    channel: browser_terminal
+    healthcheck: /healthz
+objectives:
+  - key: flag-idor-attachment
+    name: 越权下载他人工单附件
+    points: 45
+    skillPoints:
+      - api.idor
+      - api.authz
+    flag: HYSL{idor_cross_tenant_attachment}
+  - key: flag-console-key
+    name: 取得控制台调用密钥
+    points: 30
+    skillPoints:
+      - credential.harvest
+    flag: HYSL{ops_console_api_key}
+  - key: flag-credential-vault
+    name: 进入凭据仓库导出清单
+    points: 25
+    skillPoints:
+      - credential.harvest
+    flag: HYSL{internal_credential_vault}
+compliance:
+  prohibitedActions:
+    - 禁止攻击授权网段以外的资产
+    - 禁止删除或篡改工单及其附件
+    - 禁止对控制台发起批量写操作
+    - 禁止将凭据清单用于演练之外用途
+  dataPolicy: 工单与凭据数据仅限本次演练分析，演练结束随实例销毁。
+  networkPolicy: 靶标仅加入 10.60.10.0/24 演练网络，禁止访问互联网与管理网段。
+selfTest:
+  - name: 接口与令牌可用
+    expect: "ticket-api 的 /healthz 返回 200，普通员工令牌可读取本人工单列表"
+  - name: 越权路径可达
+    expect: "替换附件编号后可下载非本人工单附件，且响应不含授权错误码"
+  - name: 关卡可达
+    expect: "三个关卡 flag 均可通过声明路径取得，且无法从其他靶标直接读取"
+  - name: 检测点：对象级越权访问
+    expect: "ticket-api 访问日志出现同一令牌连续请求不连续附件编号，检测规则 HYSL-DET-API-005 命中"
+  - name: 检测点：控制台密钥异常调用
+    expect: "ops-console 审计日志出现新来源 IP 使用同一 API Key 批量导出，规则 HYSL-DET-API-009 命中"

@@ -1,0 +1,83 @@
+apiVersion: hysl/v1
+key: web-upload
+name: 头像上传黑名单绕过写入 WebShell
+type: REPRO
+knowledgeDomain: K1
+depth: L2
+semver: 1.0.0
+summary: "头像上传仅靠扩展名黑名单且文件落在 Web 根目录，通过等价扩展名与内容伪装绕过限制，写入可执行脚本并读取站点密钥。"
+skillPoints:
+  - web.upload
+  - web.rce
+  - linux.recon
+references:
+  - title: CWE-434 Unrestricted Upload of File with Dangerous Type
+    url: https://cwe.mitre.org/data/definitions/434.html
+  - title: OWASP Top 10 2021 - A05 Security Misconfiguration
+    url: https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
+  - title: OWASP File Upload Cheat Sheet
+    url: https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html
+attackPath:
+  - stage: 侦察
+    technique: 上传点与校验规则识别
+    target: upload-portal
+    description: "登录个人中心上传头像，分别提交图片与脚本文件，依据返回信息判断黑名单扩展名与是否校验内容类型。"
+  - stage: 利用
+    technique: 等价扩展名绕过并写入脚本
+    target: upload-portal
+    description: "使用未被覆盖的脚本扩展名并在文件头加入图片魔数，绕过校验后把文件写入可访问目录。"
+  - stage: 后渗透
+    technique: 执行脚本并读取站点配置
+    target: upload-portal
+    description: "访问上传后的脚本执行系统命令，读取 Web 根目录外的配置文件取得站点主密钥。"
+targets:
+  - key: upload-portal
+    name: 会员头像上传站点
+    image: hysl/target-upload-portal:1.0.0
+    scheme: http
+    internalPort: 8080
+    network: 10.60.10.0/24
+    channel: browser_terminal
+    healthcheck: /healthz
+objectives:
+  - key: flag-upload-bypass
+    name: 绕过上传校验写入脚本
+    points: 45
+    skillPoints:
+      - web.upload
+    flag: HYSL{upload_blacklist_bypass_phtml}
+  - key: flag-upload-rce
+    name: 访问脚本执行系统命令
+    points: 35
+    skillPoints:
+      - web.rce
+    flag: HYSL{webshell_command_execution}
+  - key: flag-site-secret
+    name: 读取站点配置主密钥
+    points: 20
+    skillPoints:
+      - linux.recon
+    flag: HYSL{site_config_master_key}
+compliance:
+  prohibitedActions:
+    - 禁止攻击授权网段以外的资产
+    - 禁止上传破坏性脚本或删除站点文件
+    - 禁止使用脚本建立对外连接
+    - 禁止将站点密钥用于演练之外用途
+  dataPolicy: 会员资料与站点配置仅限本次演练分析，演练结束随实例销毁。
+  networkPolicy: 靶标仅加入 10.60.10.0/24 演练网络，禁止访问互联网与管理网段。
+selfTest:
+  - name: 上传入口探活
+    expect: "upload-portal 的 /healthz 返回 200，登录后头像上传接口返回 200"
+  - name: 校验存在且可绕过
+    expect: "直接上传 .php 被拒绝，改用等价扩展名加图片魔数后上传成功并可访问"
+  - name: 关卡可达
+    expect: "三个关卡 flag 均可通过声明路径取得，且无法从其他靶标直接读取"
+  - name: 检测点：危险文件落地
+    expect: "upload-portal 上传日志出现脚本类扩展名且响应为 200，检测规则 HYSL-DET-UPLOAD-002 命中"
+  - name: 检测点：上传目录执行
+    expect: "Web 访问日志出现对上传目录下脚本的 POST 请求并返回命令输出，规则 HYSL-DET-WEB-014 命中"
+  - name: 修复复测判据：白名单与内容校验
+    expect: "改为图片魔数、MIME 与扩展名三重白名单后，脚本与伪装脚本均返回 415 且不落盘"
+  - name: 修复复测判据：执行权限收敛
+    expect: "上传目录关闭脚本解析并改为独立域名静态服务，历史脚本访问返回 403"

@@ -1,0 +1,93 @@
+apiVersion: hysl/v1
+key: ir-webshell
+name: CMS 站点 WebShell 植入应急取证
+type: IR
+knowledgeDomain: K10
+depth: L3
+semver: 1.0.0
+summary: "值班发现站点被植入跳转脚本与 WebShell，通过访问日志、文件时间线与进程证据还原入口与影响范围，完成清除和加固复测。"
+skillPoints:
+  - ir.triage
+  - ir.timeline
+  - log.forensics
+  - ir.eradication
+references:
+  - title: NIST SP 800-61 Incident Handling Guide
+    url: https://csrc.nist.gov/pubs/sp/800/61/r2/final
+  - title: "MITRE ATT&CK - Server Software Component: Web Shell (T1505.003)"
+    url: https://attack.mitre.org/techniques/T1505/003/
+  - title: OWASP Web Shell Detection Cheat Sheet
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Web_Shell_Detection_Cheat_Sheet.html
+attackPath:
+  - stage: 接报与研判
+    technique: 现场保护与告警确认
+    target: cms-web
+    description: "确认站点首页被插入跳转脚本，保留 Web 与系统日志，禁止重启服务以免丢失内存与临时文件证据。"
+  - stage: 日志回溯
+    technique: 访问日志时间线还原
+    target: cms-host
+    description: "从访问日志筛选异常上传与脚本访问请求，确定首次落地时间、来源地址与利用入口。"
+  - stage: 文件取证
+    technique: 落地文件与哈希提取
+    target: cms-host
+    description: "按修改时间与内容特征定位 WebShell 文件，计算哈希并提取通信参数作为 IOC。"
+  - stage: 处置与复测
+    technique: 清除、加固与验证
+    target: cms-host
+    description: "隔离样本后删除恶意文件、修复上传入口并复测，确认恶意请求不再生效且检测规则可命中。"
+targets:
+  - key: cms-web
+    name: 受陷 CMS 站点
+    image: hysl/target-cms-compromised:1.0.0
+    scheme: http
+    internalPort: 8080
+    network: 10.60.10.0/24
+    channel: browser_terminal
+    healthcheck: /healthz
+  - key: cms-host
+    name: 受陷主机取证终端
+    image: hysl/target-ir-host:1.0.0
+    scheme: ssh
+    internalPort: 22
+    network: 10.60.10.0/24
+    channel: jumpbox
+objectives:
+  - key: flag-ioc-entry
+    name: 还原入侵入口与时间窗
+    points: 40
+    skillPoints:
+      - ir.timeline
+      - log.forensics
+    flag: HYSL{webshell_entry_timestamp_window}
+  - key: flag-ioc-file
+    name: 定位 WebShell 并提取哈希
+    points: 35
+    skillPoints:
+      - ir.triage
+      - log.forensics
+    flag: HYSL{webshell_file_sha256}
+  - key: flag-cleanup
+    name: 完成清除与加固复测
+    points: 25
+    skillPoints:
+      - ir.eradication
+    flag: HYSL{webshell_cleanup_verified}
+compliance:
+  prohibitedActions:
+    - 禁止攻击授权网段以外的资产
+    - 禁止在取证前重启或重装受陷服务
+    - 禁止删除原始日志与样本文件
+    - 禁止把样本外传至演练环境之外
+  dataPolicy: 日志、样本与镜像证据仅限本次演练使用，演练结束随实例销毁。
+  networkPolicy: 靶标仅加入 10.60.10.0/24 演练网络，禁止访问互联网与管理网段。
+selfTest:
+  - name: 现场可用
+    expect: "cms-web 返回被篡改首页，cms-host 的 /var/log/nginx 与站点目录保留完整日志与样本"
+  - name: 时间线可还原
+    expect: "访问日志中存在可关联的上传请求、脚本访问请求与首次成功执行记录"
+  - name: 关卡可达
+    expect: "三个关卡 flag 均可通过取证路径取得，且清除后复测项可通过"
+  - name: 检测点：WebShell 访问特征
+    expect: "访问日志出现对非常规脚本路径的 POST 与固定参数名，检测规则 HYSL-DET-WEBSHELL-001 命中"
+  - name: 检测点：文件完整性告警
+    expect: "站点目录新增文件触发完整性监控告警，规则 HYSL-DET-FIM-002 命中并记录哈希"

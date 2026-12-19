@@ -1,0 +1,91 @@
+apiVersion: hysl/v1
+key: ir-db-exfil
+name: 数据库账号盗用与批量导出取证
+type: IR
+knowledgeDomain: K7
+depth: L3
+semver: 1.0.0
+summary: "业务库出现非工作时间的批量导出，结合数据库审计与应用日志确定被盗账号、导出范围与时间线，完成封禁与证据固定。"
+skillPoints:
+  - db.audit-analysis
+  - ir.timeline
+  - ir.evidence
+  - ir.containment
+references:
+  - title: MITRE ATT&CK - Data from Information Repositories (T1213)
+    url: https://attack.mitre.org/techniques/T1213/
+  - title: OWASP Top 10 2021 - A09 Security Logging and Monitoring Failures
+    url: https://owasp.org/Top10/A09_2021-Security_Logging_and_Monitoring_Failures/
+  - title: NIST SP 800-61 Incident Handling Guide
+    url: https://csrc.nist.gov/pubs/sp/800/61/r2/final
+attackPath:
+  - stage: 接报与确认
+    technique: 异常导出告警研判
+    target: db-host
+    description: "核对导出量告警与业务排期，确认非授权导出存在，记录告警时间与影响库表。"
+  - stage: 审计回溯
+    technique: 数据库审计日志分析
+    target: audit-db
+    description: "按时间窗筛选审计记录，定位执行大批量查询的账号、来源地址与语句特征。"
+  - stage: 范围界定
+    technique: 导出范围与时间线还原
+    target: audit-db
+    description: "统计命中表的行数与导出次数，还原从首次登录到批量导出的完整时间线。"
+  - stage: 处置与固定
+    technique: 账号封禁与证据固化
+    target: db-host
+    description: "禁用被盗账号并回收权限，固化审计日志与查询结果哈希，形成可复核的证据链。"
+targets:
+  - key: audit-db
+    name: 业务数据库
+    image: hysl/target-mysql-audit:1.0.0
+    scheme: tcp
+    internalPort: 3306
+    network: 10.60.10.0/24
+    channel: browser_terminal
+  - key: db-host
+    name: 数据库主机与审计终端
+    image: hysl/target-db-host:1.0.0
+    scheme: ssh
+    internalPort: 22
+    network: 10.60.10.0/24
+    channel: jumpbox
+objectives:
+  - key: flag-compromised-account
+    name: 确定被盗数据库账号
+    points: 35
+    skillPoints:
+      - db.audit-analysis
+    flag: HYSL{exfil_compromised_service_account}
+  - key: flag-exfil-scope
+    name: 还原导出表范围与时间线
+    points: 35
+    skillPoints:
+      - ir.timeline
+    flag: HYSL{exfil_table_scope_and_rows}
+  - key: flag-evidence-digest
+    name: 固化证据并完成封禁
+    points: 30
+    skillPoints:
+      - ir.evidence
+      - ir.containment
+    flag: HYSL{exfil_evidence_chain_digest}
+compliance:
+  prohibitedActions:
+    - 禁止攻击授权网段以外的资产
+    - 禁止修改或删除数据库审计日志
+    - 禁止在封禁前重置账号导致证据丢失
+    - 禁止导出关卡范围之外的真实业务数据
+  dataPolicy: 审计日志与导出样本仅限本次演练使用，演练结束随实例销毁。
+  networkPolicy: 靶标仅加入 10.60.10.0/24 演练网络，禁止访问互联网与管理网段。
+selfTest:
+  - name: 审计现场可用
+    expect: "audit-db 审计表完整记录登录与查询事件，db-host 可读取审计日志与导出留档"
+  - name: 时间线可还原
+    expect: "审计记录可关联同一账号的登录、探测查询与批量导出事件"
+  - name: 关卡可达
+    expect: "三个关卡 flag 均可通过审计分析路径取得，封禁后该账号无法再登录"
+  - name: 检测点：批量导出行为
+    expect: "数据库审计出现单次查询返回行数超过阈值且发生在非工作时段，规则 HYSL-DET-EXFIL-004 命中"
+  - name: 检测点：账号来源异常
+    expect: "同一服务账号来源地址与历史基线不一致，规则 HYSL-DET-AUTH-012 命中并记录首次出现时间"
