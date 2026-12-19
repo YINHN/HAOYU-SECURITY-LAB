@@ -305,23 +305,24 @@ type SessionRecording struct {
 
 // InstanceParticipant 是实例参与人明细，用于详情页复盘与合规核对。
 type InstanceParticipant struct {
-	UserID            uuid.UUID  `json:"userId"`
-	Username          string     `json:"username"`
-	DisplayName       string     `json:"displayName"`
-	Role              string     `json:"role"`
-	IsOwner           bool       `json:"isOwner"`
-	FirstSeenAt       *time.Time `json:"firstSeenAt,omitempty"`
-	LastSeenAt        *time.Time `json:"lastSeenAt,omitempty"`
-	ProcessEvents     int        `json:"processEvents"`
-	Submissions       int        `json:"submissions"`
-	CorrectSubmissions int       `json:"correctSubmissions"`
-	HintsUsed         int        `json:"hintsUsed"`
-	HasReport         bool       `json:"hasReport"`
-	ReportSubmittedAt *time.Time `json:"reportSubmittedAt,omitempty"`
-	ArchiveNo         *string    `json:"archiveNo,omitempty"`
+	UserID             uuid.UUID  `json:"userId"`
+	Username           string     `json:"username"`
+	DisplayName        string     `json:"displayName"`
+	Role               string     `json:"role"`
+	IsOwner            bool       `json:"isOwner"`
+	FirstSeenAt        *time.Time `json:"firstSeenAt,omitempty"`
+	LastSeenAt         *time.Time `json:"lastSeenAt,omitempty"`
+	ProcessEvents      int        `json:"processEvents"`
+	Submissions        int        `json:"submissions"`
+	CorrectSubmissions int        `json:"correctSubmissions"`
+	HintsUsed          int        `json:"hintsUsed"`
+	HasReport          bool       `json:"hasReport"`
+	ReportSubmittedAt  *time.Time `json:"reportSubmittedAt,omitempty"`
+	ArchiveNo          *string    `json:"archiveNo,omitempty"`
 }
 
-// AuditEntry 是审计日志条目。type AuditEntry struct {
+// AuditEntry 是审计日志条目。
+type AuditEntry struct {
 	Seq          int64           `json:"seq"`
 	ID           uuid.UUID       `json:"id"`
 	OccurredAt   time.Time       `json:"occurredAt"`

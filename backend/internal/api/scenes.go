@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/httpx"
+	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/runtime"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/scene"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/store"
 )
@@ -132,6 +134,92 @@ func (a *API) handleUploadScene(w http.ResponseWriter, r *http.Request) {
 		"objectives": len(result.Package.Manifest.Objectives),
 		"targets":    len(result.Package.Manifest.Targets),
 		"nextSteps":  []string{"POST /scenes/versions/{id}/trial", "POST /scenes/versions/{id}/gray", "POST /scenes/versions/{id}/publish"},
+	})
+}
+
+// handleValidateScenePackage 只校验场景包，不落盘、不入库、不改变场景状态。
+func (a *API) handleValidateScenePackage(w http.ResponseWriter, r *http.Request) {
+	principal := a.principal(r)
+	r.Body = http.MaxBytesReader(w, r.Body, a.cfg.HTTP.MaxBodyBytes)
+	if err := r.ParseMultipartForm(16 << 20); err != nil {
+		httpx.WriteError(w, r, httpx.Newf(httpx.CodeValidation, "解析上传内容失败: %v", err))
+		return
+	}
+	file, header, err := r.FormFile("package")
+	if err != nil {
+		httpx.WriteError(w, r, httpx.Newf(httpx.CodeValidation, "缺少 package 文件字段"))
+		return
+	}
+	defer func() { _ = file.Close() }()
+
+	pkg, err := scene.ReadUpload(file, a.cfg.HTTP.MaxBodyBytes)
+	if err != nil {
+		a.audit(r, &principal, "scene.package_validate", "scene", header.Filename, "failure", map[string]any{"error": err.Error()})
+		httpx.WriteError(w, r, httpx.Newf(httpx.CodeSceneInvalid, "场景包校验失败: %s", err.Error()))
+		return
+	}
+	summary := buildManifestSummary(pkg.Manifest.Key, pkg.Manifest)
+	a.audit(r, &principal, "scene.package_validate", "scene", pkg.Manifest.Key, "success", map[string]any{
+		"filename": header.Filename, "semver": pkg.Manifest.Semver, "sha256": pkg.SHA256, "size": pkg.Size,
+	})
+	httpx.Write(w, r, http.StatusOK, map[string]any{
+		"valid": true, "stored": false,
+		"package": map[string]any{
+			"key": pkg.Manifest.Key, "name": pkg.Manifest.Name, "semver": pkg.Manifest.Semver,
+			"sha256": pkg.SHA256, "size": pkg.Size, "files": len(pkg.Files),
+			"targets": len(pkg.Manifest.Targets), "objectives": len(pkg.Manifest.Objectives),
+		},
+		"manifest": summary,
+	})
+}
+
+// handleSceneImageStatus 返回场景版本各靶标镜像在本机运行时的构建产物状态。
+func (a *API) handleSceneImageStatus(w http.ResponseWriter, r *http.Request) {
+	versionID, err := parseUUIDParam(r, "versionID")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	version, err := a.db.SceneVersionByID(r.Context(), versionID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			httpx.WriteError(w, r, httpx.New(httpx.CodeNotFound, map[string]string{"versionId": versionID.String()}))
+			return
+		}
+		httpx.WriteError(w, r, err)
+		return
+	}
+	targets, err := a.db.TargetsByVersion(r.Context(), versionID)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	images := make([]map[string]any, 0, len(targets))
+	ready, missing, issues := 0, 0, 0
+	for _, target := range targets {
+		status, err := a.rt.ImageStatus(r.Context(), target.Image)
+		if err != nil {
+			status = runtime.ImageStatus{
+				Ref: target.Image, State: "error", Message: err.Error(), CheckedAt: time.Now().UTC(),
+			}
+		}
+		switch status.State {
+		case "ready":
+			ready++
+		case "missing":
+			missing++
+		default:
+			issues++
+		}
+		images = append(images, map[string]any{
+			"targetKey": target.Key, "targetName": target.Name, "channel": target.Channel,
+			"image": target.Image, "status": status,
+		})
+	}
+	httpx.Write(w, r, http.StatusOK, map[string]any{
+		"versionId": version.ID, "semver": version.Semver, "state": version.State,
+		"driver": a.rt.Name(), "images": images,
+		"ready": ready, "missing": missing, "issues": issues,
 	})
 }
 

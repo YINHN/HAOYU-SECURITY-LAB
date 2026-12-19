@@ -92,6 +92,8 @@ func (a *API) Router() http.Handler {
 		r.With(auth.Require(auth.PermSceneRead)).Get("/api/v1/scenes", a.handleListScenes)
 		r.With(auth.Require(auth.PermSceneRead)).Get("/api/v1/scenes/{key}", a.handleGetScene)
 		r.With(auth.Require(auth.PermScenePublish)).Post("/api/v1/scenes/packages", a.handleUploadScene)
+		r.With(auth.Require(auth.PermScenePublish)).Post("/api/v1/scenes/packages/validate", a.handleValidateScenePackage)
+		r.With(auth.Require(auth.PermSceneRead)).Get("/api/v1/scenes/versions/{versionID}/images", a.handleSceneImageStatus)
 		r.With(auth.Require(auth.PermScenePublish)).Post("/api/v1/scenes/versions/{versionID}/trial", a.handleTrialScene)
 		r.With(auth.Require(auth.PermScenePublish)).Post("/api/v1/scenes/versions/{versionID}/gray", a.handleGrayScene)
 		r.With(auth.Require(auth.PermScenePublish)).Post("/api/v1/scenes/versions/{versionID}/publish", a.handlePublishScene)
@@ -138,6 +140,15 @@ func (a *API) Router() http.Handler {
 		r.With(auth.RequireAny(auth.PermScoreSelf, auth.PermScoreAll)).Get("/api/v1/instances/{id}/process", a.handleProcessEvents)
 		r.With(auth.Require(auth.PermTerminal)).Post("/api/v1/instances/{id}/terminal-ticket", a.handleTerminalTicket)
 		r.With(auth.Require(auth.PermTerminal)).Get("/api/v1/instances/{id}/jumpbox", a.handleJumpboxCredentials)
+
+		// 会话录制与回放（负责人/审计员/管理员）
+		r.With(auth.Require(auth.PermRecordingRead)).Get("/api/v1/instances/{id}/recordings", a.handleListRecordings)
+		r.With(auth.Require(auth.PermRecordingRead)).Get("/api/v1/instances/{id}/recordings/{recordingID}/events", a.handleRecordingEvents)
+		r.With(auth.Require(auth.PermRecordingRead)).Get("/api/v1/instances/{id}/replay", a.handleInstanceReplay)
+
+		// 报告归档检索与批量导出（负责人/审计员/管理员）
+		r.With(auth.Require(auth.PermReportArchive)).Get("/api/v1/reports/archives", a.handleListReportArchives)
+		r.With(auth.Require(auth.PermReportArchive)).Post("/api/v1/reports/archives/export", a.handleExportReportArchives)
 
 		// 实时事件票据
 		r.With(auth.Require(auth.PermMetricsRead)).Post("/api/v1/realtime/ticket", a.handleRealtimeTicket)

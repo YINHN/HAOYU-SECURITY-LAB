@@ -271,6 +271,38 @@ func SaveUpload(r io.Reader, dir string, maxBytes int64) (*Package, error) {
 	return pkg, nil
 }
 
+// ReadUpload 校验上传的场景包但不落盘（「只校验不上传」）。
+// 临时文件在系统临时目录创建并立即删除，不会写入场景包目录或数据库。
+func ReadUpload(r io.Reader, maxBytes int64) (*Package, error) {
+	tmp, err := os.CreateTemp("", "hysl-validate-*.hyslpkg")
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		_ = tmp.Close()
+		_ = os.Remove(tmp.Name())
+	}()
+	written, err := io.Copy(tmp, io.LimitReader(r, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if written > maxBytes {
+		return nil, fmt.Errorf("场景包超出大小限制 %d 字节", maxBytes)
+	}
+	if err := tmp.Sync(); err != nil {
+		return nil, err
+	}
+	if err := tmp.Close(); err != nil {
+		return nil, err
+	}
+	pkg, err := ReadPackage(tmp.Name())
+	if err != nil {
+		return nil, err
+	}
+	pkg.Path = ""
+	return pkg, nil
+}
+
 // Extract 解包到目标目录，用于离线自测与镜像导入。
 func Extract(pkgPath, destDir string) error {
 	f, err := os.Open(pkgPath)

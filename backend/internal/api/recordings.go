@@ -229,7 +229,8 @@ func (a *API) handleInstanceReplay(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// parseTimeRange 解析 from/to（RFC3339），并校验先后顺序。func parseTimeRange(r *http.Request) (*time.Time, *time.Time, error) {
+// parseTimeRange 解析 from/to（RFC3339），并校验先后顺序。
+func parseTimeRange(r *http.Request) (*time.Time, *time.Time, error) {
 	parse := func(name string) (*time.Time, error) {
 		raw := r.URL.Query().Get(name)
 		if raw == "" {

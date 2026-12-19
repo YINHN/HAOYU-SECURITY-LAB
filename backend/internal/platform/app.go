@@ -50,7 +50,7 @@ func New(ctx context.Context, cfg *config.Config, version string) (*App, error) 
 	}()
 
 	logger := observability.NewLogger(cfg.Log)
-	for _, dir := range []string{cfg.Storage.Root, cfg.Storage.PackageDir, cfg.Storage.ReportDir} {
+	for _, dir := range []string{cfg.Storage.Root, cfg.Storage.PackageDir, cfg.Storage.ReportDir, cfg.Storage.RecordingDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, fmt.Errorf("创建存储目录 %s 失败: %w", dir, err)
 		}
@@ -119,7 +119,8 @@ func New(ctx context.Context, cfg *config.Config, version string) (*App, error) 
 	hub := realtime.NewHub(logger)
 	tickets := realtime.NewTickets(rdb, cfg.Auth.TicketTTL.Std())
 	publisher := scene.NewPublisher(db, registry, cfg.Storage.PackageDir, logger)
-	instances := instance.NewService(db, rt, registry, hub, cfg.Runtime, cfg.Scoring, cfg.Storage.ReportDir, logger)
+	instances := instance.NewService(db, rt, registry, hub, cfg.Runtime, cfg.Scoring,
+		cfg.Storage.ReportDir, cfg.Storage.RecordingDir, cfg.Recording.Retention.Std(), logger)
 	instances.StartSweeper(runCtx)
 
 	handler := api.New(api.Deps{

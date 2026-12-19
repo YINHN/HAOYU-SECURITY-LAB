@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -49,5 +50,48 @@ func TestDockerDefaultsToLoopback(t *testing.T) {
 	}
 	if docker.bindHost != "127.0.0.1" {
 		t.Fatalf("默认端口绑定应为 127.0.0.1，实际 %s", docker.bindHost)
+	}
+}
+
+func TestDockerImageStatus(t *testing.T) {
+	cases := []struct {
+		name       string
+		statusCode int
+		body       string
+		wantState  string
+	}{
+		{"已导入", http.StatusOK, `{"Id":"sha256:abc","Size":123456}`, "ready"},
+		{"未导入", http.StatusNotFound, `{"message":"no such image"}`, "missing"},
+		{"查询异常", http.StatusInternalServerError, `{"message":"boom"}`, "error"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || !strings.HasSuffix(r.URL.Path, "/json") {
+					t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.statusCode)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer server.Close()
+
+			docker, err := NewDocker(server.URL, "127.0.0.1", "127.0.0.1", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			status, err := docker.ImageStatus(context.Background(), "hysl/target-web:1.0.0")
+			if err != nil {
+				t.Fatalf("ImageStatus 不应返回错误: %v", err)
+			}
+			if status.State != tc.wantState {
+				t.Fatalf("状态 = %s, want %s", status.State, tc.wantState)
+			}
+			if tc.wantState == "ready" {
+				if !status.Present || status.ImageID != "sha256:abc" || status.Size != 123456 {
+					t.Fatalf("镜像就绪信息不完整: %+v", status)
+				}
+			}
+		})
 	}
 }

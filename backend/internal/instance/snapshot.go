@@ -7,7 +7,7 @@ import (
 )
 
 // SnapshotInstance 输出实例的完整审计快照。
-// 刻意排除跳板机口令与容器 ID 之外的敏感运行凭证，避免凭据进入审计明文。
+// 仅包含运行状态与资源引用，刻意排除跳板机口令与录制内容，避免凭据/会话明文进入审计。
 func SnapshotInstance(item *store.Instance) map[string]any {
 	if item == nil {
 		return nil

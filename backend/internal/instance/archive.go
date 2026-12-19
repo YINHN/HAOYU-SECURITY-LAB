@@ -25,10 +25,10 @@ type ArchiveExport struct {
 }
 
 type archiveManifest struct {
-	GeneratedAt time.Time                `json:"generatedAt"`
-	Count       int                      `json:"count"`
-	Filter      map[string]any           `json:"filter"`
-	Reports     []archiveManifestEntry   `json:"reports"`
+	GeneratedAt time.Time              `json:"generatedAt"`
+	Count       int                    `json:"count"`
+	Filter      map[string]any         `json:"filter"`
+	Reports     []archiveManifestEntry `json:"reports"`
 }
 
 type archiveManifestEntry struct {

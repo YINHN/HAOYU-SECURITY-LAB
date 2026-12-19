@@ -136,3 +136,34 @@ func TestPackAndReadPackage(t *testing.T) {
 		t.Fatalf("解包后缺少 scene.yaml: %v", err)
 	}
 }
+
+func TestReadUploadValidatesWithoutPersisting(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ManifestFileName), []byte(manifestSample), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pkgPath := filepath.Join(dir, "dist", "unit-demo.hyslpkg")
+	if _, err := Pack(dir, pkgPath); err != nil {
+		t.Fatalf("打包失败: %v", err)
+	}
+	file, err := os.Open(pkgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+
+	pkg, err := ReadUpload(file, 8<<20)
+	if err != nil {
+		t.Fatalf("只校验上传失败: %v", err)
+	}
+	if pkg.Manifest.Key != "unit-demo" || pkg.Path != "" {
+		t.Fatalf("只校验结果异常: %+v", pkg)
+	}
+	if len(pkg.SHA256) != 64 {
+		t.Fatalf("校验和长度异常: %q", pkg.SHA256)
+	}
+	// 原始包仍在，说明只校验不移动/不改写上传内容。
+	if _, err := os.Stat(pkgPath); err != nil {
+		t.Fatalf("原始场景包不应被移除: %v", err)
+	}
+}

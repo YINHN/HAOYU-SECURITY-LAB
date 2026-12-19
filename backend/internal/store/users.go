@@ -107,12 +107,17 @@ func (db *DB) ListUsersPage(ctx context.Context, filter UserFilter) ([]User, int
 	return users, total, rows.Err()
 }
 
-// ListParticipants 返回可加入演练的启用账户（队员、负责人、观察者），供授权书参与人多选。
-func (db *DB) ListParticipants(ctx context.Context) ([]User, error) {
+// ListParticipants 返回全部启用账户，供演练/授权参与人选择器使用。
+// 不再按角色收窄：管理员、审计员同样可能被加入参与人清单，列表为空通常意味着数据缺失而非角色不匹配。
+func (db *DB) ListParticipants(ctx context.Context, search string) ([]User, error) {
+	search = strings.TrimSpace(search)
+	pattern := "%" + escapeLike(search) + "%"
 	rows, err := db.pool.Query(ctx, `SELECT `+userColumns+` FROM users
-		WHERE status = 'active' AND role IN ('trainee', 'commander', 'observer')
-		ORDER BY CASE role WHEN 'trainee' THEN 0 WHEN 'commander' THEN 1 ELSE 2 END, username
-		LIMIT 500`)
+		WHERE status = 'active'
+		  AND ($1 = '' OR username ILIKE $2 ESCAPE '\' OR display_name ILIKE $2 ESCAPE '\')
+		ORDER BY CASE role WHEN 'trainee' THEN 0 WHEN 'commander' THEN 1 WHEN 'observer' THEN 2
+			WHEN 'auditor' THEN 3 ELSE 4 END, username
+		LIMIT 500`, search, pattern)
 	if err != nil {
 		return nil, err
 	}

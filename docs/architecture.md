@@ -209,6 +209,13 @@ HAOYU-SECURITY-LAB/
 | GET | `/api/v1/instances/{id}/report` | `report:export` | 查看报告与归档状态 |
 | POST | `/api/v1/instances/{id}/report/export` | `report:export` | 生成 HTML/PDF 双份归档文件 |
 | GET | `/api/v1/instances/{id}/report/export/{html\|pdf}` | `report:export` | 下载归档文件（附件） |
+| GET | `/api/v1/reports/archives` | `report:archive:read` | 归档检索（时间范围/场景/参与人/归档编号，分页） |
+| POST | `/api/v1/reports/archives/export` | `report:archive:read` | 批量导出 zip（HTML/PDF + `manifest.json`） |
+| GET | `/api/v1/instances/{id}/recordings` | `recording:read` | 录制索引（按实例与时间窗） |
+| GET | `/api/v1/instances/{id}/recordings/{recordingId}/events` | `recording:read` | 单会话事件流回放 |
+| GET | `/api/v1/instances/{id}/replay` | `recording:read` | 实例级合并回放（时间窗 + 通道） |
+| POST | `/api/v1/scenes/packages/validate` | `scene:publish` | 只校验场景包，不落盘不入库 |
+| GET | `/api/v1/scenes/versions/{id}/images` | `scene:read` | 靶标镜像构建产物就绪状态 |
 | POST | `/api/v1/instances/{id}/report/review` | `report:review` | 复核报告给分 |
 | POST | `/api/v1/instances/{id}/violations` | `exercise:manage` | 记录禁止行为违规并重算扣分 |
 | GET | `/api/v1/instances/{id}/violations` | 本人 / `instance:manage:all` | 违规记录列表 |
@@ -238,6 +245,7 @@ HAOYU-SECURITY-LAB/
 | `instance:manage:all` | | ✓ | | ✓ | |
 | `instance:read:all` | | ✓ | ✓ | ✓ | ✓ |
 | `report:submit` / `report:export` | ✓ | ✓ | 仅 `report:export` | 仅 `report:export` | |
+| `report:archive:read` / `recording:read` | | ✓ | ✓ | ✓ | |
 | `audit:read` | | | ✓ | ✓ | |
 | `metrics:read` | | ✓ | ✓ | ✓ | ✓ |
 | `user:manage` / `studio:use` | | | | ✓ | |
@@ -343,3 +351,45 @@ make web-dev                    # http://127.0.0.1:5173（代理 /api、/ws）
 演示账号（`bootstrap.dev_seed=true` 时创建）：`admin/Hysl@Admin2026`、`commander1|trainee1|auditor1|observer1/Hysl@Dev2026`。
 
 详细部署步骤见仓库根目录 `README.md`。
+
+---
+
+## 11. V1.1 会话录制、归档检索与小缺口补齐
+
+> 本节对应迁移 `0006_session_recordings.sql`。接口沿用统一信封与角色权限矩阵，新增权限点 `recording:read`、`report:archive:read`，仅授予演练负责人、审计员与管理员。
+
+### 11.1 会话录制与回放
+
+**落盘格式**：每个会话一个 NDJSON 文件，按实例分目录 `storage.recording_dir/<instanceId>/<时间戳>-<通道>-<短ID>.ndjson`，文件权限 `0600`、目录 `0750`。每行一条事件：
+
+```json
+{"seq":1,"at":"2026-12-19T09:30:00.123456789Z","dir":"in","data":"d2hvYW1pCg=="}
+```
+
+- `dir ∈ {in,out,control}`：浏览器/跳板机输入、容器输出、会话控制事件；原始字节超过 16 KiB 自动分片，`data` 为 base64。
+- 浏览器终端在 `docker exec` 成功后、任何业务字节转发前建立录制；录制不可用时**拒绝建立终端会话**，避免无留痕作业。
+- 跳板机为直连 SSH，平台无法解密会话内容，当前记录凭证下发控制事件（不含口令）；完整字节级回放需接入 SSH 代理，列入后续演进。
+
+**索引表** `session_recordings`：记录实例、通道、操作人、文件路径、起止时间、原始字节数、事件数、文件 SHA-256、封存标记与留存截止时间。路径与内容不随任何 API 返回，回放接口按索引读取文件并流式返回事件。
+
+**权限**：`GET /api/v1/instances/{id}/recordings`、`.../recordings/{recordingId}/events`、`.../replay` 仅负责人、审计员、管理员可读；回放写入 `recording.replay` 审计，只包含录制 ID、通道、时间窗与事件数。
+
+**留存策略（与实例归档绑定）**：`retain_until = max(实例 expires_at, 实例 destroyed_at) + recording.retention`（默认 30 天）。实例销毁即视为归档起点；后台清扫器每轮：
+
+1. 将超过 24 小时仍未正常关闭的录制封存（进程异常退出兜底）；
+2. 删除 `retain_until` 已到期的录制文件与索引。
+
+**审计脱敏**：录制内容（原始输入/输出字节）永不进入 `audit_logs`。审计只记录 `terminal.recorded` 的元数据：录制 ID、通道、字节数、事件数、文件哈希、留存截止时间；`session_recordings.storage_path` 标记 `json:"-"`，不对外暴露。
+
+### 11.2 报告归档检索与批量导出
+
+- `GET /api/v1/reports/archives`：按 `from`/`to`（RFC3339，匹配 `COALESCE(archived_at, submitted_at)`）、`sceneKey`、`participantId`（报告归属人）、`archiveNo`（前缀匹配，通配符转义）过滤；`page`/`pageSize`（上限 100）分页，返回总数。
+- `POST /api/v1/reports/archives/export`：同一组过滤条件，单次最多 500 份；zip 结构为 `reports/<归档编号>/<归档编号>.html|.pdf` + 根目录 `manifest.json`（归档编号、演练、场景、参与人、提交/复核时间、报告分、内容指纹、文件清单）。导出前逐份重新渲染，保证归档文件与数据库快照一致。
+- 检索与导出均写审计，仅记录过滤条件、数量与文件名，不记录报告正文。
+
+### 11.3 其他后端缺口
+
+- **靶标镜像构建状态**：`GET /api/v1/scenes/versions/{id}/images` 逐个靶标查询本机运行时镜像（`GET /images/{name}/json`），返回 `ready / missing / unavailable / error` 与镜像 ID、大小；构建仍由离线脚本 `scenes/images/build-all.sh` 完成，接口反映构建产物的就绪状态。
+- **实例详情参与人**：`GET /api/v1/instances/{id}` 增加 `participants[]`，合并 owner、过程记录、关卡提交、提示使用与报告归属人，返回角色、首次/最近活动时间、过程事件数、提交/正确数、提示次数与报告归档编号。
+- **场景包只校验**：`POST /api/v1/scenes/packages/validate` 流式接收 multipart `package`，在系统临时目录完成校验后立即删除，响应 `stored:false` 与 manifest 摘要，不写包目录、不建场景版本。
+- **生命周期审计快照**：演练创建/激活/关闭/销毁、实例创建/停止/启动/销毁、编排失败与清扫器强制回收，均写完整 `before/after` 快照（演练含授权书关键字段；实例排除跳板机口令），系统动作以 `system` 主体写入。

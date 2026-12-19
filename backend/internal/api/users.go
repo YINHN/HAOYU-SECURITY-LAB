@@ -24,10 +24,21 @@ type resetUserPasswordRequest struct {
 	Password string `json:"password"`
 }
 
-// handleParticipantDirectory 返回可加入演练的启用账户，供负责人配置授权参与人。
-// 仅持有演练管理权限的角色可读取，避免暴露完整用户管理列表。
+// handleParticipantDirectory 返回全部启用账户，供负责人配置演练/授权参与人。
+// 支持按用户名或姓名搜索；无匹配时返回空数组而不是错误。
 func (a *API) handleParticipantDirectory(w http.ResponseWriter, r *http.Request) {
-	users, err := a.db.ListParticipants(r.Context())
+	query := r.URL.Query()
+	search := strings.TrimSpace(query.Get("search"))
+	if search == "" {
+		search = strings.TrimSpace(query.Get("q"))
+	}
+	if utf8.RuneCountInString(search) > 64 {
+		httpx.WriteError(w, r, httpx.New(httpx.CodeValidation, map[string]string{
+			"field": "search", "hint": "搜索词不能超过 64 个字符",
+		}))
+		return
+	}
+	users, err := a.db.ListParticipants(r.Context(), search)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
