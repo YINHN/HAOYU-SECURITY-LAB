@@ -94,3 +94,32 @@
 .xterm .xterm-viewport {
   background-color: #05080f !important;
 }
+
+/* 打印：隐藏控制台框架，保留复盘正文（PDF 另存走独立归档视图） */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #101828 !important;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  .print-report {
+    break-inside: avoid;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise,
+  .animate-ping,
+  .animate-pulse,
+  .animate-spin {
+    animation: none !important;
+  }
+}

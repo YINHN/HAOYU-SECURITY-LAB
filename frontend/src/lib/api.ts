@@ -1,4 +1,8 @@
-// 统一 API 客户端：信封解包、访问令牌注入、刷新令牌轮换。
+// 统一 API 客户端：信封解包、访问令牌注入、刷新令牌轮换；
+// 后端不可用或接口未就绪时，按路径自动降级到 mock 适配层并对外暴露当前模式。
+import { useSyncExternalStore } from "react";
+import { hasMockRoute, MockError, resolveMock } from "./mock";
+
 export type Envelope<T> = {
   code: string;
   message: string;
@@ -14,6 +18,7 @@ export class ApiError extends Error {
 
   constructor(code: string, message: string, status: number, details?: unknown) {
     super(message);
+    this.name = "ApiError";
     this.code = code;
     this.status = status;
     this.details = details;
@@ -45,9 +50,62 @@ export function clearSession() {
   localStorage.removeItem(SESSION_KEY);
 }
 
+// ---------------------------------------------------------------------------
+// 服务模式：http（真实后端） / mock（本地适配层）
+// ---------------------------------------------------------------------------
+
+export type ApiMode = "http" | "mock";
+
+const FORCED = (import.meta.env.VITE_HYSL_MOCK ?? "auto").toString().toLowerCase();
+const MOCK_ON = FORCED === "1" || FORCED === "true" || FORCED === "on";
+const FALLBACK_ENABLED = !(FORCED === "0" || FORCED === "false" || FORCED === "off");
+
+let mode: ApiMode = MOCK_ON ? "mock" : "http";
+const modeListeners = new Set<() => void>();
+
+function setMode(next: ApiMode) {
+  if (mode === next) return;
+  mode = next;
+  modeListeners.forEach((listener) => listener());
+}
+
+export function apiMode(): ApiMode {
+  return mode;
+}
+
+export function useApiMode(): ApiMode {
+  return useSyncExternalStore(
+    (listener) => {
+      modeListeners.add(listener);
+      return () => modeListeners.delete(listener);
+    },
+    () => mode,
+    () => mode,
+  );
+}
+
+function fromMock<T>(method: string, path: string, body: unknown): T {
+  try {
+    const result = resolveMock(method, path, body);
+    if (!result) throw new ApiError("HYSL-SYS-9002", `接口尚未就绪：${method} ${path}`, 501);
+    setMode("mock");
+    return result.data as T;
+  } catch (error) {
+    if (error instanceof MockError) throw new ApiError(error.code, error.message, error.status, error.details);
+    throw error;
+  }
+}
+
+function canFallback(method: string, path: string, status?: number): boolean {
+  if (!FALLBACK_ENABLED) return false;
+  if (status !== undefined && status < 500 && status !== 404 && status !== 501) return false;
+  return hasMockRoute(method, path);
+}
+
 let refreshing: Promise<boolean> | null = null;
 
 async function refreshSession(): Promise<boolean> {
+  if (mode === "mock") return true;
   const session = loadSession();
   if (!session?.refreshToken) return false;
   if (!refreshing) {
@@ -86,6 +144,10 @@ type RequestOptions = {
 };
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const method = options.method ?? "GET";
+
+  if (mode === "mock") return fromMock<T>(method, path, options.body);
+
   const headers: Record<string, string> = {};
   if (!options.form && options.body !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -95,12 +157,19 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     headers.Authorization = `Bearer ${session.accessToken}`;
   }
 
-  const response = await fetch(path, {
-    method: options.method ?? "GET",
-    headers,
-    body: options.form ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
-    signal: options.signal,
-  });
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers,
+      body: options.form ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
+      signal: options.signal,
+    });
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    if (canFallback(method, path)) return fromMock<T>(method, path, options.body);
+    throw new ApiError("HYSL-SYS-9002", "无法连接平台服务，请确认后端已启动", 0);
+  }
 
   let payload: Envelope<T> | null = null;
   const contentType = response.headers.get("content-type") ?? "";
@@ -115,21 +184,31 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   if (!response.ok) {
+    if (canFallback(method, path, response.status)) return fromMock<T>(method, path, options.body);
     const code = payload?.code ?? `HTTP-${response.status}`;
     const message = payload?.message ?? `请求失败（HTTP ${response.status}）`;
     throw new ApiError(code, message, response.status, payload?.details);
   }
-  return (payload?.data ?? ({} as T)) as T;
+
+  // 静态站点把 /api 回退成 index.html 时同样视为后端未就绪。
+  if (!payload) {
+    if (canFallback(method, path, 404)) return fromMock<T>(method, path, options.body);
+    throw new ApiError("HYSL-SYS-9002", "接口返回格式异常，请确认后端服务", response.status);
+  }
+  return (payload.data ?? ({} as T)) as T;
 }
 
 export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) => request<T>(path, { method: "POST", body }),
   postForm: <T>(path: string, form: FormData) => request<T>(path, { method: "POST", form }),
+  mode: apiMode,
+  useMode: useApiMode,
 };
 
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
+  if (error instanceof MockError) return error.message;
   if (error instanceof Error) return error.message;
   return "未知错误";
 }

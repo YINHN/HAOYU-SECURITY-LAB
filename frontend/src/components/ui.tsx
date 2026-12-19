@@ -155,3 +155,35 @@ export function StatusDot({ tone = "cyan" }: { tone?: Tone }) {
   };
   return <span className={cn("inline-block h-2 w-2 rounded-full", palette[tone])} />;
 }
+
+export function Modal({
+  title,
+  description,
+  children,
+  onClose,
+  width = "max-w-lg",
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+  onClose: () => void;
+  width?: string;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-ink-950/85 p-4 backdrop-blur-sm">
+      <div className={cn("w-full rounded-2xl border border-line-strong bg-ink-900 p-5 shadow-2xl", width)}>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h3 className="text-sm font-semibold text-mist-100">{title}</h3>
+            {description ? <p className="mt-1 text-[11px] leading-5 text-mist-600">{description}</p> : null}
+          </div>
+          <button onClick={onClose} className="text-xs text-mist-500 transition-colors hover:text-mist-100">
+            关闭
+          </button>
+        </div>
+        <div className="mt-4">{children}</div>
+      </div>
+    </div>
+  );
+}
+

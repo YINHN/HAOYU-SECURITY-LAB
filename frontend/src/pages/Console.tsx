@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { TerminalPanel } from "../components/Terminal";
 import { Badge, Button, Empty, ErrorNote, Field, Input, Panel, PanelHeader, Select, Stat, cn } from "../components/ui";
 import { ApiError, api, downloadFile, errorMessage } from "../lib/api";
@@ -244,8 +245,9 @@ export default function ConsolePage() {
       setReportEvidence(textValue(content.evidence));
       setReportRemediation(textValue(content.remediation));
     } catch (loadError) {
+      const status = (loadError as { status?: number } | null)?.status;
       if (!(loadError instanceof ApiError) || loadError.status !== 404) {
-        setError(errorMessage(loadError));
+        if (status !== 404) setError(errorMessage(loadError));
       }
     }
   }
@@ -329,6 +331,11 @@ export default function ConsolePage() {
                     </option>
                   ))}
                 </Select>
+                {sceneKey ? (
+                  <Link to={`/scenes/${sceneKey}`} className="mt-2 inline-block text-[11px] text-cyber-400 transition-colors hover:text-cyber-300">
+                    查看靶标拓扑与技能点 →
+                  </Link>
+                ) : null}
               </Field>
               <div className="flex items-end">
                 <Button
@@ -378,6 +385,22 @@ export default function ConsolePage() {
                     ) : null}
                   </dl>
                   <div className="mt-4 flex flex-wrap gap-2">
+                    {can("terminal:attach") && instance.status === "running" ? (
+                      <Link
+                        to={`/workbench/${instance.id}`}
+                        className="rounded-md border border-cyber-500/40 bg-cyber-500/10 px-3 py-1.5 text-xs text-cyber-300 transition-colors hover:bg-cyber-500/20"
+                      >
+                        进入工作台
+                      </Link>
+                    ) : null}
+                    {can("score:read:self") || can("score:read:all") ? (
+                      <Link
+                        to={`/review/${instance.id}`}
+                        className="rounded-md border border-line px-3 py-1.5 text-xs text-mist-300 transition-colors hover:border-cyber-500/40 hover:text-cyber-300"
+                      >
+                        复盘
+                      </Link>
+                    ) : null}
                     <Button
                       size="sm"
                       variant="ghost"
