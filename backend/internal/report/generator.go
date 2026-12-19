@@ -171,12 +171,15 @@ type contentRow struct {
 	Value string
 }
 
-// 报告正文固定为 FR-503 四段，导出时按此顺序渲染，避免 JSON 键序影响阅读。
-// 首段兼容旧字段 summary 与新字段 scope，其余段落沿用前端既有 mock 字段。
-var contentSections = []struct {
+// ContentSection 是 FR-503 报告正文的固定段落及其内容键，导出与提交校验共用同一份定义。
+type ContentSection struct {
 	Label string
 	Keys  []string
-}{
+}
+
+// ContentSections 固定为 FR-503 四段，导出时按此顺序渲染，避免 JSON 键序影响阅读。
+// 首段兼容旧字段 summary 与新字段 scope，其余段落沿用前端既有字段名。
+var ContentSections = []ContentSection{
 	{Label: "目标与授权范围", Keys: []string{"scope", "summary"}},
 	{Label: "过程与攻击路径", Keys: []string{"attackPath"}},
 	{Label: "证据与影响", Keys: []string{"evidence"}},
@@ -206,7 +209,7 @@ func contentRows(raw json.RawMessage) []contentRow {
 	}
 	rows := make([]contentRow, 0, len(object))
 	seen := make(map[string]struct{}, len(object))
-	for _, section := range contentSections {
+	for _, section := range ContentSections {
 		chosen := ""
 		for _, key := range section.Keys {
 			if _, ok := object[key]; ok {

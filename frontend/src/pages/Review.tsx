@@ -28,10 +28,10 @@ type ServerReport = {
 };
 
 const REPORT_SECTIONS: Array<{ key: keyof ReportContent; title: string; hint: string }> = [
-  { key: "attackPath", title: "一、攻击路径", hint: "按阶段描述入口、利用、横向与影响范围，标注对应关卡与技能点。" },
-  { key: "evidence", title: "二、关键证据", hint: "列出关键请求/响应、命令输出与过程记录编号，确保证据可复核。" },
-  { key: "remediation", title: "三、修复方案", hint: "给出可落地的修复项与优先级，并说明验证方式。" },
-  { key: "retrospective", title: "四、复盘总结", hint: "复盘决策点与改进项，避免只描述工具与结果。" },
+  { key: "scope", title: "一、目标与授权范围", hint: "说明本次演练目标、授权书编号及授权网段/时间窗，标明边界。" },
+  { key: "attackPath", title: "二、过程与攻击路径", hint: "按阶段描述入口、利用、横向与影响范围，标注对应关卡与技能点。" },
+  { key: "evidence", title: "三、证据与影响", hint: "列出关键请求/响应、命令输出与过程记录编号，说明受影响资产。" },
+  { key: "remediation", title: "四、加固与复测建议", hint: "给出可落地的加固项与优先级，并说明复测方式与结果。" },
 ];
 
 export default function ReviewPage() {

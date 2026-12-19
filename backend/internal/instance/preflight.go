@@ -89,11 +89,12 @@ func evaluatePreflight(now time.Time, exercise *store.Exercise, authz *store.Aut
 		Detail: authz.WindowStart.Format(time.RFC3339) + " ~ " + authz.WindowEnd.Format(time.RFC3339),
 	})
 
-	// 5. 操作者必须出现在授权参与人清单中。
-	participantOK := containsUser(authz.Participants, actor.UserID)
+	// 5. 队员必须出现在授权参与人清单中；负责人与管理员开局属于执行/维护操作，不做参与人拦截。
+	participantRequired := requiresParticipant(actor.Role)
+	participantOK := !participantRequired || containsUser(authz.Participants, actor.UserID)
 	checks = append(checks, PreflightCheck{
 		Key: "participant", Label: "参与人范围", Passed: participantOK,
-		Detail: participantDetail(participantOK, actor.Username),
+		Detail: participantDetail(participantOK, participantRequired, actor),
 	})
 
 	// 6. 场景全部靶标网段必须被授权网段覆盖。
@@ -134,11 +135,20 @@ func exerciseCheckDetail(now time.Time, exercise *store.Exercise) string {
 	return "演练进行中（" + window + "）"
 }
 
-func participantDetail(passed bool, username string) string {
-	if passed {
-		return "当前用户 " + username + " 在授权参与人清单内"
+// requiresParticipant 判断该角色开局是否必须在授权参与人清单内：仅演练队员需要。
+// 演练负责人与管理员分别承担执行指挥与平台维护，其操作已在审计中留痕，不作为参与人拦截。
+func requiresParticipant(role auth.Role) bool {
+	return role == auth.RoleTrainee
+}
+
+func participantDetail(passed, required bool, actor auth.Principal) string {
+	if !required {
+		return actor.Role.Label() + " " + actor.Username + " 开局不受授权参与人清单限制"
 	}
-	return "当前用户 " + username + " 不在授权参与人清单内"
+	if passed {
+		return "当前用户 " + actor.Username + " 在授权参与人清单内"
+	}
+	return "当前用户 " + actor.Username + " 不在授权参与人清单内"
 }
 
 func sceneBindingDetail(expected, actual string, passed bool) string {

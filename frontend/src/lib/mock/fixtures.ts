@@ -717,6 +717,8 @@ export const MOCK_REPORTS: Record<string, Report> = {
     reviewScore: 85,
     reviewedAt: iso(-60 * 23),
     content: {
+      scope:
+        "依据授权书 AUTHZ-DEMO-0001，在 10.60.0.0/16 网段与授权时间窗内完成 SSRF 到云上横向的验证，不触碰授权范围外的任何资产。",
       attackPath:
         "从图片抓取接口的 url 参数出发，先以 127.0.0.1 验证 SSRF 成立，再访问 169.254.169.254 的元数据服务枚举实例角色，获取临时凭据后调用 IAM 接口确认权限边界。全程未超出授权书声明的 10.60.0.0/16 网段。",
       evidence:

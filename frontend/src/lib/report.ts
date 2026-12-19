@@ -6,7 +6,7 @@ import type { ReportContent } from "./types";
 const key = (instanceId: string) => `hysl.report.${instanceId}`;
 
 export function emptyReport(): ReportContent {
-  return { attackPath: "", evidence: "", remediation: "", retrospective: "" };
+  return { scope: "", attackPath: "", evidence: "", remediation: "" };
 }
 
 export function loadLocalReport(instanceId: string): ReportContent | null {

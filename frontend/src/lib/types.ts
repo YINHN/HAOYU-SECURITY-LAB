@@ -261,13 +261,15 @@ export type ProcessEvent = {
 };
 
 export type ReportSection = {
+  scope: string;
   attackPath: string;
   evidence: string;
   remediation: string;
-  retrospective: string;
 };
 
 export type ReportContent = ReportSection & {
+  // 复盘总结为历史字段，FR-503 四段之外的内容保留展示，不再要求填写。
+  retrospective?: string;
   signature?: {
     name: string;
     org: string;

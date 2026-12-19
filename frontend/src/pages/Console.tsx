@@ -123,7 +123,7 @@ export default function ConsolePage() {
   const [flagValue, setFlagValue] = useState("");
   const [reportTarget, setReportTarget] = useState<InstanceRow | null>(null);
   const [reportRow, setReportRow] = useState<ReportRow | null>(null);
-  const [reportRetrospective, setReportRetrospective] = useState("");
+  const [reportScope, setReportScope] = useState("");
   const [reportAttackPath, setReportAttackPath] = useState("");
   const [reportEvidence, setReportEvidence] = useState("");
   const [reportRemediation, setReportRemediation] = useState("");
@@ -227,15 +227,15 @@ export default function ConsolePage() {
     },
     [allInstances, can, user],
   );
-  const reportReady = [reportAttackPath, reportEvidence, reportRemediation, reportRetrospective].every(
+  const reportReady = [reportScope, reportAttackPath, reportEvidence, reportRemediation].every(
     (value) => value.trim().length >= 10,
   );
   const reportDirty = reportRow
-    ? reportRetrospective !== textValue(reportRow.content.retrospective) ||
+    ? reportScope !== textValue(reportRow.content.scope ?? reportRow.content.summary) ||
       reportAttackPath !== textValue(reportRow.content.attackPath) ||
       reportEvidence !== textValue(reportRow.content.evidence) ||
       reportRemediation !== textValue(reportRow.content.remediation)
-    : Boolean(reportRetrospective || reportAttackPath || reportEvidence || reportRemediation);
+    : Boolean(reportScope || reportAttackPath || reportEvidence || reportRemediation);
   const runningCount = instances.filter((item) => item.status === "running").length;
   const objectiveOptions = useMemo(() => {
     if (!flagTarget) return [];
@@ -278,7 +278,7 @@ export default function ConsolePage() {
   async function openReport(instance: InstanceRow) {
     setReportTarget(instance);
     setReportRow(null);
-    setReportRetrospective("");
+    setReportScope("");
     setReportAttackPath("");
     setReportEvidence("");
     setReportRemediation("");
@@ -286,7 +286,7 @@ export default function ConsolePage() {
       const data = await api.get<{ report: ReportRow }>(`/api/v1/instances/${instance.id}/report`);
       setReportRow(data.report);
       const content = data.report.content ?? {};
-      setReportRetrospective(textValue(content.retrospective));
+      setReportScope(textValue(content.scope ?? content.summary));
       setReportAttackPath(textValue(content.attackPath));
       setReportEvidence(textValue(content.evidence));
       setReportRemediation(textValue(content.remediation));
@@ -969,32 +969,32 @@ export default function ConsolePage() {
                 </div>
               </div>
             ) : null}
-            <Field label="攻击路径" hint="按阶段记录侦察、利用、后渗透与权限维持的关键步骤（≥10 字）。">
+            <Field label="目标与授权范围" hint="说明本次演练目标、授权书编号及授权网段/时间窗（≥10 字）。">
+              <textarea
+                className="min-h-[72px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
+                value={reportScope}
+                onChange={(event) => setReportScope(event.target.value)}
+              />
+            </Field>
+            <Field label="过程与攻击路径" hint="按阶段记录侦察、利用、后渗透与权限维持的关键步骤（≥10 字）。">
               <textarea
                 className="min-h-[72px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
                 value={reportAttackPath}
                 onChange={(event) => setReportAttackPath(event.target.value)}
               />
             </Field>
-            <Field label="关键证据" hint="命令回显、文件内容、关卡 flag，以及受影响资产与业务影响（≥10 字）。">
+            <Field label="证据与影响" hint="命令回显、文件内容、关卡 flag，以及受影响资产与业务影响（≥10 字）。">
               <textarea
                 className="min-h-[64px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
                 value={reportEvidence}
                 onChange={(event) => setReportEvidence(event.target.value)}
               />
             </Field>
-            <Field label="修复方案" hint="给出可执行的加固项，并说明复测方法与结果（≥10 字）。">
+            <Field label="加固与复测建议" hint="给出可执行的加固项，并说明复测方法与结果（≥10 字）。">
               <textarea
                 className="min-h-[64px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
                 value={reportRemediation}
                 onChange={(event) => setReportRemediation(event.target.value)}
-              />
-            </Field>
-            <Field label="复盘总结" hint="复盘决策点与改进项，避免只描述工具与结果（≥10 字）。">
-              <textarea
-                className="min-h-[64px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
-                value={reportRetrospective}
-                onChange={(event) => setReportRetrospective(event.target.value)}
               />
             </Field>
             <div className="flex flex-wrap gap-2">
@@ -1002,16 +1002,16 @@ export default function ConsolePage() {
                 disabled={busy}
                 onClick={() => {
                   if (!reportReady) {
-                    setError("报告尚未完成：攻击路径、关键证据、修复方案、复盘总结均需不少于 10 个字符");
+                    setError("报告尚未完成：目标与授权范围、过程与攻击路径、证据与影响、加固与复测建议均需不少于 10 个字符");
                     return;
                   }
                   void run(async () => {
                     const data = await api.post<{ report: ReportRow }>(`/api/v1/instances/${reportTarget.id}/report`, {
                       content: {
+                        scope: reportScope,
                         attackPath: reportAttackPath,
                         evidence: reportEvidence,
                         remediation: reportRemediation,
-                        retrospective: reportRetrospective,
                       },
                     });
                     setReportRow(data.report);

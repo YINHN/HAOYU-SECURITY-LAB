@@ -104,6 +104,45 @@ func TestEvaluatePreflightFailures(t *testing.T) {
 	}
 }
 
+// 负责人与管理员开局不受授权参与人清单限制；队员仍必须出现在清单内。
+func TestParticipantRequirementByRole(t *testing.T) {
+	outside := []uuid.UUID{uuid.New()}
+	cases := []struct {
+		role auth.Role
+		want bool
+	}{
+		{auth.RoleTrainee, false},
+		{auth.RoleCommander, true},
+		{auth.RoleAdmin, true},
+	}
+	for _, tc := range cases {
+		exercise, authz, version, actor := preflightFixture()
+		authz.Participants = outside
+		actor.Role = tc.role
+		result := evaluatePreflight(time.Now(), exercise, authz, version, actor)
+		if result.Passed != tc.want {
+			t.Fatalf("role=%s 参与人校验结果 = %v, want %v（%+v）", tc.role, result.Passed, tc.want, result.Checks)
+		}
+		for _, check := range result.Checks {
+			if check.Key != "participant" {
+				continue
+			}
+			if !tc.want && check.Passed {
+				t.Fatalf("role=%s 非参与人应被拦截", tc.role)
+			}
+			if tc.want && !strings.Contains(check.Detail, "不受授权参与人清单限制") {
+				t.Fatalf("role=%s 应说明豁免参与人校验: %s", tc.role, check.Detail)
+			}
+		}
+	}
+}
+
+func TestRequiresParticipant(t *testing.T) {
+	if !requiresParticipant(auth.RoleTrainee) || requiresParticipant(auth.RoleCommander) || requiresParticipant(auth.RoleAdmin) {
+		t.Fatal("仅队员需要参与人校验")
+	}
+}
+
 // 场景模板与授权书措辞不一致时不应阻断，执行以授权书为准。
 func TestProhibitedCheckToleratesWording(t *testing.T) {
 	exercise, authz, version, actor := preflightFixture()

@@ -95,7 +95,8 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*store.Instanc
 		return nil, httpx.Newf(httpx.CodeAuthzOutOfScope, "当前时间不在授权时间窗内（%s ~ %s）",
 			authz.WindowStart.Format(time.RFC3339), authz.WindowEnd.Format(time.RFC3339))
 	}
-	if !containsUser(authz.Participants, req.Actor.UserID) {
+	// 仅队员必须在授权参与人清单内；负责人与管理员开局属于演练执行/维护操作，不作为参与人拦截。
+	if requiresParticipant(req.Actor.Role) && !containsUser(authz.Participants, req.Actor.UserID) {
 		return nil, httpx.Newf(httpx.CodeAuthzOutOfScope, "当前用户不在授权参与人清单内")
 	}
 
@@ -618,7 +619,7 @@ func (s *Service) computeFor(ctx context.Context, item *store.Instance, subjectI
 	return s.db.ScoreSheetByInstanceActor(ctx, item.ID, subjectID)
 }
 
-// SubmitReport 提交/更新演练报告。
+// SubmitReport 提交/更新演练报告；报告统一归档到实例 owner，负责人代提交不改变归属。
 func (s *Service) SubmitReport(ctx context.Context, actor auth.Principal, instanceID uuid.UUID, content json.RawMessage) (*store.Report, error) {
 	item, err := s.loadManageable(ctx, actor, instanceID)
 	if err != nil {
@@ -627,14 +628,17 @@ func (s *Service) SubmitReport(ctx context.Context, actor auth.Principal, instan
 	if len(content) == 0 || !json.Valid(content) {
 		return nil, httpx.Newf(httpx.CodeValidation, "报告内容必须是合法 JSON")
 	}
+	if err := validateReportContent(content); err != nil {
+		return nil, err
+	}
 	if err := s.ensureNotSealed(ctx, item.ID, item.OwnerID); err != nil {
 		return nil, err
 	}
-	if err := s.db.UpsertReport(ctx, &store.Report{InstanceID: item.ID, ActorID: actor.UserID, Content: content}); err != nil {
+	if err := s.db.UpsertReport(ctx, newReportRecord(item, content)); err != nil {
 		return nil, err
 	}
 	// 首次提交即分配归档编号，后续重提交保留原编号。
-	return s.db.AssignReportArchive(ctx, item.ID, actor.UserID)
+	return s.db.AssignReportArchive(ctx, item.ID, item.OwnerID)
 }
 
 // ReviewReport 复核报告并回写报告分。

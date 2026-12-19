@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,6 +23,60 @@ type ReportExport struct {
 	PDFURL      string    `json:"pdfUrl"`
 	Fingerprint string    `json:"fingerprint"`
 	ExportedAt  time.Time `json:"exportedAt"`
+}
+
+// newReportRecord 构造待落库的报告：统一归档到实例 owner。
+// 负责人或管理员代提交不改变归属，读取、复核与导出都按 owner 定位，避免代提交后查询 404。
+func newReportRecord(item *store.Instance, content json.RawMessage) *store.Report {
+	return &store.Report{InstanceID: item.ID, ActorID: item.OwnerID, Content: content}
+}
+
+// validateReportContent 校验报告正文按 FR-503 四段齐全，缺段时返回参数错误（400）。
+func validateReportContent(raw json.RawMessage) error {
+	var object map[string]any
+	if err := json.Unmarshal(raw, &object); err != nil {
+		return httpx.Newf(httpx.CodeValidation, "报告内容必须是 JSON 对象")
+	}
+	missing := make([]string, 0, len(report.ContentSections))
+	for _, section := range report.ContentSections {
+		found := false
+		for _, key := range section.Keys {
+			if sectionPresent(object[key]) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			missing = append(missing, section.Label)
+		}
+	}
+	if len(missing) > 0 {
+		err := httpx.Newf(httpx.CodeValidation, "报告缺少以下段落：%s", strings.Join(missing, "、"))
+		err.Details = map[string]any{"field": "content", "missing": missing}
+		return err
+	}
+	return nil
+}
+
+// sectionPresent 判断段落是否已填写：字符串需非空白，数组至少一个非空字符串，对象非空。
+func sectionPresent(value any) bool {
+	switch v := value.(type) {
+	case nil:
+		return false
+	case string:
+		return strings.TrimSpace(v) != ""
+	case []any:
+		for _, item := range v {
+			if text, ok := item.(string); ok && strings.TrimSpace(text) != "" {
+				return true
+			}
+		}
+		return false
+	case map[string]any:
+		return len(v) > 0
+	default:
+		return true
+	}
 }
 
 // GetReport 读取实例报告；本人、演练负责人与评分只读角色可访问。

@@ -33,13 +33,14 @@ func (a *API) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		a.audit(r, &principal, "instance.create", "instance", req.SceneKey, "denied", map[string]any{
-			"exerciseId": req.ExerciseID, "error": err.Error(),
+			"exerciseId": req.ExerciseID, "role": principal.Role, "error": err.Error(),
 		})
 		httpx.WriteError(w, r, err)
 		return
 	}
 	a.audit(r, &principal, "instance.create", "instance", item.ID.String(), "success", map[string]any{
 		"sceneKey": item.SceneKey, "exerciseId": item.ExerciseID, "expiresAt": item.ExpiresAt,
+		"role": principal.Role, "ownerId": item.OwnerID,
 	})
 	httpx.Write(w, r, http.StatusCreated, map[string]any{"instance": instanceView(item)})
 }
@@ -173,10 +174,14 @@ func (a *API) handleSubmitReport(w http.ResponseWriter, r *http.Request) {
 	}
 	report, err := a.instances.SubmitReport(r.Context(), principal, id, req.Content)
 	if err != nil {
+		a.audit(r, &principal, "instance.report_submit", "instance", id.String(), "denied", map[string]any{"error": err.Error()})
 		httpx.WriteError(w, r, err)
 		return
 	}
-	a.audit(r, &principal, "instance.report_submit", "instance", id.String(), "success", nil)
+	// 报告统一归档到实例 owner；负责人/管理员代提交时记录实际提交人，保证审计可追溯。
+	a.audit(r, &principal, "instance.report_submit", "instance", id.String(), "success", map[string]any{
+		"ownerId": report.ActorID, "onBehalf": report.ActorID != principal.UserID,
+	})
 	httpx.Write(w, r, http.StatusOK, map[string]any{"report": report})
 }
 

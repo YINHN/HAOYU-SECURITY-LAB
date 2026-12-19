@@ -1078,7 +1078,7 @@ route("POST", /^\/api\/v1\/instances\/([^/]+)\/report\/export$/, ({ path }) => {
     "<body style=\"font-family:sans-serif;padding:32px;line-height:1.8\">",
     "<h1>浩宇攻防实验室 · 演练复盘归档</h1>",
     `<p>归档编号：${archiveNo}</p>`,
-    ...["summary", "attackPath", "evidence", "remediation"].map(
+    ...["scope", "attackPath", "evidence", "remediation"].map(
       (key) => `<h2>${key}</h2><pre style="white-space:pre-wrap">${String(content[key] ?? "")}</pre>`,
     ),
     "</body></html>",
