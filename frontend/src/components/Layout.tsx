@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useApiMode } from "../lib/api";
@@ -23,6 +23,11 @@ const navigation = [
       { to: "/audit", label: "审计日志", code: "AUDIT", permission: "audit:read" },
       { to: "/studio", label: "场景工作室", code: "STUDIO", permission: "scene:publish" },
     ],
+  },
+  {
+    group: "SYSTEM",
+    label: "系统管理",
+    items: [{ to: "/users", label: "用户管理", code: "USERS", permission: "user:manage" }],
   },
 ];
 
@@ -117,6 +122,12 @@ export function Layout() {
   const now = useClock();
   const clock = now.toLocaleTimeString("zh-CN", { hour12: false });
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  // 内容区独立滚动：切换路由时回到顶部，避免新页面沿用上一个页面的滚动位置。
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [location.pathname]);
 
   // 路由变化后收起抽屉，避免窄屏切换页面时遮住内容。
   useEffect(() => {
@@ -245,7 +256,7 @@ export function Layout() {
         />
 
         {/* 只有内容区滚动，侧栏与顶栏保持不动 */}
-        <main className="relative min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6 lg:px-7">
+        <main ref={mainRef} className="relative min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6 lg:px-7">
           <div key={location.pathname} className="page-enter">
             <Outlet />
           </div>
@@ -253,25 +264,19 @@ export function Layout() {
       </div>
 
       {/* 窄屏抽屉：导航不再挤占内容宽度 */}
-      <div className={cn("fixed inset-0 z-50 lg:hidden", drawerOpen ? "pointer-events-auto" : "pointer-events-none")}>
-        <div
-          onClick={() => setDrawerOpen(false)}
-          aria-hidden="true"
-          className={cn(
-            "absolute inset-0 bg-[#050507]/82 backdrop-blur-sm transition-opacity duration-300",
-            drawerOpen ? "opacity-100" : "opacity-0",
-          )}
-        />
-        <aside
-          role="dialog"
-          aria-modal="true"
-          aria-label="导航菜单"
-          aria-hidden={!drawerOpen}
-          className={cn(
-            "absolute left-0 top-0 flex h-[100dvh] w-[286px] max-w-[86vw] flex-col border-r border-line bg-[#0b0b0d] px-4 py-4 shadow-[24px_0_80px_-40px_rgba(0,0,0,1)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
-            drawerOpen ? "translate-x-0" : "-translate-x-full",
-          )}
-        >
+      {drawerOpen ? (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <div
+            onClick={() => setDrawerOpen(false)}
+            aria-hidden="true"
+            className="drawer-backdrop absolute inset-0 bg-[#050507]/82 backdrop-blur-sm"
+          />
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="导航菜单"
+            className="drawer-panel absolute left-0 top-0 flex h-[100dvh] w-[286px] max-w-[86vw] flex-col border-r border-line bg-[#0b0b0d] px-4 py-4 shadow-[24px_0_80px_-40px_rgba(0,0,0,1)]"
+          >
           <div className="flex shrink-0 items-center justify-between">
             <NavLink to="/" onClick={() => setDrawerOpen(false)} className="flex items-center gap-3">
               <span className="grid h-10 w-10 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-[12px] font-bold tracking-wider text-cyber-300">
@@ -314,7 +319,8 @@ export function Layout() {
             </div>
           </div>
         </aside>
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 }

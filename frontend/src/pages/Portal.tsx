@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { api, useApiMode } from "../lib/api";
 import { BRAND, PLATFORM_VERSION } from "../lib/brand";
@@ -967,8 +968,9 @@ export default function PortalPage() {
         </div>
       </footer>
 
-      {guideOpen ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-[#050507]/93 p-4 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="新手引导">
+      {guideOpen
+        ? createPortal(
+            <div className="fixed inset-0 z-50 grid place-items-center bg-[#050507]/93 p-4 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="新手引导">
           <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:48px_48px]" />
           <div className="hud-panel hud-corners relative w-full max-w-2xl p-6">
             <div className="flex items-start justify-between gap-4 border-b border-line pb-4">
@@ -1018,8 +1020,10 @@ export default function PortalPage() {
               </button>
             </div>
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
 
       {capability && capabilityDetail ? (
         <Modal title={capability.title} description={capability.description} onClose={() => setCapability(null)} width="max-w-2xl">

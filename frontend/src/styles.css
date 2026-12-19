@@ -427,6 +427,15 @@
     background: #08080a;
   }
 
+  /* —— 移动端抽屉 —— */
+  .drawer-backdrop {
+    animation: fade-in 0.24s var(--ease-soft) both;
+  }
+
+  .drawer-panel {
+    animation: drawer-in 0.32s var(--ease-soft) both;
+  }
+
   /* —— 印章 —— */
   .stamp {
     border: 1px solid rgba(176, 37, 54, 0.45);
@@ -442,7 +451,7 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -454,8 +463,8 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: brightness(1) saturate(1);
+    transform: none;
+    filter: none;
   }
 }
 
@@ -616,6 +625,24 @@
   }
 }
 
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
 /* xterm 容器适配红队主题 */
 .xterm .xterm-viewport {
   background-color: #08080a !important;
@@ -666,6 +693,8 @@
   .type-line,
   .stagger > *,
   .topology-edge,
+  .drawer-backdrop,
+  .drawer-panel,
   body::after {
     animation: none !important;
   }

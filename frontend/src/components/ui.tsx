@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 
 export function cn(...values: Array<string | false | null | undefined>): string {
@@ -202,7 +203,8 @@ export function Modal({
   onClose: () => void;
   width?: string;
 }) {
-  return (
+  // 挂到 body，避免祖先的 transform / filter 让 fixed 定位相对整页而不是视口。
+  return createPortal(
     <div className="fixed inset-0 z-50 grid place-items-center bg-[#050507]/94 p-4 backdrop-blur-md">
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:48px_48px]" />
       <div className={cn("hud-panel hud-corners scan-overlay relative w-full p-5", width)}>
@@ -221,6 +223,7 @@ export function Modal({
         </div>
         <div className="relative z-10 mt-4">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

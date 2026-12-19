@@ -58,6 +58,8 @@ const INSTANCE_DISPLAY_NAMES: Record<string, string> = {
   admin: "平台管理员·唐宁",
 };
 
+type MockUserRecord = User & { createdAt?: string };
+
 type MockState = {
   instances: Instance[];
   authorizations: Authorization[];
@@ -67,7 +69,23 @@ type MockState = {
   reports: Record<string, Report | undefined>;
   achieved: Record<string, string[]>;
   eventSeq: number;
+  users: MockUserRecord[];
+  passwords: Record<string, string>;
 };
+
+const initialUsers: MockUserRecord[] = MOCK_ROLE_ACCOUNTS.map((account, index) => {
+  const role = account.role as Role;
+  return {
+    id: `user-${account.username}`,
+    username: account.username,
+    displayName: INSTANCE_DISPLAY_NAMES[account.username] ?? account.username,
+    role,
+    roleLabel: ROLE_LABELS[role],
+    status: "active",
+    lastLoginAt: new Date(Date.now() - (index + 1) * 3600_000).toISOString(),
+    createdAt: new Date(Date.now() - (index + 12) * 86400_000).toISOString(),
+  };
+});
 
 const state: MockState = {
   instances: MOCK_INSTANCES.map((item) => ({ ...item })),
@@ -80,6 +98,8 @@ const state: MockState = {
     Object.entries(MOCK_SCORES).map(([key, sheet]) => [key, [...(sheet.detail.achievedObjectives ?? [])]]),
   ),
   eventSeq: 500,
+  users: initialUsers,
+  passwords: Object.fromEntries(MOCK_ROLE_ACCOUNTS.map((account) => [account.username, account.password])),
 };
 
 // ---------------------------------------------------------------------------
@@ -104,29 +124,32 @@ export function clearMockUser() {
 }
 
 export function mockLogin(username: string, password: string): { token: Record<string, unknown>; user: User; grants: string[] } {
-  const account = MOCK_ROLE_ACCOUNTS.find((item) => item.username === username.trim());
-  if (!account || account.password !== password) {
+  const record = state.users.find((item) => item.username === username.trim());
+  if (!record || state.passwords[record.username] !== password) {
     throw new MockError("HYSL-AUTH-2001", "用户名或口令不正确（mock 适配层）", 401);
   }
-  const role = account.role as Role;
+  if (record.status !== "active") {
+    throw new MockError("HYSL-AUTH-2003", "账号已被禁用，请联系靶场管理员", 403);
+  }
   const user: User = {
-    id: `user-${account.username}`,
-    username: account.username,
-    displayName: INSTANCE_DISPLAY_NAMES[account.username] ?? account.username,
-    role,
-    roleLabel: ROLE_LABELS[role],
-    status: "active",
+    id: record.id,
+    username: record.username,
+    displayName: record.displayName,
+    role: record.role,
+    roleLabel: record.roleLabel,
+    status: record.status,
     lastLoginAt: new Date().toISOString(),
   };
+  record.lastLoginAt = user.lastLoginAt;
   saveMockUser(user);
   return {
     token: {
-      accessToken: `mock-access.${account.username}.${Date.now()}`,
-      refreshToken: `mock-refresh.${account.username}.${Date.now()}`,
+      accessToken: `mock-access.${record.username}.${Date.now()}`,
+      refreshToken: `mock-refresh.${record.username}.${Date.now()}`,
       expiresIn: 1800,
     },
     user,
-    grants: ROLE_GRANTS[role],
+    grants: ROLE_GRANTS[record.role],
   };
 }
 
@@ -139,6 +162,14 @@ function currentUser(): User {
 function can(permission: string): boolean {
   const user = loadMockUser();
   return user ? ROLE_GRANTS[user.role].includes(permission) : false;
+}
+
+function requireUserManage() {
+  if (!can("user:manage")) throw new MockError("HYSL-AUTH-2004", "当前角色无用户管理权限", 403);
+}
+
+function activeAdminCount(excludeId?: string): number {
+  return state.users.filter((item) => item.role === "admin" && item.status === "active" && item.id !== excludeId).length;
 }
 
 // ---------------------------------------------------------------------------
@@ -352,6 +383,92 @@ route("GET", /^\/api\/v1\/dict\/scenes$/, () => ({
   types: MOCK_PORTAL.types,
   roleLabels: Object.fromEntries(ROLE_ORDER.map((role) => [role, ROLE_LABELS[role]])),
 }));
+
+route("GET", /^\/api\/v1\/users$/, () => {
+  requireUserManage();
+  return {
+    users: state.users.map((item) => ({ ...item })),
+    total: state.users.length,
+    roleLabels: Object.fromEntries(ROLE_ORDER.map((role) => [role, ROLE_LABELS[role]])),
+  };
+});
+
+route("POST", /^\/api\/v1\/users$/, ({ body }) => {
+  requireUserManage();
+  const username = String(body?.username ?? "").trim().toLowerCase();
+  const displayName = String(body?.displayName ?? "").trim();
+  const role = String(body?.role ?? "") as Role;
+  const password = String(body?.password ?? "");
+  if (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(username)) {
+    throw new MockError("HYSL-VAL-1002", "用户名需为 3–32 位小写字母、数字或 . _ -，且以字母数字开头", 400);
+  }
+  if (!displayName) throw new MockError("HYSL-VAL-1002", "请填写姓名", 400);
+  if (!ROLE_ORDER.includes(role)) throw new MockError("HYSL-VAL-1002", "角色不合法", 400);
+  if (password.length < 10) throw new MockError("HYSL-VAL-1002", "初始口令至少 10 位", 400);
+  if (state.users.some((item) => item.username === username)) {
+    throw new MockError("HYSL-USER-4002", `用户名 ${username} 已存在`, 409);
+  }
+  const record: MockUserRecord = {
+    id: `user-${username}`,
+    username,
+    displayName,
+    role,
+    roleLabel: ROLE_LABELS[role],
+    status: "active",
+    createdAt: new Date().toISOString(),
+  };
+  state.users.push(record);
+  state.passwords[username] = password;
+  return { user: { ...record }, initialPassword: password };
+});
+
+route("POST", /^\/api\/v1\/users\/([^/]+)\/role$/, ({ path, body }) => {
+  requireUserManage();
+  const id = path.split("/")[4];
+  const record = state.users.find((item) => item.id === id);
+  if (!record) throw new MockError("HYSL-USER-4001", "用户不存在", 404);
+  const role = String(body?.role ?? "") as Role;
+  if (!ROLE_ORDER.includes(role)) throw new MockError("HYSL-VAL-1002", "角色不合法", 400);
+  if (record.username === loadMockUser()?.username && role !== record.role) {
+    throw new MockError("HYSL-USER-4003", "不能修改当前登录账号的角色", 409);
+  }
+  if (record.role === "admin" && role !== "admin" && activeAdminCount(record.id) === 0) {
+    throw new MockError("HYSL-USER-4004", "至少需要保留一个启用中的管理员", 409);
+  }
+  record.role = role;
+  record.roleLabel = ROLE_LABELS[role];
+  return { user: { ...record } };
+});
+
+route("POST", /^\/api\/v1\/users\/([^/]+)\/password$/, ({ path, body }) => {
+  requireUserManage();
+  const id = path.split("/")[4];
+  const record = state.users.find((item) => item.id === id);
+  if (!record) throw new MockError("HYSL-USER-4001", "用户不存在", 404);
+  const password = String(body?.password ?? "");
+  if (password.length < 10) throw new MockError("HYSL-VAL-1002", "新口令至少 10 位", 400);
+  state.passwords[record.username] = password;
+  return { user: { ...record } };
+});
+
+route("POST", /^\/api\/v1\/users\/([^/]+)\/status$/, ({ path, body }) => {
+  requireUserManage();
+  const id = path.split("/")[4];
+  const record = state.users.find((item) => item.id === id);
+  if (!record) throw new MockError("HYSL-USER-4001", "用户不存在", 404);
+  const status = String(body?.status ?? "");
+  if (status !== "active" && status !== "disabled") {
+    throw new MockError("HYSL-VAL-1002", "状态仅支持 active / disabled", 400);
+  }
+  if (record.username === loadMockUser()?.username && status === "disabled") {
+    throw new MockError("HYSL-USER-4003", "不能禁用当前登录账号", 409);
+  }
+  if (record.role === "admin" && status === "disabled" && activeAdminCount(record.id) === 0) {
+    throw new MockError("HYSL-USER-4004", "至少需要保留一个启用中的管理员", 409);
+  }
+  record.status = status;
+  return { user: { ...record } };
+});
 
 route("GET", /^\/api\/v1\/scenes$/, () => ({
   scenes: MOCK_SCENES,

@@ -15,6 +15,7 @@ const AuditPage = lazy(() => import("./pages/Audit"));
 const SceneDetailPage = lazy(() => import("./pages/SceneDetail"));
 const WorkbenchPage = lazy(() => import("./pages/Workbench"));
 const ReviewPage = lazy(() => import("./pages/Review"));
+const UsersPage = lazy(() => import("./pages/Users"));
 
 function PageFallback() {
   return (
@@ -150,6 +151,16 @@ export default function App() {
               <Permit anyOf={["audit:read"]}>
                 <Suspense fallback={<PageFallback />}>
                   <AuditPage />
+                </Suspense>
+              </Permit>
+            }
+          />
+          <Route
+            path="/users"
+            element={
+              <Permit anyOf={["user:manage"]}>
+                <Suspense fallback={<PageFallback />}>
+                  <UsersPage />
                 </Suspense>
               </Permit>
             }
