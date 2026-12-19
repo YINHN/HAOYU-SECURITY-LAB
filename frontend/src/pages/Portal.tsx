@@ -66,13 +66,13 @@ function SectionTitle({ index, en, zh, aside }: { index: string; en: string; zh:
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
         <div className="flex items-center gap-3">
-          <span className="font-mono text-[10px] text-cyber-400/60">{index}</span>
+          <span className="font-mono text-[12px] text-cyber-400/60">{index}</span>
           <span className="h-px w-8 bg-gradient-to-r from-cyber-400/70 to-transparent" />
           <span className="hud-kicker">{en}</span>
         </div>
         <h2 className="mt-2 text-xl font-semibold tracking-[0.06em] text-mist-100 sm:text-2xl">{zh}</h2>
       </div>
-      {aside ? <p className="max-w-md text-right font-mono text-[10px] leading-5 tracking-wide text-mist-600">{aside}</p> : null}
+      {aside ? <p className="max-w-md text-right font-mono text-[12px] leading-8 tracking-wide text-mist-600">{aside}</p> : null}
     </div>
   );
 }
@@ -86,21 +86,21 @@ function EntryCard({ entry, index }: { entry: PortalEntry; index: number }) {
     >
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_85%_0%,rgba(255,255,255,0.05),transparent_55%)] opacity-0 transition-opacity group-hover:opacity-100" />
       <div className="flex items-center justify-between">
-        <span className="font-mono text-[10px] tracking-[0.22em] text-mist-600">ENTRY / {String(index + 1).padStart(2, "0")}</span>
+        <span className="font-mono text-[12px] tracking-[0.22em] text-mist-600">ENTRY / {String(index + 1).padStart(2, "0")}</span>
         {permission ? (
-          <span className="border border-line-strong bg-ink-900 px-1.5 py-0.5 font-mono text-[8px] tracking-wide text-mist-600">{permission}</span>
+          <span className="border border-line-strong bg-ink-900 px-1.5 py-0.5 font-mono text-[10px] tracking-wide text-mist-600">{permission}</span>
         ) : (
-          <span className="border border-jade-400/30 bg-jade-400/10 px-1.5 py-0.5 font-mono text-[8px] tracking-wide text-jade-400">公开</span>
+          <span className="border border-jade-400/30 bg-jade-400/10 px-1.5 py-0.5 font-mono text-[10px] tracking-wide text-jade-400">公开</span>
         )}
       </div>
       <div className="mt-4 flex items-end justify-between">
         <span className="font-mono text-3xl text-cyber-400/70 transition-colors group-hover:text-cyber-300">{entryGlyph[entry.key] ?? "▸"}</span>
-        <span className="font-mono text-[10px] text-mist-600 transition-all group-hover:translate-x-1 group-hover:text-cyber-300">OPEN →</span>
+        <span className="font-mono text-[12px] text-mist-600 transition-all group-hover:translate-x-1 group-hover:text-cyber-300">OPEN →</span>
       </div>
       <p className="mt-4 text-base font-semibold tracking-wide text-mist-100">{entry.title}</p>
-      <p className="mt-2 min-h-[40px] text-[11px] leading-5 text-mist-500">{entry.description}</p>
+      <p className="mt-2 min-h-[40px] text-[13px] leading-8 text-mist-500">{entry.description}</p>
       <div className="hud-divider mt-4 flex items-center justify-between pt-3">
-        <span className="font-mono text-[9px] text-mist-600">{entry.path}</span>
+        <span className="font-mono text-[11px] text-mist-600">{entry.path}</span>
         <span className="h-1 w-1 bg-cyber-400/60 shadow-[0_0_8px_rgba(176,37,54,0.4)]" />
       </div>
     </Link>
@@ -141,7 +141,7 @@ export default function PortalPage() {
   const selectedDomain = domainFilter ? DOMAINS.find((item) => item.code === domainFilter) : null;
 
   return (
-    <div className="page-enter relative min-h-screen overflow-hidden">
+    <div className="page-enter stagger relative min-h-screen overflow-hidden">
       <div className="pointer-events-none fixed inset-0 z-0">
         <div className="absolute inset-0 bg-[radial-gradient(1100px_700px_at_15%_0%,rgba(125,21,34,0.1),transparent_60%),radial-gradient(900px_600px_at_95%_10%,rgba(125,21,34,0.06),transparent_62%)]" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:radial-gradient(1000px_700px_at_35%_25%,#000_20%,transparent_78%)]" />
@@ -157,11 +157,11 @@ export default function PortalPage() {
               <span className="absolute -bottom-1 -right-1 h-2 w-2 border-b border-r border-cyber-300" />
             </span>
             <span className="leading-tight">
-              <span className="block text-[13px] font-semibold tracking-[0.1em] text-mist-100">{BRAND.nameZh}</span>
-              <span className="mt-1 block font-mono text-[8px] uppercase tracking-[0.26em] text-cyber-400/45">{BRAND.nameEn}</span>
+              <span className="block text-[14px] font-semibold tracking-[0.1em] text-mist-100">{BRAND.nameZh}</span>
+              <span className="mt-1 block font-mono text-[10px] uppercase tracking-[0.26em] text-cyber-400/45">{BRAND.nameEn}</span>
             </span>
           </Link>
-          <nav className="hidden items-center gap-7 font-mono text-[10px] uppercase tracking-[0.18em] text-mist-500 md:flex">
+          <nav className="hidden items-center gap-7 font-mono text-[12px] uppercase tracking-[0.18em] text-mist-500 md:flex">
             <a className="transition-colors hover:text-cyber-300" href="#capabilities">能力 / CAP</a>
             <a className="transition-colors hover:text-cyber-300" href="#domains">知识域 / K1–K10</a>
             <a className="transition-colors hover:text-cyber-300" href="#catalog">目录 / CATALOG</a>
@@ -169,14 +169,14 @@ export default function PortalPage() {
           </nav>
           <div className="flex items-center gap-2">
             {mode === "mock" ? (
-              <span className="hidden border border-amber-400/40 bg-amber-400/10 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.16em] text-amber-400 sm:block">
+              <span className="hidden border border-amber-400/40 bg-amber-400/10 px-2 py-1 font-mono text-[11px] uppercase tracking-[0.16em] text-amber-400 sm:block">
                 mock
               </span>
             ) : null}
-            <Link to="/login" className="border border-line-strong px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-mist-300 transition-colors hover:border-cyber-400/50 hover:text-cyber-300">
+            <Link to="/login" className="border border-line-strong px-3 py-2 font-mono text-[12px] uppercase tracking-[0.14em] text-mist-300 transition-colors hover:border-cyber-400/50 hover:text-cyber-300">
               登录
             </Link>
-            <Link to="/console" className="hidden border border-cyber-400/50 bg-cyber-500/10 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-cyber-300 transition-all hover:border-cyber-400 hover:bg-cyber-500/20 hover:text-mist-100 sm:block">
+            <Link to="/console" className="hidden border border-cyber-400/50 bg-cyber-500/10 px-3 py-2 font-mono text-[12px] uppercase tracking-[0.14em] text-cyber-300 transition-all hover:border-cyber-400 hover:bg-cyber-500/20 hover:text-mist-100 sm:block">
               进入靶场 →
             </Link>
           </div>
@@ -198,17 +198,17 @@ export default function PortalPage() {
       <section className="relative z-10 mx-auto grid max-w-7xl gap-10 px-5 pb-16 pt-12 lg:grid-cols-[1.08fr_0.92fr] lg:px-8 lg:pt-16">
         <div className="animate-rise relative">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-2 border border-cyber-400/35 bg-cyber-500/10 px-3 py-1 font-mono text-[9px] uppercase tracking-[0.26em] text-cyber-300">
+            <span className="inline-flex items-center gap-2 border border-cyber-400/35 bg-cyber-500/10 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.26em] text-cyber-300">
               <span className="pulse-live h-1.5 w-1.5 rounded-full bg-jade-400" />
               authorized range only
             </span>
-            <span className="border border-line px-3 py-1 font-mono text-[9px] uppercase tracking-[0.16em] text-mist-500">
+            <span className="border border-line px-3 py-1 font-mono text-[11px] uppercase tracking-[0.16em] text-mist-500">
               {BRAND.shortZh} / {BRAND.shortEn} · {PLATFORM_VERSION}
             </span>
           </div>
 
-          <p className="mt-8 font-mono text-[10px] uppercase tracking-[0.5em] text-cyber-400/50">{BRAND.nameEn}</p>
-          <h1 className="title-gradient glitch-text mt-3 text-[clamp(2.4rem,5.2vw,4.6rem)] font-bold leading-[1.04] tracking-[0.02em]">
+          <p className="mt-8 font-mono text-[12px] uppercase tracking-[0.5em] text-cyber-400/50">{BRAND.nameEn}</p>
+          <h1 className="title-gradient glitch-text mt-3 text-[clamp(2.6rem,5.4vw,4.9rem)] font-bold leading-[1.04] tracking-[0.02em]">
             浩宇攻防
             <br />
             实验室
@@ -217,10 +217,10 @@ export default function PortalPage() {
             <span className="h-px w-16 bg-cyber-400/60" />
             <p className="text-balance text-xl font-medium leading-snug text-cyber-300 sm:text-2xl">「{BRAND.slogan}」</p>
           </div>
-          <p className="mt-3 font-mono text-[9px] uppercase tracking-[0.28em] text-mist-600">
+          <p className="mt-3 font-mono text-[11px] uppercase tracking-[0.28em] text-mist-600">
             {BRAND.vendor} · 企业内部授权演练平台
           </p>
-          <p className="mt-6 max-w-2xl text-[13px] leading-7 text-mist-300">{portal.intro}</p>
+          <p className="mt-6 max-w-2xl text-[14px] leading-8 text-mist-300">{portal.intro}</p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
@@ -231,10 +231,10 @@ export default function PortalPage() {
               进入靶场
               <span className="transition-transform group-hover:translate-x-1">→</span>
             </Link>
-            <Link to="/login" className="h-12 border border-line-strong px-6 font-mono text-[11px] uppercase tracking-[0.14em] leading-[3rem] text-mist-300 transition-colors hover:border-cyber-400/50 hover:text-cyber-300">
+            <Link to="/login" className="h-12 border border-line-strong px-6 font-mono text-[13px] uppercase tracking-[0.14em] leading-[3rem] text-mist-300 transition-colors hover:border-cyber-400/50 hover:text-cyber-300">
               使用平台账号登录
             </Link>
-            <a href="#catalog" className="px-2 font-mono text-[10px] uppercase tracking-[0.12em] text-mist-500 transition-colors hover:text-cyber-300">
+            <a href="#catalog" className="px-2 font-mono text-[12px] uppercase tracking-[0.12em] text-mist-500 transition-colors hover:text-cyber-300">
               查看脱敏场景目录 →
             </a>
           </div>
@@ -246,10 +246,10 @@ export default function PortalPage() {
               { label: "进行中演练", value: stats?.activeExercises ?? "—", unit: "EX" },
             ].map((item) => (
               <div key={item.label} className="bg-[#0e0e11]/90 px-4 py-4">
-                <dt className="font-mono text-[9px] uppercase tracking-[0.2em] text-mist-600">{item.label}</dt>
+                <dt className="font-mono text-[11px] uppercase tracking-[0.2em] text-mist-600">{item.label}</dt>
                 <dd className="mt-2 flex items-end gap-1.5">
                   <span className="hud-readout text-3xl font-semibold text-mist-100">{item.value}</span>
-                  <span className="mb-1 font-mono text-[9px] text-cyber-400/55">{item.unit}</span>
+                  <span className="mb-1 font-mono text-[11px] text-cyber-400/55">{item.unit}</span>
                 </dd>
                 <div className="tick-bar mt-3" />
               </div>
@@ -278,7 +278,7 @@ export default function PortalPage() {
                 <span className="absolute left-[68%] top-[30%] h-1.5 w-1.5 rounded-full bg-cyber-300 shadow-[0_0_12px_rgba(176,37,54,0.45)]" />
                 <span className="absolute left-[32%] top-[66%] h-1.5 w-1.5 rounded-full bg-amber-400 shadow-[0_0_12px_rgba(201,139,39,1)]" />
               </div>
-              <div className="space-y-3 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-600">
+              <div className="space-y-3 font-mono text-[11px] uppercase tracking-[0.14em] text-mist-600">
                 <div>
                   <p className="text-mist-600">scope</p>
                   <p className="mt-0.5 text-cyber-300">10.60.0.0/16</p>
@@ -301,8 +301,8 @@ export default function PortalPage() {
             <div className="mt-4 space-y-2">
               {["授权书签署", "演练开局", "过程留痕", "到期销毁"].map((step, index) => (
                 <div key={step} className="flex items-center gap-3 border border-transparent px-1 py-1.5">
-                  <span className="font-mono text-[9px] text-cyber-400/65">0{index + 1}</span>
-                  <span className="flex-1 text-[11px] tracking-wide text-mist-300">{step}</span>
+                  <span className="font-mono text-[11px] text-cyber-400/65">0{index + 1}</span>
+                  <span className="flex-1 text-[13px] tracking-wide text-mist-300">{step}</span>
                   <div className="flex gap-1">
                     {Array.from({ length: 8 }).map((_, tick) => (
                       <span
@@ -322,13 +322,13 @@ export default function PortalPage() {
                 { label: "场景类型", value: "3 类" },
               ].map((item) => (
                 <div key={item.label} className="bg-[#0e0e11]/90 px-2.5 py-2.5">
-                  <p className="font-mono text-[8px] uppercase tracking-[0.16em] text-mist-600">{item.label}</p>
-                  <p className="mt-1 font-mono text-[11px] text-cyber-300">{item.value}</p>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">{item.label}</p>
+                  <p className="mt-1 font-mono text-[13px] text-cyber-300">{item.value}</p>
                 </div>
               ))}
             </div>
 
-            <p className="mt-4 border-t border-line pt-3 font-mono text-[9px] leading-5 tracking-wide text-mist-600">
+            <p className="mt-4 border-t border-line pt-3 font-mono text-[11px] leading-8 tracking-wide text-mist-600">
               未签署不开局 · 到期强制销毁 · 审计只读 · 授权不可续期
             </p>
           </div>
@@ -356,10 +356,10 @@ export default function PortalPage() {
                 <span className="hud-readout text-3xl font-semibold text-cyber-400/25 transition-colors group-hover:text-cyber-400/45">
                   {String(index + 1).padStart(2, "0")}
                 </span>
-                <span className="font-mono text-[8px] uppercase tracking-[0.2em] text-mist-600">cap / {String(index + 1).padStart(2, "0")}</span>
+                <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-mist-600">cap / {String(index + 1).padStart(2, "0")}</span>
               </div>
               <h3 className="mt-3 text-sm font-semibold tracking-wide text-mist-100">{capability.title}</h3>
-              <p className="mt-2 text-[11px] leading-6 text-mist-500">{capability.description}</p>
+              <p className="mt-2 text-[13px] leading-8 text-mist-500">{capability.description}</p>
               <div className="mt-4 h-px w-full bg-gradient-to-r from-cyber-400/30 to-transparent" />
             </article>
           ))}
@@ -398,7 +398,7 @@ export default function PortalPage() {
               key={item.key}
               onClick={() => setTypeFilter(item.key)}
               className={cn(
-                "border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors",
+                "border px-3 py-1.5 font-mono text-[12px] uppercase tracking-[0.1em] transition-colors",
                 typeFilter === item.key
                   ? "border-cyber-400/50 bg-cyber-500/10 text-cyber-300"
                   : "border-line text-mist-500 hover:border-line-strong hover:text-mist-100",
@@ -413,7 +413,7 @@ export default function PortalPage() {
               key={item.key}
               onClick={() => setDepthFilter(item.key)}
               className={cn(
-                "border px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.1em] transition-colors",
+                "border px-2.5 py-1 font-mono text-[11px] uppercase tracking-[0.1em] transition-colors",
                 depthFilter === item.key ? "border-jade-400/40 bg-jade-400/10 text-jade-400" : "border-line text-mist-500 hover:text-mist-200",
               )}
             >
@@ -423,12 +423,12 @@ export default function PortalPage() {
           {domainFilter ? (
             <button
               onClick={() => setDomainFilter(null)}
-              className="border border-rose-400/40 bg-rose-400/10 px-2.5 py-1 font-mono text-[9px] uppercase text-rose-400"
+              className="border border-rose-400/40 bg-rose-400/10 px-2.5 py-1 font-mono text-[11px] uppercase text-rose-400"
             >
               {domainFilter} {selectedDomain?.short} ×
             </button>
           ) : null}
-          <span className="ml-auto font-mono text-[9px] tracking-wide text-mist-600">
+          <span className="ml-auto font-mono text-[11px] tracking-wide text-mist-600">
             {visibleScenes.length} / {scenes?.total ?? 0} 个脱敏条目
           </span>
         </div>
@@ -441,25 +441,25 @@ export default function PortalPage() {
             >
               <span className={cn("absolute left-0 top-0 h-full w-px", scene.type === "IR" ? "bg-amber-400/60" : scene.type === "CHAIN" ? "bg-cyber-400/60" : "bg-jade-400/60")} />
               <div className="flex items-center justify-between">
-                <span className="font-mono text-[9px] tracking-[0.18em] text-mist-600">{scene.id}</span>
+                <span className="font-mono text-[11px] tracking-[0.18em] text-mist-600">{scene.id}</span>
                 <Badge tone={scene.type === "IR" ? "amber" : scene.type === "CHAIN" ? "cyan" : "jade"}>{scene.typeLabel}</Badge>
               </div>
-              <h3 className="mt-3 text-[13px] font-medium tracking-wide text-mist-100">{scene.title}</h3>
-              <p className="mt-1.5 flex-1 text-[11px] leading-5 text-mist-500">{scene.summary}</p>
-              <div className="mt-4 flex items-center justify-between border-t border-line pt-3 font-mono text-[9px] text-mist-600">
+              <h3 className="mt-3 text-[14px] font-medium tracking-wide text-mist-100">{scene.title}</h3>
+              <p className="mt-1.5 flex-1 text-[13px] leading-8 text-mist-500">{scene.summary}</p>
+              <div className="mt-4 flex items-center justify-between border-t border-line pt-3 font-mono text-[11px] text-mist-600">
                 <span>{scene.domainLabel}</span>
                 <span className="text-cyber-300/80">{scene.depth} · {scene.depthLabel}</span>
               </div>
               <div className="mt-3 flex items-center justify-between">
-                <Link to="/login" className="font-mono text-[9px] uppercase tracking-[0.08em] text-mist-600 transition-colors hover:text-cyber-300">
+                <Link to="/login" className="font-mono text-[11px] uppercase tracking-[0.08em] text-mist-600 transition-colors hover:text-cyber-300">
                   登录后查看拓扑 →
                 </Link>
-                <span className="font-mono text-[8px] text-mist-600/60">CLASSIFIED / PUBLIC SUMMARY</span>
+                <span className="font-mono text-[10px] text-mist-600/60">CLASSIFIED / PUBLIC SUMMARY</span>
               </div>
             </article>
           ))}
           {visibleScenes.length === 0 ? (
-            <p className="col-span-full border border-dashed border-line-strong px-6 py-12 text-center font-mono text-[11px] text-mist-600">
+            <p className="col-span-full border border-dashed border-line-strong px-6 py-12 text-center font-mono text-[13px] text-mist-600">
               当前筛选条件下暂无可展示的脱敏条目。
             </p>
           ) : null}
@@ -472,14 +472,14 @@ export default function PortalPage() {
           <div className="hud-panel hud-corners p-6">
             <div className="flex items-center justify-between">
               <span className="hud-kicker">compliance directive</span>
-              <span className="border border-jade-400/30 bg-jade-400/10 px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-jade-400">
+              <span className="border border-jade-400/30 bg-jade-400/10 px-2 py-0.5 font-mono text-[11px] uppercase tracking-[0.12em] text-jade-400">
                 授权即边界
               </span>
             </div>
             <ul className="mt-5 space-y-3">
               {portal.compliance.map((item, index) => (
-                <li key={item} className="flex gap-4 border-b border-line pb-3 text-[11px] leading-6 text-mist-300 last:border-0">
-                  <span className="font-mono text-[9px] text-cyber-400/60">R-{String(index + 1).padStart(2, "0")}</span>
+                <li key={item} className="flex gap-4 border-b border-line pb-3 text-[13px] leading-8 text-mist-300 last:border-0">
+                  <span className="font-mono text-[11px] text-cyber-400/60">R-{String(index + 1).padStart(2, "0")}</span>
                   <span>{item}</span>
                 </li>
               ))}
@@ -490,23 +490,23 @@ export default function PortalPage() {
             <div className="hud-panel p-5">
               <p className="hud-kicker">archive protocol</p>
               <h3 className="mt-2 text-sm font-semibold text-mist-100">演练档案归档</h3>
-              <p className="mt-2 text-[11px] leading-6 text-mist-500">
+              <p className="mt-2 text-[13px] leading-8 text-mist-500">
                 每次演练结束后生成归档编号 <span className="font-mono text-cyber-300">HYSL-AR-YYYYMMDD-NNN</span>，汇总加权得分、时间线、K1–K10 覆盖与四段式报告，支持 HTML / PDF 导出。
               </p>
             </div>
             <div className="hud-panel p-5">
               <p className="hud-kicker">separation of duties</p>
               <h3 className="mt-2 text-sm font-semibold text-mist-100">职责分离</h3>
-              <p className="mt-2 text-[11px] leading-6 text-mist-500">
+              <p className="mt-2 text-[13px] leading-8 text-mist-500">
                 办赛（负责人）、执裁（审计员）、平台运维（管理员）与观察者互不越权；管理员不具备授权签署与演练指挥能力。
               </p>
             </div>
             <div className="hud-panel border-line-strong p-4">
-              <div className="flex items-center justify-between font-mono text-[9px] uppercase tracking-[0.18em] text-mist-600">
+              <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.18em] text-mist-600">
                 <span>audit seal</span>
                 <span className="text-jade-400">verified</span>
               </div>
-              <div className="stamp mt-3 inline-block px-3 py-1.5 font-mono text-[10px] tracking-[0.14em]">
+              <div className="stamp mt-3 inline-block px-3 py-1.5 font-mono text-[12px] tracking-[0.14em]">
                 HYSL · RANGE CONTROL · {PLATFORM_VERSION}
               </div>
             </div>
@@ -518,11 +518,11 @@ export default function PortalPage() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-sm tracking-wide text-mist-300">{BRAND.nameZh} · {BRAND.nameEn}</p>
-            <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.22em] text-mist-600">
+            <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.22em] text-mist-600">
               {BRAND.shortZh} / {BRAND.shortEn} · {BRAND.slogan}
             </p>
           </div>
-          <div className="text-right font-mono text-[9px] uppercase leading-5 tracking-[0.14em] text-mist-600">
+          <div className="text-right font-mono text-[11px] uppercase leading-8 tracking-[0.14em] text-mist-600">
             <p>{BRAND.vendor} · {PLATFORM_VERSION}</p>
             <p className="text-jade-400/60">authorized environment / audit trail enabled</p>
           </div>

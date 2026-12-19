@@ -62,11 +62,11 @@ export function Topology({ targets, stages, litStages = 0, className }: Props) {
     <div className={cn("ops-terminal scan-overlay relative h-[320px] w-full overflow-hidden", className)}>
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.025)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.025)_1px,transparent_1px)] bg-[size:28px_28px] opacity-70" />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_50%,rgba(125,21,34,0.1),transparent_45%)]" />
-      <div className="absolute left-3 top-2.5 z-10 flex items-center gap-2 font-mono text-[8px] uppercase tracking-[0.2em] text-cyber-400/55">
+      <div className="absolute left-3 top-2.5 z-10 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-cyber-400/55">
         <span className="h-1 w-1 bg-jade-400 shadow-[0_0_6px_rgba(216,169,42,0.6)]" />
         live topology
       </div>
-      <div className="absolute right-3 top-2.5 z-10 font-mono text-[8px] tracking-[0.12em] text-mist-600">X:74.0 / Y:32.8 / GRID 28</div>
+      <div className="absolute right-3 top-2.5 z-10 font-mono text-[10px] tracking-[0.12em] text-mist-600">X:74.0 / Y:32.8 / GRID 28</div>
       <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
         <defs>
           <marker id="topology-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
@@ -118,20 +118,20 @@ export function Topology({ targets, stages, litStages = 0, className }: Props) {
           >
             {isEntry ? <span className="absolute -left-px top-2 h-4 w-px bg-cyber-300 shadow-[0_0_8px_rgba(176,37,54,0.45)]" /> : null}
             <div className="flex items-center justify-between gap-2">
-              <span className="truncate text-[11px] font-medium text-mist-100">{target.name}</span>
-              <span className={cn("shrink-0 border px-1 py-0.5 font-mono text-[8px] uppercase", isEntry ? "border-cyber-400/30 bg-cyber-500/10 text-cyber-300" : "border-line bg-ink-800 text-mist-500")}>
+              <span className="truncate text-[13px] font-medium text-mist-100">{target.name}</span>
+              <span className={cn("shrink-0 border px-1 py-0.5 font-mono text-[10px] uppercase", isEntry ? "border-cyber-400/30 bg-cyber-500/10 text-cyber-300" : "border-line bg-ink-800 text-mist-500")}>
                 {isEntry ? "ENTRY" : channelLabel[target.channel] ?? target.channel}
               </span>
             </div>
-            <p className="mt-1 truncate font-mono text-[9px] text-mist-600">{String(index + 1).padStart(2, "0")} / {target.key}</p>
-            <p className="mt-1 truncate font-mono text-[9px] text-cyber-300/60">
+            <p className="mt-1 truncate font-mono text-[11px] text-mist-600">{String(index + 1).padStart(2, "0")} / {target.key}</p>
+            <p className="mt-1 truncate font-mono text-[11px] text-cyber-300/60">
               {target.scheme}://{target.network.split("/")[0]}:{target.internalPort}
             </p>
           </div>
         );
       })}
 
-      <div className="absolute bottom-2 left-3 right-3 flex flex-wrap items-center gap-3 border-t border-line pt-2 font-mono text-[8px] uppercase tracking-[0.1em] text-mist-600">
+      <div className="absolute bottom-2 left-3 right-3 flex flex-wrap items-center gap-3 border-t border-line pt-2 font-mono text-[10px] uppercase tracking-[0.1em] text-mist-600">
         <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 bg-cyber-400 shadow-[0_0_8px_rgba(176,37,54,0.4)]" /> 边界入口</span>
         <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 bg-line-strong" /> 内部靶标</span>
         <span className="ml-auto text-cyber-400/50">阶段点亮 {Math.min(litStages, stages.length)}/{stages.length}</span>

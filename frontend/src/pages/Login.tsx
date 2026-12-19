@@ -58,7 +58,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="page-enter relative min-h-screen overflow-hidden">
+    <div className="page-enter stagger relative min-h-screen overflow-hidden">
       <div className="pointer-events-none absolute inset-0 z-0">
         <div className="absolute inset-0 bg-[radial-gradient(1200px_800px_at_0%_0%,rgba(125,21,34,0.1),transparent_58%),radial-gradient(900px_700px_at_100%_100%,rgba(125,21,34,0.06),transparent_60%)]" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:radial-gradient(900px_700px_at_40%_45%,#000_30%,transparent_80%)]" />
@@ -67,21 +67,21 @@ export default function LoginPage() {
 
       <header className="relative z-20 flex items-center justify-between px-5 py-4 lg:px-8">
         <Link to="/" className="flex items-center gap-3">
-          <span className="relative grid h-9 w-9 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-[11px] font-bold text-cyber-300">
+          <span className="relative grid h-9 w-9 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-[13px] font-bold text-cyber-300">
             HY
             <span className="absolute -left-1 -top-1 h-2 w-2 border-l border-t border-cyber-300" />
             <span className="absolute -bottom-1 -right-1 h-2 w-2 border-b border-r border-cyber-300" />
           </span>
           <span className="leading-tight">
-            <span className="block text-[12px] font-semibold tracking-[0.1em] text-mist-100">{BRAND.nameZh}</span>
-            <span className="mt-0.5 block font-mono text-[8px] uppercase tracking-[0.24em] text-cyber-400/45">{BRAND.nameEn}</span>
+            <span className="block text-[13px] font-semibold tracking-[0.1em] text-mist-100">{BRAND.nameZh}</span>
+            <span className="mt-0.5 block font-mono text-[10px] uppercase tracking-[0.24em] text-cyber-400/45">{BRAND.nameEn}</span>
           </span>
         </Link>
         <div className="flex items-center gap-3">
-          <span className="hidden font-mono text-[9px] uppercase tracking-[0.22em] text-mist-600 sm:block">
+          <span className="hidden font-mono text-[11px] uppercase tracking-[0.22em] text-mist-600 sm:block">
             restricted access / authorized personnel only
           </span>
-          <Link to="/" className="border border-line-strong px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-500 transition-colors hover:border-line-strong hover:text-cyber-300">
+          <Link to="/" className="border border-line-strong px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-mist-500 transition-colors hover:border-line-strong hover:text-cyber-300">
             返回门户
           </Link>
         </div>
@@ -102,20 +102,20 @@ export default function LoginPage() {
         <section className="relative flex flex-col justify-between overflow-hidden border border-line bg-[#0a0a0c]/55 px-6 py-10 lg:px-12 lg:py-14">
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_500px_at_18%_20%,rgba(125,21,34,0.07),transparent_65%)]" />
           <div className="relative">
-            <div className="flex items-center gap-3 font-mono text-[9px] uppercase tracking-[0.3em] text-cyber-400/55">
+            <div className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.3em] text-cyber-400/55">
               <span className="h-px w-10 bg-cyber-400/60" />
               command access terminal
             </div>
-            <h1 className="title-gradient glitch-text mt-6 text-[clamp(2.6rem,5vw,4.4rem)] font-bold leading-[1.02] tracking-[0.02em]">
+            <h1 className="title-gradient glitch-text mt-6 text-[clamp(2.8rem,5.2vw,4.8rem)] font-bold leading-[1.02] tracking-[0.02em]">
               浩宇攻防
               <br />
               实验室
             </h1>
             <p className="mt-5 text-xl font-medium text-cyber-300 sm:text-2xl">「{BRAND.slogan}」</p>
-            <p className="mt-3 font-mono text-[9px] uppercase tracking-[0.24em] text-mist-600">
+            <p className="mt-3 font-mono text-[11px] uppercase tracking-[0.24em] text-mist-600">
               {BRAND.vendor} · {BRAND.nameEn}
             </p>
-            <p className="mt-6 max-w-xl text-[12px] leading-7 text-mist-300">
+            <p className="mt-6 max-w-xl text-[13px] leading-8 text-mist-300">
               登录后按角色获得演练、指挥、审计或平台管理能力。路由与菜单由权限点驱动，越权访问会被拒绝并留痕。
             </p>
           </div>
@@ -129,7 +129,7 @@ export default function LoginPage() {
               <span className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-jade-400 shadow-[0_0_18px_rgba(216,169,42,1)]" />
               <span className="absolute left-[70%] top-[32%] h-1.5 w-1.5 rounded-full bg-cyber-300 shadow-[0_0_12px_rgba(176,37,54,0.45)]" />
             </div>
-            <div className="border border-line bg-[#0e0e11]/70 p-4 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-600">
+            <div className="border border-line bg-[#0e0e11]/70 p-4 font-mono text-[11px] uppercase tracking-[0.14em] text-mist-600">
               <div className="grid grid-cols-2 gap-3">
                 {[
                   ["knowledge", "K1–K10"],
@@ -148,7 +148,7 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <div className="relative mt-8 flex flex-wrap items-center gap-4 border-t border-line pt-4 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-600">
+          <div className="relative mt-8 flex flex-wrap items-center gap-4 border-t border-line pt-4 font-mono text-[11px] uppercase tracking-[0.14em] text-mist-600">
             <span className="text-jade-400">system ready</span>
             <span className="h-3 w-px bg-line-strong" />
             <span>authorized range only</span>
@@ -163,13 +163,13 @@ export default function LoginPage() {
             <div>
               <p className="hud-kicker">operator authentication</p>
               <h2 className="mt-2 text-xl font-semibold tracking-[0.06em] text-mist-100">身份接入</h2>
-              <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-600">
+              <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.14em] text-mist-600">
                 selected role · {roleCodes[role]} / {ROLE_LABELS[role]}
               </p>
             </div>
             <span
               className={cn(
-                "border px-2 py-1 font-mono text-[8px] uppercase tracking-[0.14em]",
+                "border px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em]",
                 mode === "mock"
                   ? "border-amber-400/40 bg-amber-400/10 text-amber-400"
                   : "border-jade-400/30 bg-jade-400/10 text-jade-400",
@@ -182,7 +182,7 @@ export default function LoginPage() {
           <div className="relative mt-5">
             <div className="flex items-center justify-between">
               <p className="hud-kicker text-cyber-400/45">role matrix</p>
-              <span className="font-mono text-[8px] text-mist-600">5 ROLES / RBAC</span>
+              <span className="font-mono text-[10px] text-mist-600">5 ROLES / RBAC</span>
             </div>
             <div className="mt-2 grid gap-1.5">
               {ROLE_ORDER.map((item, index) => (
@@ -197,17 +197,17 @@ export default function LoginPage() {
                       : "border-line bg-[#0a0a0c]/60 hover:border-line-strong hover:bg-[#101013]",
                   )}
                 >
-                  <span className={cn("font-mono text-[9px]", role === item ? "text-cyber-300" : "text-mist-600")}>
+                  <span className={cn("font-mono text-[11px]", role === item ? "text-cyber-300" : "text-mist-600")}>
                     {String(index + 1).padStart(2, "0")}
                   </span>
-                  <span className={cn("font-mono text-[9px] tracking-[0.16em]", role === item ? "text-cyber-400/80" : "text-mist-600")}>
+                  <span className={cn("font-mono text-[11px] tracking-[0.16em]", role === item ? "text-cyber-400/80" : "text-mist-600")}>
                     {roleCodes[item]}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className={cn("block text-[12px] font-medium tracking-wide", role === item ? "text-cyber-300" : "text-mist-200")}>
+                    <span className={cn("block text-[13px] font-medium tracking-wide", role === item ? "text-cyber-300" : "text-mist-200")}>
                       {ROLE_LABELS[item]}
                     </span>
-                    <span className="mt-0.5 block truncate text-[9px] text-mist-600">{ROLE_DUTIES[item]}</span>
+                    <span className="mt-0.5 block truncate text-[11px] text-mist-600">{ROLE_DUTIES[item]}</span>
                   </span>
                   <span className={cn("h-1.5 w-1.5 shrink-0", role === item ? "bg-cyber-400 shadow-[0_0_10px_rgba(176,37,54,0.4)]" : "bg-line-strong")} />
                 </button>
@@ -244,21 +244,21 @@ export default function LoginPage() {
           <div className="relative mt-4 border border-line bg-[#0a0a0c]/60 p-3">
             <div className="flex items-center justify-between">
               <p className="hud-kicker text-cyber-400/40">granted permissions</p>
-              <span className="font-mono text-[8px] text-mist-600">{ROLE_GRANTS[role].length} SCOPES</span>
+              <span className="font-mono text-[10px] text-mist-600">{ROLE_GRANTS[role].length} SCOPES</span>
             </div>
             <div className="mt-2 flex flex-wrap gap-1">
               {ROLE_GRANTS[role].map((permission) => (
-                <span key={permission} className="border border-line-strong bg-[#101013] px-1.5 py-0.5 font-mono text-[8px] text-mist-400">
+                <span key={permission} className="border border-line-strong bg-[#101013] px-1.5 py-0.5 font-mono text-[10px] text-mist-400">
                   {PERMISSION_LABELS[permission] ?? permission}
                 </span>
               ))}
             </div>
-            <p className="mt-3 text-[9px] leading-4 text-mist-600">
+            <p className="mt-3 text-[11px] leading-8 text-mist-600">
               演示账号仅在 <span className="font-mono text-mist-500">bootstrap.dev_seed=true</span> 的本地环境创建；后端未连接时由统一 mock 适配层接管。
             </p>
           </div>
 
-          <p className="relative mt-auto pt-4 text-center font-mono text-[8px] uppercase tracking-[0.2em] text-mist-600">
+          <p className="relative mt-auto pt-4 text-center font-mono text-[10px] uppercase tracking-[0.2em] text-mist-600">
             {BRAND.vendor} · {PLATFORM_VERSION} · role-based access control
           </p>
         </section>

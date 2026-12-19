@@ -267,7 +267,7 @@ export default function ConsolePage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="page-enter stagger space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
         <div className="animate-rise">
           <div className="flex items-center gap-3">
@@ -275,7 +275,7 @@ export default function ConsolePage() {
             <p className="hud-kicker">range control / 演练大厅</p>
           </div>
           <h1 className="title-gradient mt-3 text-[clamp(1.8rem,3.2vw,2.6rem)] font-bold tracking-[0.02em]">靶场控制台</h1>
-          <p className="mt-1.5 font-mono text-[10px] tracking-[0.08em] text-mist-600">
+          <p className="mt-1.5 font-mono text-[12px] tracking-[0.08em] text-mist-600">
             {user?.displayName} · {user?.roleLabel} · 开局与操作均受授权书约束并全量留痕
           </p>
         </div>
@@ -288,7 +288,7 @@ export default function ConsolePage() {
               key={item.key}
               onClick={() => setTab(item.key)}
               className={cn(
-                "border px-3.5 py-2 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors",
+                "border px-3.5 py-2 font-mono text-[12px] uppercase tracking-[0.1em] transition-colors",
                 tab === item.key
                   ? "border-cyber-400/40 bg-cyber-500/10 text-cyber-300"
                   : "border-line text-mist-500 hover:border-line-strong hover:text-mist-100",
@@ -335,7 +335,7 @@ export default function ConsolePage() {
                   ))}
                 </Select>
                 {sceneKey ? (
-                  <Link to={`/scenes/${sceneKey}`} className="mt-2 inline-block text-[11px] text-cyber-400 transition-colors hover:text-cyber-300">
+                  <Link to={`/scenes/${sceneKey}`} className="mt-2 inline-block text-[13px] text-cyber-400 transition-colors hover:text-cyber-300">
                     查看靶标拓扑与技能点 →
                   </Link>
                 ) : null}
@@ -368,11 +368,11 @@ export default function ConsolePage() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="text-sm font-medium text-mist-100">{instance.sceneKey}</p>
-                      <p className="mt-0.5 font-mono text-[11px] text-mist-600">{instance.id.slice(0, 8)}</p>
+                      <p className="mt-0.5 font-mono text-[13px] text-mist-600">{instance.id.slice(0, 8)}</p>
                     </div>
                     <Badge tone={statusTone(instance.status)}>{instanceStatusLabels[instance.status] ?? instance.status}</Badge>
                   </div>
-                  <dl className="mt-3 space-y-1 text-[11px] text-mist-500">
+                  <dl className="mt-3 space-y-1 text-[13px] text-mist-500">
                     <div className="flex justify-between">
                       <dt>靶标</dt>
                       <dd className="font-mono text-mist-400">{instance.targetKey}</dd>
@@ -577,11 +577,11 @@ export default function ConsolePage() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="text-sm font-medium text-mist-100">{item.title}</p>
-                      <p className="mt-0.5 font-mono text-[11px] text-mist-600">{item.code}</p>
+                      <p className="mt-0.5 font-mono text-[13px] text-mist-600">{item.code}</p>
                     </div>
                     <Badge tone={statusTone(item.status)}>{authorizationStatusLabels[item.status] ?? item.status}</Badge>
                   </div>
-                  <dl className="mt-3 space-y-1 text-[11px] text-mist-500">
+                  <dl className="mt-3 space-y-1 text-[13px] text-mist-500">
                     <div className="flex justify-between gap-3">
                       <dt>目标网段</dt>
                       <dd className="font-mono text-mist-400">{item.targetCidrs.join(", ")}</dd>
@@ -602,7 +602,7 @@ export default function ConsolePage() {
                     </div>
                   </dl>
                   {item.prohibitedActions.length ? (
-                    <ul className="mt-3 space-y-1 border-t border-line pt-3 text-[11px] leading-5 text-mist-500">
+                    <ul className="mt-3 space-y-1 border-t border-line pt-3 text-[13px] leading-8 text-mist-500">
                       {item.prohibitedActions.map((action) => (
                         <li key={action}>· {action}</li>
                       ))}
@@ -655,7 +655,7 @@ export default function ConsolePage() {
                 <Badge tone={check.passed ? "jade" : "rose"}>{check.passed ? "通过" : "阻断"}</Badge>
                 <div className="min-w-0">
                   <p className="text-xs text-mist-100">{check.label}</p>
-                  <p className="mt-0.5 text-[11px] leading-5 text-mist-500">{check.detail}</p>
+                  <p className="mt-0.5 text-[13px] leading-8 text-mist-500">{check.detail}</p>
                 </div>
               </div>
             ))}
@@ -696,7 +696,7 @@ export default function ConsolePage() {
               </div>
             ))}
           </dl>
-          <pre className="mt-3 overflow-auto rounded-lg border border-line bg-ink-900 p-3 font-mono text-[11px] text-cyber-300">
+          <pre className="mt-3 overflow-auto rounded-lg border border-line bg-ink-900 p-3 font-mono text-[13px] text-cyber-300">
             {jumpbox.credentials.sshCommand}
           </pre>
           <div className="mt-3 flex gap-2">
@@ -720,7 +720,7 @@ export default function ConsolePage() {
               复制口令
             </Button>
           </div>
-          <p className="mt-3 text-[11px] leading-5 text-mist-600">
+          <p className="mt-3 text-[13px] leading-8 text-mist-600">
             跳板机凭证与浏览器终端共用同一过程留痕；凭证随实例到期自动失效。
           </p>
         </Modal>
@@ -771,9 +771,9 @@ export default function ConsolePage() {
           <div className="space-y-3">
             {reportRow?.archiveNo ? (
               <div className="rounded-lg border border-jade-400/30 bg-jade-400/10 px-3 py-2.5">
-                <p className="text-[11px] text-mist-500">归档编号</p>
+                <p className="text-[13px] text-mist-500">归档编号</p>
                 <p className="font-mono text-sm text-jade-400">{reportRow.archiveNo}</p>
-                <p className="mt-1 text-[11px] text-mist-500">
+                <p className="mt-1 text-[13px] text-mist-500">
                   提交 {formatDateTime(reportRow.submittedAt)} · 复核分{" "}
                   {reportRow.reviewScore == null ? "待复核" : reportRow.reviewScore}
                 </p>
@@ -867,16 +867,16 @@ export default function ConsolePage() {
               ["报告分", score.row.reportScore],
             ].map(([label, value]) => (
               <div key={String(label)} className="rounded-lg border border-line bg-ink-850 px-3 py-2">
-                <p className="text-[11px] text-mist-600">{label}</p>
+                <p className="text-[13px] text-mist-600">{label}</p>
                 <p className="mt-1 font-mono text-lg text-mist-100">{String(value)}</p>
               </div>
             ))}
           </div>
           <div className="mt-3 rounded-lg border border-line-strong bg-cyber-500/10 px-3 py-2">
-            <p className="text-[11px] uppercase tracking-widest text-cyber-300">total</p>
+            <p className="text-[13px] uppercase tracking-widest text-cyber-300">total</p>
             <p className="font-mono text-2xl text-cyber-300">{score.row.total}</p>
           </div>
-          <pre className="mt-3 max-h-56 overflow-auto rounded-lg border border-line bg-ink-900 p-3 font-mono text-[11px] leading-5 text-mist-400">
+          <pre className="mt-3 max-h-56 overflow-auto rounded-lg border border-line bg-ink-900 p-3 font-mono text-[13px] leading-8 text-mist-400">
             {JSON.stringify(score.row.detail ?? {}, null, 2)}
           </pre>
         </Modal>

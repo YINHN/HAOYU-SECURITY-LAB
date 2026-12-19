@@ -75,9 +75,9 @@ export function ScoreRing({
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
         <span className="hud-kicker text-cyber-400/50">weighted</span>
-        <span className="hud-readout mt-1 text-5xl font-semibold text-mist-100 text-glow">{weighted.toFixed(1)}</span>
-        <span className="mt-1 font-mono text-[9px] uppercase tracking-[0.12em] text-mist-500">加权达成度 / 100</span>
-        <span className="mt-2 border border-cyber-400/25 bg-[#0a0a0c]/80 px-2 py-0.5 font-mono text-[9px] text-cyber-300">
+        <span className="hud-readout mt-1 text-[3.4rem] font-semibold text-mist-100 text-glow">{weighted.toFixed(1)}</span>
+        <span className="mt-1 font-mono text-[11px] uppercase tracking-[0.12em] text-mist-500">加权达成度 / 100</span>
+        <span className="mt-2 border border-cyber-400/25 bg-[#0a0a0c]/80 px-2 py-0.5 font-mono text-[11px] text-cyber-300">
           原始总分 {total.toFixed(2)}
         </span>
       </div>
@@ -97,7 +97,7 @@ export function RingLegend({ segments }: { segments: RingSegment[] }) {
                 style={{ background: SEGMENT_COLORS[segment.key]?.stroke ?? "var(--color-cyber-400)" }}
               />
               {segment.label}
-              <span className="font-mono text-[10px] text-mist-600">权重 {segment.weight}</span>
+              <span className="font-mono text-[12px] text-mist-600">权重 {segment.weight}</span>
             </span>
             <span className="font-mono text-mist-100">
               {segment.raw.toFixed(2)}

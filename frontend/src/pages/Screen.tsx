@@ -52,21 +52,23 @@ function useScreenClock() {
 function ScreenKpi({ index, label, en, value, hint, tone = "cyan" }: { index: string; label: string; en: string; value: string | number; hint: string; tone?: "cyan" | "jade" | "amber" }) {
   const bar = tone === "jade" ? "bg-jade-400" : tone === "amber" ? "bg-amber-400" : "bg-cyber-400";
   return (
-    <div className="hud-panel hud-corners relative overflow-hidden px-5 py-4">
+    <div className="hud-panel hud-corners relative overflow-hidden px-4 py-3">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_90%_0%,rgba(255,255,255,0.05),transparent_55%)]" />
       <div className="flex items-center justify-between">
         <p className="hud-kicker">{index} / {en}</p>
         <span className={cn("h-1.5 w-1.5", bar, "shadow-[0_0_10px_currentColor]")} />
       </div>
-      <p className="mt-3 flex items-end gap-2">
-        <span className="hud-readout text-[clamp(2.4rem,3.2vw,3.8rem)] font-semibold leading-none text-mist-100 text-glow">{value}</span>
-        <span className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">units</span>
-      </p>
-      <div className="mt-3 flex items-center justify-between">
-        <span className="text-[11px] tracking-[0.08em] text-mist-400">{label}</span>
-        <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-mist-600">{hint}</span>
+      <div className="mt-2 flex items-end justify-between gap-3">
+        <p className="flex items-end gap-2">
+          <span className="hud-readout text-[clamp(3rem,4vw,4.5rem)] font-semibold leading-none text-mist-100">{value}</span>
+          <span className="mb-2 font-mono text-[12px] uppercase tracking-[0.16em] text-mist-600">units</span>
+        </p>
+        <div className="pb-1 text-right">
+          <p className="text-[13px] tracking-[0.08em] text-mist-400">{label}</p>
+          <p className="mt-0.5 font-mono text-[11px] uppercase tracking-[0.12em] text-mist-600">{hint}</p>
+        </div>
       </div>
-      <div className="tick-bar mt-3" />
+      <div className="tick-bar mt-2" />
     </div>
   );
 }
@@ -133,14 +135,14 @@ export default function ScreenPage() {
   const maxDomain = Math.max(1, ...domains.map((domain) => domain.value));
 
   return (
-    <div className="page-enter relative flex min-h-screen flex-col overflow-hidden bg-[#08080a]">
+    <div className="page-enter stagger relative flex min-h-screen flex-col overflow-hidden bg-[#08080a]">
       <div className="pointer-events-none fixed inset-0 z-0">
         <div className="absolute inset-0 bg-[radial-gradient(1400px_900px_at_50%_-10%,rgba(125,21,34,0.08),transparent_60%),radial-gradient(1000px_700px_at_100%_100%,rgba(125,21,34,0.05),transparent_60%)]" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:80px_80px] opacity-70" />
         <div className="absolute inset-x-0 top-0 h-px bg-cyber-400/30" />
       </div>
 
-      <header className="relative z-20 flex items-center justify-between gap-4 border-b border-line-strong bg-[#08080a]/80 px-5 py-3 backdrop-blur-xl lg:px-8">
+      <header className="relative z-20 flex items-center justify-between gap-4 border-b border-line-strong bg-[#08080a]/80 px-5 py-2 backdrop-blur-xl lg:px-8">
         <div className="flex items-center gap-4">
           <span className="relative grid h-10 w-10 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-xs font-bold text-cyber-300">
             HY
@@ -149,46 +151,46 @@ export default function ScreenPage() {
           </span>
           <div className="leading-tight">
             <p className="text-base font-semibold tracking-[0.12em] text-mist-100">{BRAND.nameZh} · 攻防态势总览</p>
-            <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.24em] text-cyber-400/45">situation awareness / command display</p>
+            <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.24em] text-cyber-400/45">situation awareness / command display</p>
           </div>
         </div>
         <div className="flex items-center gap-4">
-          <div className="hidden items-center gap-2 font-mono text-[10px] text-mist-500 md:flex">
+          <div className="hidden items-center gap-2 font-mono text-[12px] text-mist-500 md:flex">
             <span className="text-cyber-400/40">CST</span>
             <span className="hud-readout text-base text-mist-200">{now.toLocaleTimeString("zh-CN", { hour12: false })}</span>
             <span className="text-mist-600">{now.toLocaleDateString("zh-CN")}</span>
           </div>
-          <span className={cn("flex items-center gap-1.5 border px-2 py-1 font-mono text-[9px] uppercase tracking-[0.14em]", connected ? "border-jade-400/40 bg-jade-400/10 text-jade-400" : "border-amber-400/40 bg-amber-400/10 text-amber-400")}>
+          <span className={cn("flex items-center gap-1.5 border px-2 py-1 font-mono text-[11px] uppercase tracking-[0.14em]", connected ? "border-jade-400/40 bg-jade-400/10 text-jade-400" : "border-amber-400/40 bg-amber-400/10 text-amber-400")}>
             <span className={cn("h-1.5 w-1.5 rounded-full", connected ? "pulse-live bg-jade-400" : "bg-amber-400")} />
             {connected ? "live data" : "reconnecting"}
           </span>
           <button
             onClick={() => document.documentElement.requestFullscreen?.().catch(() => undefined)}
-            className="hidden border border-line-strong px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-400 transition-colors hover:border-line-strong hover:text-cyber-300 sm:block"
+            className="hidden border border-line-strong px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-mist-400 transition-colors hover:border-line-strong hover:text-cyber-300 sm:block"
           >
             全屏
           </button>
-          <Link to="/console" className="border border-line-strong px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-500 transition-colors hover:border-line-strong hover:text-cyber-300">
+          <Link to="/console" className="border border-line-strong px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-mist-500 transition-colors hover:border-line-strong hover:text-cyber-300">
             退出大屏
           </Link>
         </div>
       </header>
 
       {error ? (
-        <div className="relative z-10 mx-5 mt-4 border border-rose-400/30 bg-rose-400/10 px-3 py-2 font-mono text-[10px] text-rose-400 lg:mx-8">
+        <div className="relative z-10 mx-5 mt-4 border border-rose-400/30 bg-rose-400/10 px-3 py-2 font-mono text-[12px] text-rose-400 lg:mx-8">
           {error}
         </div>
       ) : null}
 
-      <main className="relative z-10 flex-1 space-y-4 px-5 py-5 lg:px-8">
+      <main className="relative z-10 flex-1 space-y-3 px-5 py-2.5 lg:px-8">
         <div className="flex flex-wrap items-end justify-between gap-2 border-b border-line pb-3">
           <div>
             <p className="hud-kicker">combat readiness / 实时作战态势</p>
-            <h1 className="title-gradient glitch-text mt-2 text-[clamp(1.4rem,2.2vw,2.1rem)] font-bold tracking-[0.06em]">
+            <h1 className="title-gradient glitch-text mt-2 text-[clamp(1.6rem,2.4vw,2.3rem)] font-bold tracking-[0.06em]">
               授权范围 · 演练链路 · 能力覆盖
             </h1>
           </div>
-          <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-mist-600">
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-mist-600">
             refresh 10s · runtime {data?.runtime.driver ?? "—"} · clients {data?.realtime.clients ?? 0} · generated {overview ? relativeTime(overview.generatedAt) : "—"}
           </p>
         </div>
@@ -201,18 +203,18 @@ export default function ScreenPage() {
         </section>
 
         <section className="grid gap-4 xl:grid-cols-[1.55fr_0.85fr]">
-          <div className="hud-panel hud-corners scan-overlay relative p-5">
+          <div className="hud-panel hud-corners scan-overlay relative p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <p className="hud-kicker">attack chain / 攻击链路</p>
                 <p className="mt-2 text-sm font-medium tracking-[0.08em] text-mist-100">全场景攻击路径阶段分布</p>
               </div>
-              <span className="border border-cyber-400/25 bg-cyber-500/10 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-cyber-300">
+              <span className="border border-cyber-400/25 bg-cyber-500/10 px-2 py-1 font-mono text-[11px] uppercase tracking-[0.14em] text-cyber-300">
                 {scenes.length} scenes mapped
               </span>
             </div>
 
-            <div className="relative mt-8 grid grid-cols-3 gap-x-2 gap-y-6 sm:grid-cols-6">
+            <div className="relative mt-4 grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-6">
               {chain.map(([stage, value], index) => (
                 <div key={stage} className="relative">
                   {index < chain.length - 1 ? (
@@ -221,7 +223,7 @@ export default function ScreenPage() {
                   <div className="relative flex flex-col items-center text-center">
                     <span
                       className={cn(
-                        "relative z-10 grid h-14 w-14 place-items-center border font-mono text-xs transition-all",
+                        "relative z-10 grid h-11 w-11 place-items-center border font-mono text-xs transition-all",
                         value > 0
                           ? "border-cyber-400/45 bg-cyber-500/10 text-cyber-300"
                           : "border-line-strong bg-[#0a0a0c] text-mist-600",
@@ -231,7 +233,7 @@ export default function ScreenPage() {
                       {value > 0 ? <span className="absolute inset-0 animate-ping-slow rounded-full bg-cyber-400/10" /> : null}
                       {String(index + 1).padStart(2, "0")}
                     </span>
-                    <p className="mt-3 max-w-[10rem] text-xs leading-5 text-mist-300">{stage}</p>
+                    <p className="mt-2 max-w-[10rem] text-xs leading-8 text-mist-300">{stage}</p>
                     <p className="hud-readout mt-1 text-2xl text-cyber-300">{value}</p>
                     <div className="mt-2 h-[3px] w-20 bg-[#1a1a1e]">
                       <div className="h-full bg-mist-500/45" style={{ width: `${(value / maxChain) * 100}%` }} />
@@ -240,12 +242,12 @@ export default function ScreenPage() {
                 </div>
               ))}
             </div>
-            <p className="mt-6 border-t border-line pt-3 font-mono text-[9px] uppercase tracking-[0.12em] text-mist-600">
+            <p className="mt-4 border-t border-line pt-2.5 font-mono text-[11px] uppercase tracking-[0.12em] text-mist-600">
               依据已上架场景 manifest.attackPath 聚合 · 仅展示平台参考链路，不代表实时攻击行为
             </p>
           </div>
 
-          <div className="hud-panel hud-corners p-5">
+          <div className="hud-panel hud-corners p-4">
             <p className="hud-kicker">instance posture / 实例与演练状态</p>
             <div className="mt-4 flex items-center gap-5">
               <div className="relative h-32 w-32 shrink-0">
@@ -255,13 +257,13 @@ export default function ScreenPage() {
                 <div className="radar-sweep" />
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
                   <span className="hud-readout text-3xl text-mist-100">{overview?.activeInstances ?? "—"}</span>
-                  <span className="font-mono text-[8px] uppercase tracking-[0.14em] text-mist-600">active</span>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-mist-600">active</span>
                 </div>
               </div>
               <div className="min-w-0 flex-1 space-y-2.5">
                 {statuses.map(([status, value]) => (
                   <div key={status}>
-                    <div className="flex items-center justify-between font-mono text-[9px] uppercase tracking-[0.1em]">
+                    <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.1em]">
                       <span className="text-mist-400">{instanceStatusLabels[status] ?? status}</span>
                       <span className="text-mist-200">{value}</span>
                     </div>
@@ -270,7 +272,7 @@ export default function ScreenPage() {
                     </div>
                   </div>
                 ))}
-                {statuses.length === 0 ? <p className="font-mono text-[10px] text-mist-600">暂无实例数据</p> : null}
+                {statuses.length === 0 ? <p className="font-mono text-[12px] text-mist-600">暂无实例数据</p> : null}
               </div>
             </div>
 
@@ -282,8 +284,8 @@ export default function ScreenPage() {
                 ["实时客户端", `${data?.realtime.clients ?? 0} LINK`],
               ].map(([label, value]) => (
                 <div key={label} className="bg-[#0e0e11]/90 px-3 py-2.5">
-                  <p className="font-mono text-[8px] uppercase tracking-[0.16em] text-mist-600">{label}</p>
-                  <p className="mt-1 font-mono text-[11px] text-cyber-300">{value}</p>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">{label}</p>
+                  <p className="mt-1 font-mono text-[13px] text-cyber-300">{value}</p>
                 </div>
               ))}
             </div>
@@ -291,15 +293,15 @@ export default function ScreenPage() {
         </section>
 
         <section className="grid gap-4 xl:grid-cols-[1.45fr_0.95fr_0.9fr]">
-          <div className="hud-panel hud-corners p-5">
+          <div className="hud-panel hud-corners p-4">
             <div className="flex items-center justify-between">
               <div>
                 <p className="hud-kicker">score ranking / 评分排行</p>
                 <p className="mt-2 text-sm font-medium text-mist-100">TOP OPERATORS</p>
               </div>
-              <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-mist-600">level × depth + coverage + process + report</span>
+              <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-mist-600">level × depth + coverage + process + report</span>
             </div>
-            <div className="mt-4 space-y-2">
+            <div className="mt-3 space-y-0.5">
               {top.map((item, index) => (
                 <div key={`${item.actorName}-${index}`} className="flex items-center gap-3">
                   <span className={cn("w-8 shrink-0 font-mono text-lg", index === 0 ? "text-cyber-300" : "text-mist-600")}>{String(index + 1).padStart(2, "0")}</span>
@@ -308,7 +310,7 @@ export default function ScreenPage() {
                       <p className="truncate text-sm text-mist-100">{item.actorName}</p>
                       <span className="hud-readout text-xl text-cyber-300">{item.total.toFixed(1)}</span>
                     </div>
-                    <p className="truncate font-mono text-[10px] text-mist-600">{item.sceneKey} · {item.depth}</p>
+                    <p className="truncate font-mono text-[12px] text-mist-600">{item.sceneKey} · {item.depth}</p>
                     <div className="mt-2 h-2 bg-[#1a1a1e]">
                       <div
                         className={cn("h-full", index === 0 ? "bg-mist-300/60" : "bg-mist-600/45")}
@@ -318,11 +320,11 @@ export default function ScreenPage() {
                   </div>
                 </div>
               ))}
-              {top.length === 0 ? <p className="py-6 font-mono text-[10px] text-mist-600">暂无评分数据。</p> : null}
+              {top.length === 0 ? <p className="py-6 font-mono text-[12px] text-mist-600">暂无评分数据。</p> : null}
             </div>
           </div>
 
-          <div className="hud-panel hud-corners p-5">
+          <div className="hud-panel hud-corners p-4">
             <div className="flex items-center justify-between">
               <div>
                 <p className="hud-kicker">knowledge coverage / 知识域覆盖</p>
@@ -330,21 +332,21 @@ export default function ScreenPage() {
               </div>
               <span className="hud-readout text-2xl text-cyber-300">{overview?.publishedScenes ?? 0}</span>
             </div>
-            <div className="mt-4 space-y-2">
+            <div className="mt-3 space-y-0.5">
               {domains.map((domain) => (
                 <div key={domain.code} className="flex items-center gap-3">
                   <span className="w-8 shrink-0 font-mono text-xs text-cyber-300/80">{domain.code}</span>
-                  <span className="w-20 shrink-0 truncate text-[10px] text-mist-500">{domain.short}</span>
+                  <span className="w-20 shrink-0 truncate text-[12px] text-mist-500">{domain.short}</span>
                   <div className="h-1.5 min-w-0 flex-1 bg-[#1a1a1e]">
                     <div className="h-full bg-mist-500/45" style={{ width: `${(domain.value / maxDomain) * 100}%` }} />
                   </div>
-                  <span className="w-5 shrink-0 text-right font-mono text-[11px] text-mist-300">{domain.value}</span>
+                  <span className="w-5 shrink-0 text-right font-mono text-[13px] text-mist-300">{domain.value}</span>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="hud-panel hud-corners flex flex-col p-5">
+          <div className="hud-panel hud-corners flex flex-col p-4">
             <div className="flex items-center justify-between">
               <div>
                 <p className="hud-kicker">live feed / 实时战况</p>
@@ -352,19 +354,19 @@ export default function ScreenPage() {
               </div>
               <span className={cn("h-1.5 w-1.5 rounded-full", connected ? "pulse-live bg-jade-400" : "bg-amber-400")} />
             </div>
-            <div className="mt-3 max-h-[210px] flex-1 space-y-2 overflow-auto pr-1">
+            <div className="mt-3 max-h-[186px] flex-1 space-y-2 overflow-auto pr-1">
               {events.slice(0, 8).map((event, index) => (
                 <div key={`${event.at}-${index}`} className="flex items-start justify-between gap-2 border-b border-line pb-2.5 last:border-0">
                   <div className="min-w-0">
                     <p className="truncate text-xs text-mist-200">{realtimeLabel(event.type)}</p>
-                    <p className="mt-0.5 truncate font-mono text-[9px] text-mist-600">{event.topic}</p>
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-mist-600">{event.topic}</p>
                   </div>
-                  <span className="shrink-0 font-mono text-[9px] text-mist-600">{relativeTime(event.at)}</span>
+                  <span className="shrink-0 font-mono text-[11px] text-mist-600">{relativeTime(event.at)}</span>
                 </div>
               ))}
-              {events.length === 0 ? <p className="font-mono text-[10px] leading-6 text-mist-600">等待事件推送…<br />开局、终端接入与关卡提交会实时出现。</p> : null}
+              {events.length === 0 ? <p className="font-mono text-[12px] leading-8 text-mist-600">等待事件推送…<br />开局、终端接入与关卡提交会实时出现。</p> : null}
             </div>
-            <p className="mt-3 border-t border-line pt-2 font-mono text-[8px] uppercase tracking-[0.14em] text-mist-600">
+            <p className="mt-3 border-t border-line pt-2 font-mono text-[10px] uppercase tracking-[0.14em] text-mist-600">
               authorized environment · immutable audit trail
             </p>
           </div>

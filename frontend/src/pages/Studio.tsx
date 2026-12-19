@@ -88,9 +88,9 @@ export default function StudioPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="page-enter stagger space-y-6">
       <header>
-        <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-mist-600">scene studio</p>
+        <p className="font-mono text-[13px] uppercase tracking-[0.3em] text-mist-600">scene studio</p>
         <h1 className="mt-2 text-2xl font-semibold text-mist-100">场景工作室</h1>
         <p className="mt-1 text-xs text-mist-500">
           流程：创建场景包 → 定义靶标 → 声明元数据 → 自测 → 沙箱试跑 → 评审 → 灰度上架 → 迭代下线；上架零停机，版本 semver 只增不减。
@@ -140,7 +140,7 @@ export default function StudioPage() {
                   <span className="text-sm font-medium text-mist-100">{scene.name}</span>
                   <Badge tone={statusTone(scene.status)}>{sceneStatusLabels[scene.status] ?? scene.status}</Badge>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-mist-600">
+                <div className="flex flex-wrap items-center gap-2 text-[13px] text-mist-600">
                   <span className="font-mono">{scene.key}</span>
                   <span>· {scene.type} / {scene.knowledgeDomain} / {scene.depth}</span>
                   {scene.liveSemver ? <span className="text-jade-400">live {scene.liveSemver}</span> : null}
@@ -185,9 +185,9 @@ export default function StudioPage() {
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-sm text-mist-100">v{version.semver}</span>
                     <Badge tone={statusTone(version.state)}>{sceneStatusLabels[version.state] ?? version.state}</Badge>
-                    {version.grayPercent > 0 ? <span className="text-[11px] text-mist-500">{version.grayPercent}% 灰度</span> : null}
+                    {version.grayPercent > 0 ? <span className="text-[13px] text-mist-500">{version.grayPercent}% 灰度</span> : null}
                   </div>
-                  <p className="mt-1 font-mono text-[10px] text-mist-600">
+                  <p className="mt-1 font-mono text-[12px] text-mist-600">
                     sha256 {version.sha256.slice(0, 16)}… · {(version.size / 1024).toFixed(1)} KiB
                   </p>
                 </div>

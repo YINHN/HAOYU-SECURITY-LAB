@@ -155,12 +155,12 @@ export default function SceneDetailPage() {
   }
 
   return (
-    <div className="page-enter space-y-6">
+    <div className="page-enter stagger space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link to="/console" className="font-mono text-[10px] uppercase tracking-[0.22em] text-mist-500 transition-colors hover:text-cyber-300">
+        <Link to="/console" className="font-mono text-[12px] uppercase tracking-[0.22em] text-mist-500 transition-colors hover:text-cyber-300">
           ← 演练大厅 / mission brief
         </Link>
-        <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-mist-600">
+        <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-mist-600">
           SCN-{detail.scene.key.toUpperCase()} / {detail.manifest?.live?.semver ?? detail.scene.currentVersion ?? "v—"}
         </span>
       </div>
@@ -171,18 +171,18 @@ export default function SceneDetailPage() {
             <span className="h-px w-10 bg-cyber-400/70" />
             <span className="hud-kicker">operation brief / 场景任务简报</span>
           </div>
-          <h1 className="title-gradient glitch-text mt-4 text-[clamp(2rem,4vw,3.4rem)] font-bold leading-[1.08] tracking-[0.02em]">
+          <h1 className="title-gradient glitch-text mt-4 text-[clamp(2.2rem,4.2vw,3.7rem)] font-bold leading-[1.08] tracking-[0.02em]">
             {detail.scene.name}
           </h1>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Badge tone="cyan">{TYPE_LABELS[detail.scene.type] ?? detail.scene.type}</Badge>
             <Badge tone="jade">{domain.code} {domain.short}</Badge>
             <Badge tone="amber">{detail.scene.depth} {depth.label}</Badge>
-            <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-mist-600">
+            <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-mist-600">
               更新 {formatDateTime(detail.scene.updatedAt)}
             </span>
           </div>
-          <p className="mt-4 max-w-4xl text-[12px] leading-7 text-mist-300">{detail.scene.summary}</p>
+          <p className="mt-4 max-w-4xl text-[13px] leading-8 text-mist-300">{detail.scene.summary}</p>
         </div>
         <div className="grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4 lg:grid-cols-2">
           {[
@@ -192,10 +192,10 @@ export default function SceneDetailPage() {
             { label: "技能点", value: skillPoints.length, unit: "SKILL" },
           ].map((item) => (
             <div key={item.label} className="bg-[#0e0e11]/90 px-3 py-3">
-              <p className="font-mono text-[8px] uppercase tracking-[0.18em] text-mist-600">{item.label}</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-mist-600">{item.label}</p>
               <p className="mt-1.5 flex items-end gap-1">
                 <span className="hud-readout text-2xl font-semibold text-mist-100">{item.value}</span>
-                <span className="mb-1 font-mono text-[8px] text-cyber-400/50">{item.unit}</span>
+                <span className="mb-1 font-mono text-[10px] text-cyber-400/50">{item.unit}</span>
               </p>
             </div>
           ))}
@@ -204,7 +204,7 @@ export default function SceneDetailPage() {
 
       {error ? <ErrorNote>{error}</ErrorNote> : null}
       {notice ? (
-        <div className="border border-jade-400/30 bg-jade-400/10 px-3 py-2 font-mono text-[11px] text-jade-400">{notice}</div>
+        <div className="border border-jade-400/30 bg-jade-400/10 px-3 py-2 font-mono text-[13px] text-jade-400">{notice}</div>
       ) : null}
 
       <div className="grid gap-5 xl:grid-cols-[1.45fr_0.85fr]">
@@ -218,9 +218,9 @@ export default function SceneDetailPage() {
                   <div key={target.key} className="group border border-line bg-[#0e0e11]/80 px-3 py-2 transition-colors hover:border-line-strong">
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-xs text-mist-200">{target.name}</span>
-                      <span className="border border-cyber-400/25 bg-cyber-500/10 px-1.5 py-0.5 font-mono text-[8px] uppercase text-cyber-300/80">{target.channel}</span>
+                      <span className="border border-cyber-400/25 bg-cyber-500/10 px-1.5 py-0.5 font-mono text-[10px] uppercase text-cyber-300/80">{target.channel}</span>
                     </div>
-                    <p className="mt-1.5 font-mono text-[9px] text-mist-600">
+                    <p className="mt-1.5 font-mono text-[11px] text-mist-600">
                       {target.scheme}:{target.internalPort} · {target.network} · {target.healthcheck || "NO HC"}
                     </p>
                   </div>
@@ -236,7 +236,7 @@ export default function SceneDetailPage() {
                 <p className="hud-kicker text-cyber-400/45">skill points</p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {skillPoints.map((skill) => (
-                    <span key={skill} className="border border-cyber-400/30 bg-cyber-500/[0.08] px-2 py-1 font-mono text-[9px] text-cyber-300">
+                    <span key={skill} className="border border-cyber-400/30 bg-cyber-500/[0.08] px-2 py-1 font-mono text-[11px] text-cyber-300">
                       {skill}
                     </span>
                   ))}
@@ -245,13 +245,13 @@ export default function SceneDetailPage() {
                 <ul className="mt-2 space-y-2">
                   {objectives.map((item, index) => (
                     <li key={item.key} className="group flex gap-3 border border-line bg-[#0e0e11]/80 px-3 py-2.5 transition-colors hover:border-line-strong">
-                      <span className="font-mono text-[9px] text-cyber-400/50">{String(index + 1).padStart(2, "0")}</span>
+                      <span className="font-mono text-[11px] text-cyber-400/50">{String(index + 1).padStart(2, "0")}</span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] text-mist-200">{item.name}</span>
-                          <span className="hud-readout text-[12px] text-cyber-300">{item.points}<span className="ml-0.5 text-[8px] text-mist-600">PTS</span></span>
+                          <span className="text-[13px] text-mist-200">{item.name}</span>
+                          <span className="hud-readout text-[13px] text-cyber-300">{item.points}<span className="ml-0.5 text-[10px] text-mist-600">PTS</span></span>
                         </div>
-                        <p className="mt-1 font-mono text-[9px] text-mist-600">
+                        <p className="mt-1 font-mono text-[11px] text-mist-600">
                           {item.key} · {item.skillPoints.join(" / ")}
                         </p>
                       </div>
@@ -265,15 +265,15 @@ export default function SceneDetailPage() {
                   {stages.map((stage, index) => (
                     <li key={`${stage.stage}-${index}`} className="relative flex gap-3 pb-4 last:pb-0">
                       {index < stages.length - 1 ? <span className="absolute left-[11px] top-6 h-full w-px bg-gradient-to-b from-cyber-400/35 to-line-strong" /> : null}
-                      <span className="relative z-10 grid h-6 w-6 shrink-0 place-items-center border border-line-strong bg-[#0e0e11] font-mono text-[9px] text-cyber-300">
+                      <span className="relative z-10 grid h-6 w-6 shrink-0 place-items-center border border-line-strong bg-[#0e0e11] font-mono text-[11px] text-cyber-300">
                         {index + 1}
                       </span>
                       <div className="min-w-0">
-                        <p className="text-[11px] font-medium text-mist-200">
+                        <p className="text-[13px] font-medium text-mist-200">
                           {stage.stage} · {stage.technique}
                         </p>
-                        <p className="mt-1 text-[10px] leading-5 text-mist-500">{stage.description}</p>
-                        <p className="mt-1 font-mono text-[9px] text-cyber-400/50">target: {stage.target}</p>
+                        <p className="mt-1 text-[12px] leading-8 text-mist-500">{stage.description}</p>
+                        <p className="mt-1 font-mono text-[11px] text-cyber-400/50">target: {stage.target}</p>
                       </div>
                     </li>
                   ))}
@@ -292,17 +292,17 @@ export default function SceneDetailPage() {
               ].map((group, index) => (
                 <div key={group.title} className="border border-line bg-[#0e0e11]/80 p-3.5">
                   <div className="flex items-center justify-between">
-                    <p className="text-[11px] font-medium text-mist-200">{group.title}</p>
-                    <span className="font-mono text-[8px] text-cyber-400/45">V-0{index + 1}</span>
+                    <p className="text-[13px] font-medium text-mist-200">{group.title}</p>
+                    <span className="font-mono text-[10px] text-cyber-400/45">V-0{index + 1}</span>
                   </div>
-                  <p className="mt-2 text-[10px] leading-5 text-mist-500">{group.items[0] ?? "按场景自测项完成复核。"}</p>
+                  <p className="mt-2 text-[12px] leading-8 text-mist-500">{group.items[0] ?? "按场景自测项完成复核。"}</p>
                   <div className="tick-bar mt-3" />
                 </div>
               ))}
             </div>
             <div className="border-t border-line px-5 py-4">
               <p className="hud-kicker text-cyber-400/45">verification checklist</p>
-              <ul className="mt-2 grid gap-1.5 text-[10px] leading-5 text-mist-400 md:grid-cols-2">
+              <ul className="mt-2 grid gap-1.5 text-[12px] leading-8 text-mist-400 md:grid-cols-2">
                 {objectives.map((item) => (
                   <li key={item.key} className="flex gap-2">
                     <span className="mt-1.5 h-1 w-1 shrink-0 bg-cyber-400 shadow-[0_0_6px_rgba(176,37,54,0.4)]" />
@@ -326,11 +326,11 @@ export default function SceneDetailPage() {
                 <span className="absolute right-0 top-0 h-16 w-16 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.06),transparent_70%)]" />
                 <div className="flex items-center justify-between">
                   <span className="hud-readout text-xl text-cyber-300">{domain.code}</span>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-mist-400">{depth.label}</span>
+                  <span className="font-mono text-[12px] uppercase tracking-[0.12em] text-mist-400">{depth.label}</span>
                 </div>
                 <p className="mt-1 text-sm text-mist-100">{domain.name}</p>
-                <p className="mt-1 text-[10px] leading-5 text-mist-500">{domain.scope}</p>
-                <p className="mt-2 font-mono text-[9px] text-mist-600">
+                <p className="mt-1 text-[12px] leading-8 text-mist-500">{domain.scope}</p>
+                <p className="mt-2 font-mono text-[11px] text-mist-600">
                   深度系数 ×{depth.coefficient.toFixed(1)} · {depth.hint}
                 </p>
               </div>
@@ -352,7 +352,7 @@ export default function SceneDetailPage() {
                   </Select>
                 </Field>
               ) : (
-                <div className="border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[10px] leading-5 text-amber-400">
+                <div className="border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[12px] leading-8 text-amber-400">
                   没有覆盖全部靶标网段的已签署授权书。请由演练负责人在授权书中声明 {targets.map((item) => item.network).join("、") || "目标网段"}。
                 </div>
               )}
@@ -360,16 +360,16 @@ export default function SceneDetailPage() {
               {authz ? (
                 <div className="relative overflow-hidden border border-line-strong bg-[#0a0a0c]/80 p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] tracking-[0.1em] text-cyber-300">{authz.code}</span>
+                    <span className="font-mono text-[12px] tracking-[0.1em] text-cyber-300">{authz.code}</span>
                     <Badge tone={authz.effective ? "jade" : "rose"}>{authz.effective ? "授权有效" : "不可用"}</Badge>
                   </div>
-                  <dl className="mt-3 space-y-1.5 font-mono text-[9px] leading-4 text-mist-500">
+                  <dl className="mt-3 space-y-1.5 font-mono text-[11px] leading-8 text-mist-500">
                     <div className="flex justify-between gap-2"><dt>WINDOW</dt><dd className="text-right text-mist-300">{formatDateTime(authz.windowStart)} → {formatDateTime(authz.windowEnd)}</dd></div>
                     <div className="flex justify-between gap-2"><dt>CIDR</dt><dd className="text-mist-300">{authz.targetCidrs.join("、")}</dd></div>
                     <div className="flex justify-between gap-2"><dt>CREW</dt><dd className="text-right text-mist-300">{authz.participants.join("、")}</dd></div>
                     <div className="flex justify-between gap-2"><dt>SIGNER</dt><dd className="text-mist-300">{authz.signerName || "—"} · {authz.signerOrg || "—"}</dd></div>
                   </dl>
-                  <ul className="mt-3 border-t border-line pt-2 text-[9px] leading-5 text-mist-600">
+                  <ul className="mt-3 border-t border-line pt-2 text-[11px] leading-8 text-mist-600">
                     {authz.prohibitedActions.map((item) => <li key={item}>× {item}</li>)}
                   </ul>
                 </div>
@@ -409,7 +409,7 @@ export default function SceneDetailPage() {
                   checked={acceptedScope}
                   onChange={(event) => setAcceptedScope(event.target.checked)}
                 />
-                <span className="text-[10px] leading-5 text-mist-400">
+                <span className="text-[12px] leading-8 text-mist-400">
                   我已核对授权书的目标网段、时间窗与参与人，确认本次演练在授权范围内进行。
                 </span>
               </label>
@@ -420,7 +420,7 @@ export default function SceneDetailPage() {
                   checked={acceptedRules}
                   onChange={(event) => setAcceptedRules(event.target.checked)}
                 />
-                <span className="text-[10px] leading-5 text-mist-400">
+                <span className="text-[12px] leading-8 text-mist-400">
                   我承诺遵守禁止行为清单，不使用破坏性载荷，不将凭据用于演练之外用途。
                 </span>
               </label>
@@ -451,7 +451,7 @@ export default function SceneDetailPage() {
                     签署或补签授权书
                   </Button>
                 ) : null}
-                <p className="text-center font-mono text-[9px] leading-5 text-mist-600">
+                <p className="text-center font-mono text-[11px] leading-8 text-mist-600">
                   开局动作写入审计；授权到期后实例强制销毁。
                 </p>
               </div>
@@ -460,7 +460,7 @@ export default function SceneDetailPage() {
 
           <Panel>
             <PanelHeader title="版本与合规" code="INTEGRITY" description="场景包内容哈希与场景侧合规声明。" />
-            <div className="space-y-3 p-5 font-mono text-[9px] leading-5 text-mist-500">
+            <div className="space-y-3 p-5 font-mono text-[11px] leading-8 text-mist-500">
               <div className="flex justify-between gap-3">
                 <span>线上版本</span>
                 <span className="text-cyber-300">{detail.manifest?.live?.semver ?? "—"}</span>
@@ -520,13 +520,13 @@ export default function SceneDetailPage() {
               >
                 确认已获授权并签署
               </Button>
-              <p className="text-[10px] leading-5 text-mist-600">草稿状态的授权书才能签署；已签署授权书不可重复签署。</p>
+              <p className="text-[12px] leading-8 text-mist-600">草稿状态的授权书才能签署；已签署授权书不可重复签署。</p>
             </div>
           )}
         </Modal>
       ) : null}
 
-      <div className={cn("flex flex-wrap items-center gap-2 border-t border-line pt-4 font-mono text-[10px] text-mist-600", !can("instance:create") && "opacity-80")}>
+      <div className={cn("flex flex-wrap items-center gap-2 border-t border-line pt-4 font-mono text-[12px] text-mist-600", !can("instance:create") && "opacity-80")}>
         <span>K1–K10 / L1–L4</span>
         <span className="text-line-strong">·</span>
         <span>{DOMAINS.length} 个知识域矩阵</span>

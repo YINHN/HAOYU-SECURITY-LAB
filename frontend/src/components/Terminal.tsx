@@ -282,11 +282,11 @@ export function TerminalView({ instanceId, sceneKey, className }: Props) {
       ) : null}
       <div className="flex items-center justify-between border-b border-line px-3 py-2">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[10px] uppercase tracking-[0.25em] text-cyber-300">browser terminal</span>
-          <span className="text-[11px] text-mist-600">{sceneKey}</span>
-          {mockShell ? <span className="rounded border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 font-mono text-[9px] text-amber-400">MOCK</span> : null}
+          <span className="font-mono text-[12px] uppercase tracking-[0.25em] text-cyber-300">browser terminal</span>
+          <span className="text-[13px] text-mist-600">{sceneKey}</span>
+          {mockShell ? <span className="rounded border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 font-mono text-[11px] text-amber-400">MOCK</span> : null}
         </div>
-        <span className="text-[11px] text-mist-500">{state === "open" ? "已连接" : state === "closed" ? "已断开" : "连接中…"}</span>
+        <span className="text-[13px] text-mist-500">{state === "open" ? "已连接" : state === "closed" ? "已断开" : "连接中…"}</span>
       </div>
       <div ref={containerRef} className="min-h-0 flex-1 bg-[#070304] p-2" />
     </div>
@@ -302,7 +302,7 @@ export function TerminalPanel({ instanceId, sceneKey, onClose }: { instanceId: s
           <div className="flex items-center gap-3">
             <span className="font-mono text-xs uppercase tracking-widest text-cyber-300">browser terminal</span>
             <span className="text-sm text-mist-300">{sceneKey}</span>
-            <span className="font-mono text-[11px] text-mist-600">{instanceId.slice(0, 8)}</span>
+            <span className="font-mono text-[13px] text-mist-600">{instanceId.slice(0, 8)}</span>
           </div>
           <button onClick={onClose} className="rounded-md border border-line px-3 py-1.5 text-xs text-mist-300 transition-colors hover:text-mist-100">
             关闭

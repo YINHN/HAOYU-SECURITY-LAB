@@ -25,10 +25,10 @@ export function PanelHeader({
       <div className="min-w-0">
         <div className="flex items-center gap-2">
           <span className="h-1.5 w-1.5 rotate-45 bg-cyber-400 shadow-[0_0_10px_rgba(176,37,54,0.4)]" />
-          <h2 className="text-[13px] font-semibold tracking-[0.08em] text-mist-100">{title}</h2>
+          <h2 className="text-[14px] font-semibold tracking-[0.08em] text-mist-100">{title}</h2>
           {code ? <span className="hud-kicker ml-1 text-cyber-400/45">{code}</span> : null}
         </div>
-        {description ? <p className="mt-1.5 max-w-3xl text-[11px] leading-5 text-mist-500">{description}</p> : null}
+        {description ? <p className="mt-1.5 max-w-3xl text-[13px] leading-8 text-mist-500">{description}</p> : null}
       </div>
       {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
     </header>
@@ -49,7 +49,7 @@ export function Badge({ children, tone = "neutral" }: { children: ReactNode; ton
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em]",
+        "inline-flex items-center gap-1.5 border px-2 py-0.5 font-mono text-[12px] uppercase tracking-[0.12em]",
         toneStyles[tone],
       )}
     >
@@ -73,7 +73,7 @@ export function Button({ variant = "primary", size = "md", className, ...rest }:
     danger: "border border-rose-400/40 bg-rose-400/[0.08] text-rose-400 hover:bg-rose-400/15",
     subtle: "bg-ink-800 text-mist-300 hover:bg-ink-700",
   };
-  const sizes = { sm: "h-8 px-3 text-[11px]", md: "h-10 px-4 text-xs" };
+  const sizes = { sm: "h-8 px-3 text-[13px]", md: "h-10 px-4 text-xs" };
   return (
     <button
       className={cn(
@@ -92,9 +92,9 @@ export function Button({ variant = "primary", size = "md", className, ...rest }:
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-500">{label}</span>
+      <span className="font-mono text-[12px] uppercase tracking-[0.16em] text-mist-500">{label}</span>
       {children}
-      {hint ? <span className="text-[11px] leading-relaxed text-mist-600">{hint}</span> : null}
+      {hint ? <span className="text-[13px] leading-relaxed text-mist-600">{hint}</span> : null}
     </label>
   );
 }
@@ -132,12 +132,12 @@ export function Stat({ label, value, hint, tone = "cyan" }: { label: string; val
   return (
     <div className="hud-panel-soft relative overflow-hidden px-4 py-3">
       <span className="absolute right-0 top-0 h-8 w-8 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.05),transparent_70%)]" />
-      <div className="flex items-center justify-between font-mono text-[9px] uppercase tracking-[0.24em] text-mist-600">
+      <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.24em] text-mist-600">
         <span>{label}</span>
         <span className={cn("h-1.5 w-1.5", dot, "shadow-[0_0_8px_currentColor]")} />
       </div>
       <div className="hud-readout mt-2 text-2xl font-semibold text-mist-100">{value}</div>
-      {hint ? <div className="mt-1.5 truncate font-mono text-[10px] tracking-wide text-mist-600">{hint}</div> : null}
+      {hint ? <div className="mt-1.5 truncate font-mono text-[12px] tracking-wide text-mist-600">{hint}</div> : null}
       <div className="tick-bar mt-3" />
     </div>
   );
@@ -146,7 +146,7 @@ export function Stat({ label, value, hint, tone = "cyan" }: { label: string; val
 export function Empty({ title, description }: { title: string; description?: string }) {
   return (
     <div className="relative flex flex-col items-center justify-center gap-2 border border-dashed border-line-strong px-6 py-12 text-center">
-      <span className="font-mono text-[9px] uppercase tracking-[0.3em] text-cyber-400/40">no signal</span>
+      <span className="font-mono text-[11px] uppercase tracking-[0.3em] text-cyber-400/40">no signal</span>
       <p className="text-sm text-mist-300">{title}</p>
       {description ? <p className="max-w-md text-xs leading-relaxed text-mist-600">{description}</p> : null}
     </div>
@@ -155,7 +155,7 @@ export function Empty({ title, description }: { title: string; description?: str
 
 export function ErrorNote({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-start gap-2 border border-rose-400/40 bg-rose-400/[0.07] px-3 py-2 font-mono text-[11px] leading-relaxed text-rose-400 shadow-[inset_0_0_24px_rgba(192,57,43,0.08)]">
+    <div className="flex items-start gap-2 border border-rose-400/40 bg-rose-400/[0.07] px-3 py-2 font-mono text-[13px] leading-relaxed text-rose-400 shadow-[inset_0_0_24px_rgba(192,57,43,0.08)]">
       <span className="mt-1 h-1.5 w-1.5 shrink-0 bg-rose-400 shadow-[0_0_8px_rgba(192,57,43,0.9)]" />
       <span>{children}</span>
     </div>
@@ -210,11 +210,11 @@ export function Modal({
           <div>
             <p className="hud-kicker text-cyber-400/50">system dialog</p>
             <h3 className="mt-2 text-base font-semibold tracking-wide text-mist-100">{title}</h3>
-            {description ? <p className="mt-1 text-[11px] leading-5 text-mist-500">{description}</p> : null}
+            {description ? <p className="mt-1 text-[13px] leading-8 text-mist-500">{description}</p> : null}
           </div>
           <button
             onClick={onClose}
-            className="border border-line-strong px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-mist-500 transition-colors hover:border-rose-400/50 hover:text-rose-400"
+            className="border border-line-strong px-2.5 py-1 font-mono text-[12px] uppercase tracking-[0.16em] text-mist-500 transition-colors hover:border-rose-400/50 hover:text-rose-400"
           >
             esc
           </button>

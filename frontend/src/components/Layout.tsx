@@ -54,12 +54,12 @@ export function Layout() {
             <span className="absolute -bottom-1 -left-1 h-2 w-2 border-b border-l border-cyber-300" />
           </span>
           <span className="leading-tight">
-            <span className="block text-[13px] font-semibold tracking-[0.08em] text-mist-100">{BRAND.nameZh}</span>
-            <span className="mt-1 block font-mono text-[8px] uppercase tracking-[0.22em] text-cyber-400/45">{BRAND.nameEn}</span>
+            <span className="block text-[14px] font-semibold tracking-[0.08em] text-mist-100">{BRAND.nameZh}</span>
+            <span className="mt-1 block font-mono text-[10px] uppercase tracking-[0.22em] text-cyber-400/45">{BRAND.nameEn}</span>
           </span>
         </NavLink>
 
-        <div className="relative mt-5 flex items-center justify-between border-y border-line py-2 font-mono text-[9px] uppercase tracking-[0.2em] text-mist-600">
+        <div className="relative mt-5 flex items-center justify-between border-y border-line py-2 font-mono text-[11px] uppercase tracking-[0.2em] text-mist-600">
           <span>command node</span>
           <span className="flex items-center gap-1.5 text-jade-400">
             <span className="pulse-live h-1.5 w-1.5 rounded-full bg-jade-400" />
@@ -74,8 +74,8 @@ export function Layout() {
             return (
               <div key={section.group}>
                 <div className="flex items-center gap-2 px-2">
-                  <span className="font-mono text-[9px] uppercase tracking-[0.26em] text-cyber-400/35">0{sectionIndex + 1}</span>
-                  <p className="font-mono text-[9px] uppercase tracking-[0.26em] text-mist-600">{section.group}</p>
+                  <span className="font-mono text-[11px] uppercase tracking-[0.26em] text-cyber-400/35">0{sectionIndex + 1}</span>
+                  <p className="font-mono text-[11px] uppercase tracking-[0.26em] text-mist-600">{section.group}</p>
                   <span className="h-px flex-1 bg-gradient-to-r from-cyber-400/20 to-transparent" />
                 </div>
                 <div className="mt-2.5 flex flex-col gap-1">
@@ -95,12 +95,12 @@ export function Layout() {
                       {({ isActive }) => (
                         <>
                           <span className="flex items-center gap-3">
-                            <span className={cn("font-mono text-[9px]", isActive ? "text-cyber-400/80" : "text-mist-600")}>
+                            <span className={cn("font-mono text-[11px]", isActive ? "text-cyber-400/80" : "text-mist-600")}>
                               {String(index + 1).padStart(2, "0")}
                             </span>
-                            <span className="text-[13px] tracking-[0.04em]">{item.label}</span>
+                            <span className="text-[14px] tracking-[0.04em]">{item.label}</span>
                           </span>
-                          <span className="font-mono text-[8px] tracking-[0.18em] text-mist-600 group-hover:text-cyber-400/50">{item.code}</span>
+                          <span className="font-mono text-[10px] tracking-[0.18em] text-mist-600 group-hover:text-cyber-400/50">{item.code}</span>
                           {isActive ? <span className="absolute -left-px top-1/2 h-5 w-px -translate-y-1/2 bg-cyber-300 shadow-[0_0_10px_rgba(176,37,54,0.45)]" /> : null}
                         </>
                       )}
@@ -115,17 +115,17 @@ export function Layout() {
         <div className="relative mt-6 border border-line bg-[#101013] px-3 py-3">
           <div className="flex items-center justify-between">
             <span className="hud-kicker text-cyber-400/40">operator</span>
-            <span className="border border-cyber-400/30 bg-cyber-500/10 px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.18em] text-cyber-300">
+            <span className="border border-cyber-400/30 bg-cyber-500/10 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.18em] text-cyber-300">
               {user?.role.toUpperCase()}
             </span>
           </div>
-          <p className="mt-2 text-[13px] font-medium text-mist-100">{user?.displayName || user?.username}</p>
-          <p className="mt-0.5 font-mono text-[10px] text-mist-500">
+          <p className="mt-2 text-[14px] font-medium text-mist-100">{user?.displayName || user?.username}</p>
+          <p className="mt-0.5 font-mono text-[12px] text-mist-500">
             {user?.roleLabel} / {user?.username}
           </p>
-          <p className="mt-2 line-clamp-2 text-[10px] leading-5 text-mist-600">{user ? ROLE_DUTIES[user.role] : ""}</p>
+          <p className="mt-2 line-clamp-2 text-[12px] leading-8 text-mist-600">{user ? ROLE_DUTIES[user.role] : ""}</p>
           <button
-            className="mt-3 w-full border border-line-strong px-2 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-mist-400 transition-colors hover:border-rose-400/50 hover:text-rose-400"
+            className="mt-3 w-full border border-line-strong px-2 py-1.5 font-mono text-[12px] uppercase tracking-[0.14em] text-mist-400 transition-colors hover:border-rose-400/50 hover:text-rose-400"
             onClick={async () => {
               await logout();
               navigate("/login");
@@ -135,7 +135,7 @@ export function Layout() {
           </button>
         </div>
 
-        <div className="relative mt-4 flex items-center justify-between px-1 font-mono text-[9px] tracking-wide text-mist-600">
+        <div className="relative mt-4 flex items-center justify-between px-1 font-mono text-[11px] tracking-wide text-mist-600">
           <span>{PLATFORM_VERSION}</span>
           <span className={cn("flex items-center gap-1.5", mode === "mock" ? "text-amber-400" : "text-jade-400")}>
             <span className={cn("h-1.5 w-1.5", mode === "mock" ? "bg-amber-400" : "bg-jade-400")} />
@@ -147,12 +147,12 @@ export function Layout() {
       <div className="relative flex min-w-0 flex-1 flex-col">
         <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-line bg-[#08080a]/92 px-4 py-2.5 backdrop-blur-xl lg:px-7">
           <div className="flex items-center gap-3 lg:hidden">
-            <span className="grid h-8 w-8 place-items-center border border-cyber-400/40 bg-cyber-500/10 font-mono text-[10px] font-bold text-cyber-300">
+            <span className="grid h-8 w-8 place-items-center border border-cyber-400/40 bg-cyber-500/10 font-mono text-[12px] font-bold text-cyber-300">
               HY
             </span>
             <span className="text-sm font-semibold text-mist-100">{BRAND.shortZh}</span>
           </div>
-          <div className="hidden items-center gap-3 font-mono text-[10px] uppercase tracking-[0.24em] text-mist-600 lg:flex">
+          <div className="hidden items-center gap-3 font-mono text-[12px] uppercase tracking-[0.24em] text-mist-600 lg:flex">
             <span className="text-cyber-400/60">{BRAND.shortEn}</span>
             <span className="text-cyber-400/25">//</span>
             <span>authorized range only</span>
@@ -160,23 +160,23 @@ export function Layout() {
             <span className="text-jade-400/70">all sessions audited</span>
           </div>
           <div className="flex items-center gap-3">
-            <div className="hidden items-center gap-2 border-r border-line pr-3 font-mono text-[10px] text-mist-500 sm:flex">
+            <div className="hidden items-center gap-2 border-r border-line pr-3 font-mono text-[12px] text-mist-500 sm:flex">
               <span className="text-cyber-400/40">CST</span>
-              <span className="hud-readout text-[13px] text-mist-200">{clock}</span>
+              <span className="hud-readout text-[14px] text-mist-200">{clock}</span>
             </div>
             {mode === "mock" ? (
-              <span className="border border-amber-400/40 bg-amber-400/10 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.18em] text-amber-400">
+              <span className="border border-amber-400/40 bg-amber-400/10 px-2 py-1 font-mono text-[11px] uppercase tracking-[0.18em] text-amber-400">
                 mock
               </span>
             ) : null}
             <NavLink
               to="/"
-              className="border border-line-strong px-2.5 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-mist-500 transition-colors hover:border-line-strong hover:text-cyber-300"
+              className="border border-line-strong px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.16em] text-mist-500 transition-colors hover:border-line-strong hover:text-cyber-300"
             >
               门户
             </NavLink>
             <button
-              className="border border-line-strong px-2.5 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-mist-500 transition-colors hover:border-rose-400/40 hover:text-rose-400 lg:hidden"
+              className="border border-line-strong px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.16em] text-mist-500 transition-colors hover:border-rose-400/40 hover:text-rose-400 lg:hidden"
               onClick={async () => {
                 await logout();
                 navigate("/login");
@@ -209,7 +209,7 @@ export function Layout() {
                 to={item.to}
                 className={({ isActive }) =>
                   cn(
-                    "shrink-0 border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors",
+                    "shrink-0 border px-3 py-1.5 font-mono text-[12px] uppercase tracking-[0.12em] transition-colors",
                     isActive
                       ? "border-cyber-400/30 bg-cyber-500/10 text-cyber-300"
                       : "border-transparent text-mist-500 hover:text-mist-100",

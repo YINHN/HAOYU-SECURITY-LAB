@@ -56,21 +56,21 @@ export function DomainMatrix({ values, mode = "density", active, onSelect, compa
               )}
             />
             <div className="flex items-baseline justify-between gap-2">
-              <span className="font-mono text-[11px] tracking-[0.12em] text-cyber-300/90">{domain.code}</span>
+              <span className="font-mono text-[13px] tracking-[0.12em] text-cyber-300/90">{domain.code}</span>
               {mode === "coverage" ? (
-                <span className={cn("font-mono text-[9px] uppercase tracking-wide", tone.text)}>{tone.label}</span>
+                <span className={cn("font-mono text-[11px] uppercase tracking-wide", tone.text)}>{tone.label}</span>
               ) : (
                 <span className="hud-readout text-lg font-semibold text-mist-100">{value}</span>
               )}
             </div>
-            <p className="mt-1 truncate text-[10px] tracking-wide text-mist-400">{domain.short}</p>
+            <p className="mt-1 truncate text-[12px] tracking-wide text-mist-400">{domain.short}</p>
             <div className="mt-2.5 h-[3px] overflow-hidden bg-[#1a1a1e]">
               <div
                 className={cn("h-full transition-[width] duration-700", mode === "coverage" ? tone.bar : "bg-mist-500/45")}
                 style={{ width: `${mode === "coverage" ? (value / max) * 100 : ratio * 100}%` }}
               />
             </div>
-            <div className="mt-2 flex items-center justify-between font-mono text-[8px] text-mist-600">
+            <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-mist-600">
               <span>{mode === "coverage" ? `COVER ${value}/2` : `SCN ${String(value).padStart(2, "0")}`}</span>
               <span className={selected ? "text-cyber-300" : "text-mist-600/60"}>{selected ? "LOCKED" : "FILTER"}</span>
             </div>

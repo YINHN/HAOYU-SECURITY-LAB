@@ -71,10 +71,10 @@ export default function AuditPage() {
   const pageCount = Math.max(1, Math.ceil(total / 20));
 
   return (
-    <div className="space-y-6">
+    <div className="page-enter stagger space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-mist-600">read-only audit trail</p>
+          <p className="font-mono text-[13px] uppercase tracking-[0.3em] text-mist-600">read-only audit trail</p>
           <h1 className="mt-2 text-2xl font-semibold text-mist-100">审计日志</h1>
           <p className="mt-1 text-xs text-mist-500">
             仅追加写入，哈希链逐条串联；任何角色（含靶场管理员）均只读，无修改与删除接口。
@@ -130,7 +130,7 @@ export default function AuditPage() {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-line text-[11px] uppercase tracking-widest text-mist-600">
+              <tr className="border-b border-line text-[13px] uppercase tracking-widest text-mist-600">
                 <th className="px-4 py-3 font-normal">seq</th>
                 <th className="px-4 py-3 font-normal">时间</th>
                 <th className="px-4 py-3 font-normal">主体</th>
@@ -159,7 +159,7 @@ export default function AuditPage() {
                     <Badge tone={log.result === "success" ? "jade" : log.result === "denied" ? "amber" : "rose"}>{log.result}</Badge>
                   </td>
                   <td className="px-4 py-3 font-mono text-mist-500">{log.clientIp || "—"}</td>
-                  <td className="px-4 py-3 font-mono text-[10px] text-mist-600" title={log.hash}>
+                  <td className="px-4 py-3 font-mono text-[12px] text-mist-600" title={log.hash}>
                     {log.hash.slice(0, 10)}…
                   </td>
                 </tr>

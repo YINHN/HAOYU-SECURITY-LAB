@@ -56,22 +56,22 @@ function Forbidden() {
         <p className="hud-kicker text-rose-400/60">access denied / 403</p>
         <p className="hud-readout mt-3 text-[clamp(3.5rem,9vw,6rem)] font-bold leading-none text-rose-400/80">403</p>
         <h1 className="mt-4 text-2xl font-semibold tracking-wide text-mist-100">当前角色无权访问该页面</h1>
-        <p className="mx-auto mt-3 max-w-lg text-[12px] leading-7 text-mist-500">
+        <p className="mx-auto mt-3 max-w-lg text-[13px] leading-8 text-mist-500">
           {user ? `${user.displayName}（${user.roleLabel}）的路由与菜单由权限点驱动。` : "请先登录。"}
           如需调整职责，请联系演练负责人与靶场管理员，权限变更会写入审计。
         </p>
         <div className="mt-7 flex justify-center gap-3">
           <Link
             to={landing}
-            className="border border-cyber-400/45 bg-cyber-500/10 px-5 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-cyber-300 transition-colors hover:border-cyber-400 hover:bg-cyber-500/20 hover:text-mist-100"
+            className="border border-cyber-400/45 bg-cyber-500/10 px-5 py-2.5 font-mono text-[12px] uppercase tracking-[0.14em] text-cyber-300 transition-colors hover:border-cyber-400 hover:bg-cyber-500/20 hover:text-mist-100"
           >
             返回我的工作区
           </Link>
-          <Link to="/" className="border border-line-strong px-5 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-mist-400 transition-colors hover:border-line-strong hover:text-cyber-300">
+          <Link to="/" className="border border-line-strong px-5 py-2.5 font-mono text-[12px] uppercase tracking-[0.14em] text-mist-400 transition-colors hover:border-line-strong hover:text-cyber-300">
             返回门户
           </Link>
         </div>
-        <p className="mt-10 font-mono text-[9px] uppercase tracking-[0.26em] text-mist-600">
+        <p className="mt-10 font-mono text-[11px] uppercase tracking-[0.26em] text-mist-600">
           {BRAND.shortEn} / role-based access control / attempt recorded
         </p>
       </div>
