@@ -223,7 +223,7 @@ export default function UsersPage() {
         <div className="border border-jade-400/30 bg-jade-400/10 px-3 py-2 text-[13px] text-jade-400">{notice}</div>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="账户总数" value={counts.total} hint="全部角色" />
         <Stat label="启用中" value={counts.active} hint="可正常登录" tone="jade" />
         <Stat label="已禁用" value={counts.disabled} hint="登录会被拒绝" tone="rose" />

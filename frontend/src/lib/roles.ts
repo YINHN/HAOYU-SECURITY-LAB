@@ -36,6 +36,7 @@ export const ROLE_GRANTS: Record<Role, string[]> = {
     "scene:publish",
     "authz:read",
     "exercise:read",
+    "instance:create",
     "instance:manage:all",
     "terminal:attach",
     "score:read:all",
@@ -60,7 +61,7 @@ export const ROLE_DUTIES: Record<Role, string> = {
   trainee: "开局、作业、提交关卡与报告；仅能访问自己的实例与评分。",
   commander: "创建与签署授权书、开局指挥、复核报告与封存评分。",
   auditor: "只读审计日志与评分明细，校验哈希链完整性。",
-  admin: "场景包上传、灰度与上架，平台运行维护；不参与授权与指挥。",
+  admin: "场景包上传、灰度与上架，平台运行维护；可在管理端直接开局、停止与销毁实例，不参与授权与指挥。",
   observer: "只读查看态势大屏、公开目录与聚合指标。",
 };
 

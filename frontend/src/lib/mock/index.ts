@@ -342,6 +342,79 @@ const publicSceneList = () => {
 };
 
 route("GET", /^\/api\/v1\/public\/portal$/, () => MOCK_PORTAL);
+
+// 版本记录：按场景当前状态推导 live / deprecated / 待上架三条记录，供靶场管理与工作室演示生命周期。
+function shiftSemver(semver: string, delta: number): string {
+  const [major, minor, patch] = semver.split(".").map((part) => Number(part) || 0);
+  if (delta === 0) return `${major}.${minor}.${patch}`;
+  if (delta > 0) return `${major}.${minor}.${patch + delta}`;
+  if (patch > 0) return `${major}.${minor}.${patch - 1}`;
+  if (minor > 0) return `${major}.${minor - 1}.0`;
+  return `${Math.max(0, major - 1)}.0.0`;
+}
+
+function mockVersions(scene: SceneRow) {
+  const current = scene.liveSemver ?? scene.graySemver ?? "1.0.0";
+  const uploadedAt = new Date(Date.now() - 8 * 24 * 3600_000).toISOString();
+  const list: Array<{
+    id: string;
+    semver: string;
+    state: string;
+    grayPercent: number;
+    sha256: string;
+    size: number;
+    uploadedAt: string;
+    publishedAt?: string | null;
+  }> = [];
+
+  if (scene.liveSemver) {
+    list.push({
+      id: `${scene.key}-${scene.liveSemver}`,
+      semver: scene.liveSemver,
+      state: "published",
+      grayPercent: 0,
+      sha256: "9f2c5ab41d7a8e6c0b31fe94a5d2c7b8e6f01a3d5c9b2e4f7a8d0c1b3e5f7a9d",
+      size: 184_320,
+      uploadedAt,
+      publishedAt: new Date(Date.now() - 5 * 24 * 3600_000).toISOString(),
+    });
+    list.push({
+      id: `${scene.key}-${shiftSemver(scene.liveSemver, -1)}`,
+      semver: shiftSemver(scene.liveSemver, -1),
+      state: "deprecated",
+      grayPercent: 0,
+      sha256: "4a1c9e7b3d5f0a2c8e6b4d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c7e9b0d2f4a6c",
+      size: 176_128,
+      uploadedAt: new Date(Date.now() - 30 * 24 * 3600_000).toISOString(),
+      publishedAt: new Date(Date.now() - 26 * 24 * 3600_000).toISOString(),
+    });
+  }
+
+  if (scene.graySemver) {
+    list.unshift({
+      id: `${scene.key}-${scene.graySemver}-gray`,
+      semver: scene.graySemver,
+      state: "gray",
+      grayPercent: scene.grayPercent ?? 20,
+      sha256: "3b7d1f0a9c2e4b6d8f0a1c3e5b7d9f1a2c4e6b8d0f2a4c6e8b0d1f3a5c7e9b0d",
+      size: 188_416,
+      uploadedAt: new Date(Date.now() - 2 * 24 * 3600_000).toISOString(),
+    });
+  }
+
+  list.push({
+    id: `${scene.key}-${shiftSemver(current, 1)}`,
+    semver: shiftSemver(current, 1),
+    state: "uploaded",
+    grayPercent: 0,
+    sha256: "7c4a2e8b1d3f5a9c0e6b4d2f8a1c3e5b7d9f1a3c5e7b9d0f2a4c6e8b1d3f5a9d",
+    size: 192_512,
+    uploadedAt: new Date(Date.now() - 6 * 3600_000).toISOString(),
+  });
+
+  return list;
+}
+
 route("GET", /^\/api\/v1\/public\/scenes$/, () => publicSceneList());
 route("GET", /^\/api\/v1\/public\/stats$/, () => ({
   publishedScenes: MOCK_SCENES.filter((item) => item.status === "published").length,
@@ -491,7 +564,7 @@ route("POST", /^\/api\/v1\/scenes\/versions\/([^/]+)\/(trial|gray|publish|deprec
   const segments = path.split("/");
   const versionId = segments[5];
   const action = segments[6];
-  const stateMap: Record<string, string> = { trial: "trial", gray: "gray", publish: "published", deprecate: "deprecated" };
+  const stateMap: Record<string, string> = { trial: "trial", gray: "gray", publish: "published", deprecate: "deprecated", rollback: "published" };
   return { versionId, state: stateMap[action] ?? "uploaded", grayPercent: action === "gray" ? 20 : 0, registryScenes: MOCK_SCENES.length };
 });
 
@@ -518,18 +591,7 @@ route("GET", /^\/api\/v1\/scenes\/([^/]+)$/, ({ path }) => {
       updatedAt: scene.updatedAt,
     },
     manifest: scene.manifest,
-    versions: [
-      {
-        id: `${scene.key}-v${scene.liveSemver ?? scene.graySemver ?? "1.0.0"}`,
-        semver: scene.liveSemver ?? scene.graySemver ?? "1.0.0",
-        state: scene.status,
-        grayPercent: scene.grayPercent ?? 0,
-        sha256: "9f2c5ab41d7a8e6c0b31fe94a5d2c7b8e6f01a3d5c9b2e4f7a8d0c1b3e5f7a9d",
-        size: 184_320,
-        uploadedAt: new Date(Date.now() - 6 * 24 * 3600_000).toISOString(),
-        publishedAt: new Date(Date.now() - 5 * 24 * 3600_000).toISOString(),
-      },
-    ],
+    versions: mockVersions(scene),
   };
 });
 

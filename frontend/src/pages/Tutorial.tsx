@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { BRAND, PLATFORM_VERSION } from "../lib/brand";
 import { DOMAINS } from "../lib/domains";
 import { DEPTH_DETAILS, SCENE_TYPES, TUTORIAL_STEPS, markGuideSeen, type TutorialStep } from "../lib/portalContent";
-import { Badge, cn, DataTicker } from "../components/ui";
+import { Badge, BrandMark, cn, DataTicker } from "../components/ui";
 
 const STEP_KEY = "hysl.tutorial.step.v1";
 
@@ -305,6 +305,7 @@ export default function TutorialPage() {
               ← 返回门户
             </Link>
             <span className="h-4 w-px bg-line-strong" />
+            <BrandMark size="xs" />
             <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-cyber-400/60">academy / 新手教程</span>
           </div>
           <div className="flex items-center gap-3">

@@ -27,7 +27,10 @@ const navigation = [
   {
     group: "SYSTEM",
     label: "系统管理",
-    items: [{ to: "/users", label: "用户管理", code: "USERS", permission: "user:manage" }],
+    items: [
+      { to: "/range", label: "靶场管理", code: "RANGE", permission: "scene:publish" },
+      { to: "/users", label: "用户管理", code: "USERS", permission: "user:manage" },
+    ],
   },
 ];
 
