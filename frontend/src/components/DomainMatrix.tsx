@@ -45,7 +45,6 @@ export function DomainMatrix({ values, mode = "density", active, onSelect, compa
             className={cn(
               "group relative overflow-hidden border bg-[#101013]/80 px-3 py-2.5 text-left transition-all duration-300",
               mode === "coverage" ? tone.border : selected ? "border-line-strong bg-cyber-500/[0.07]" : "border-line hover:border-line-strong hover:bg-[#17171b]",
-              selected && "shadow-[0_0_26px_-12px_rgba(176,37,54,0.4)]",
               onSelect ? "cursor-pointer" : "cursor-default",
             )}
             style={{ clipPath: "polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%)" }}
@@ -67,7 +66,7 @@ export function DomainMatrix({ values, mode = "density", active, onSelect, compa
             <p className="mt-1 truncate text-[10px] tracking-wide text-mist-400">{domain.short}</p>
             <div className="mt-2.5 h-[3px] overflow-hidden bg-[#1a1a1e]">
               <div
-                className={cn("h-full transition-[width] duration-700", mode === "coverage" ? tone.bar : "bg-cyber-400/80 shadow-[0_0_10px_rgba(176,37,54,0.4)]")}
+                className={cn("h-full transition-[width] duration-700", mode === "coverage" ? tone.bar : "bg-mist-500/45")}
                 style={{ width: `${mode === "coverage" ? (value / max) * 100 : ratio * 100}%` }}
               />
             </div>

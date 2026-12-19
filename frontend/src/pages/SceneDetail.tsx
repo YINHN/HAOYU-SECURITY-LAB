@@ -265,7 +265,7 @@ export default function SceneDetailPage() {
                   {stages.map((stage, index) => (
                     <li key={`${stage.stage}-${index}`} className="relative flex gap-3 pb-4 last:pb-0">
                       {index < stages.length - 1 ? <span className="absolute left-[11px] top-6 h-full w-px bg-gradient-to-b from-cyber-400/35 to-line-strong" /> : null}
-                      <span className="relative z-10 grid h-6 w-6 shrink-0 place-items-center border border-line-strong bg-[#0e0e11] font-mono text-[9px] text-cyber-300 shadow-[0_0_14px_-4px_rgba(176,37,54,0.38)]">
+                      <span className="relative z-10 grid h-6 w-6 shrink-0 place-items-center border border-line-strong bg-[#0e0e11] font-mono text-[9px] text-cyber-300">
                         {index + 1}
                       </span>
                       <div className="min-w-0">
@@ -323,7 +323,7 @@ export default function SceneDetailPage() {
             <PanelHeader title="知识域与深度" code="PROFILE" description="场景在 K1–K10 与 L1–L4 中的定位。" />
             <div className="space-y-3 p-5">
               <div className="relative overflow-hidden border border-line-strong bg-cyber-500/[0.05] px-4 py-3">
-                <span className="absolute right-0 top-0 h-16 w-16 bg-[radial-gradient(circle_at_top_right,rgba(176,37,54,0.18),transparent_70%)]" />
+                <span className="absolute right-0 top-0 h-16 w-16 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.06),transparent_70%)]" />
                 <div className="flex items-center justify-between">
                   <span className="hud-readout text-xl text-cyber-300">{domain.code}</span>
                   <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-mist-400">{depth.label}</span>

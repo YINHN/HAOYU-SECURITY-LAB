@@ -397,7 +397,7 @@ export default function ReviewPage() {
                   }}
                   className={cn(
                     "flex w-full items-center gap-3 border px-2.5 py-1.5 text-left transition-colors",
-                    index === cursor ? "border-cyber-400/40 bg-cyber-500/[0.08]" : "border-transparent hover:bg-ink-800/60",
+                    index === cursor ? "border-line-strong bg-cyber-500/[0.08]" : "border-transparent hover:bg-ink-800/60",
                   )}
                 >
                   <span className="w-14 shrink-0 font-mono text-[8px] text-mist-600">{formatDateTime(event.occurredAt).slice(11)}</span>

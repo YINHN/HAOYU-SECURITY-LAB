@@ -234,7 +234,7 @@ export default function ScreenPage() {
                     <p className="mt-3 max-w-[10rem] text-xs leading-5 text-mist-300">{stage}</p>
                     <p className="hud-readout mt-1 text-2xl text-cyber-300">{value}</p>
                     <div className="mt-2 h-[3px] w-20 bg-[#1a1a1e]">
-                      <div className="h-full bg-cyber-400/60" style={{ width: `${(value / maxChain) * 100}%` }} />
+                      <div className="h-full bg-mist-500/45" style={{ width: `${(value / maxChain) * 100}%` }} />
                     </div>
                   </div>
                 </div>
@@ -274,7 +274,7 @@ export default function ScreenPage() {
               </div>
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-px border border-line bg-cyber-400/10">
+            <div className="mt-5 grid grid-cols-2 gap-px border border-line bg-line">
               {[
                 ["演练窗口", `${overview?.activeExercises ?? 0} ACTIVE`],
                 ["审计事件", `${overview?.auditEventsLast24h ?? 0} / 24H`],
@@ -311,7 +311,7 @@ export default function ScreenPage() {
                     <p className="truncate font-mono text-[10px] text-mist-600">{item.sceneKey} · {item.depth}</p>
                     <div className="mt-2 h-2 bg-[#1a1a1e]">
                       <div
-                        className={cn("h-full", index === 0 ? "bg-cyber-400/85" : "bg-mist-600/45")}
+                        className={cn("h-full", index === 0 ? "bg-mist-300/60" : "bg-mist-600/45")}
                         style={{ width: `${(item.total / maxScore) * 100}%` }}
                       />
                     </div>
@@ -336,7 +336,7 @@ export default function ScreenPage() {
                   <span className="w-8 shrink-0 font-mono text-xs text-cyber-300/80">{domain.code}</span>
                   <span className="w-20 shrink-0 truncate text-[10px] text-mist-500">{domain.short}</span>
                   <div className="h-1.5 min-w-0 flex-1 bg-[#1a1a1e]">
-                    <div className="h-full bg-cyber-400/45" style={{ width: `${(domain.value / maxDomain) * 100}%` }} />
+                    <div className="h-full bg-mist-500/45" style={{ width: `${(domain.value / maxDomain) * 100}%` }} />
                   </div>
                   <span className="w-5 shrink-0 text-right font-mono text-[11px] text-mist-300">{domain.value}</span>
                 </div>

@@ -87,7 +87,7 @@ export function Layout() {
                         cn(
                           "group relative flex items-center justify-between border border-transparent px-3 py-2.5 transition-all",
                           isActive
-                            ? "border-line-strong bg-cyber-500/[0.08] text-cyber-300 shadow-[inset_2px_0_0_0_var(--color-cyber-400),0_0_26px_-16px_rgba(176,37,54,0.4)]"
+                            ? "border-line-strong bg-cyber-500/[0.08] text-cyber-300 shadow-[inset_2px_0_0_0_var(--color-cyber-400)]"
                             : "text-mist-300 hover:border-line-strong hover:bg-ink-900/70 hover:text-mist-100",
                         )
                       }

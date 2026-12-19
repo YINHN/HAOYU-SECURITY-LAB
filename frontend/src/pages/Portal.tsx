@@ -239,7 +239,7 @@ export default function PortalPage() {
             </a>
           </div>
 
-          <dl className="mt-10 grid max-w-xl grid-cols-3 gap-px border border-line bg-cyber-400/10">
+          <dl className="mt-10 grid max-w-xl grid-cols-3 gap-px border border-line bg-line">
             {[
               { label: "已上架场景", value: stats?.publishedScenes ?? scenes?.total ?? "—", unit: "SCN" },
               { label: "运行中实例", value: stats?.runningInstances ?? "—", unit: "RUN" },
@@ -307,7 +307,7 @@ export default function PortalPage() {
                     {Array.from({ length: 8 }).map((_, tick) => (
                       <span
                         key={tick}
-                        className={cn("h-2 w-1", tick < (index < 2 ? 8 : 4) ? "bg-cyber-400/70" : "bg-line-strong")}
+                        className={cn("h-2 w-1", tick < (index < 2 ? 8 : 4) ? "bg-mist-300/60" : "bg-line-strong")}
                       />
                     ))}
                   </div>
@@ -315,7 +315,7 @@ export default function PortalPage() {
               ))}
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-px border border-line bg-cyber-400/10">
+            <div className="mt-4 grid grid-cols-3 gap-px border border-line bg-line">
               {[
                 { label: "知识域", value: "K1–K10" },
                 { label: "深度", value: "L1–L4" },

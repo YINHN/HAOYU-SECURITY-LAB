@@ -413,7 +413,7 @@ export default function WorkbenchPage() {
                 return (
                   <li key={`${stage.stage}-${index}`} className="relative flex gap-3 pb-4 last:pb-0">
                     {index < (manifest?.attackPath.length ?? 0) - 1 ? (
-                      <span className={cn("absolute left-[13px] top-7 h-full w-px", state === "done" ? "bg-cyber-400/60 shadow-[0_0_8px_rgba(176,37,54,0.5)]" : "bg-line-strong")} />
+                      <span className={cn("absolute left-[13px] top-7 h-full w-px", state === "done" ? "bg-cyber-400/60" : "bg-line-strong")} />
                     ) : null}
                     <span
                       className={cn(
