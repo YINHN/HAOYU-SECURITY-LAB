@@ -195,6 +195,19 @@ export default function PortalPage() {
   const [openStep, setOpenStep] = useState<string>(WORKFLOW_STEPS[0].key);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [showBackTop, setShowBackTop] = useState(false);
+
+  // 滚动超过一屏后才显示返回顶部按钮，回到顶部后自动隐藏。
+  useEffect(() => {
+    const onScroll = () => setShowBackTop(window.scrollY > window.innerHeight);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
 
   useEffect(() => {
     api.get<PortalContent>("/api/v1/public/portal").then(setPortal).catch(() => undefined);
@@ -955,7 +968,7 @@ export default function PortalPage() {
         </div>
       </section>
 
-      <footer className="relative z-10 border-t border-line px-5 py-8 lg:px-8">
+      <footer className="relative z-10 border-t border-line px-5 pb-24 pt-8 lg:px-8 sm:pb-8">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-sm tracking-wide text-mist-300">{BRAND.nameZh} · {BRAND.nameEn}</p>
@@ -974,6 +987,24 @@ export default function PortalPage() {
           </div>
         </div>
       </footer>
+
+      {/* 返回顶部：挂到 body 避免门户入场动画覆盖透明度；移动端让出安全区，页脚已预留底部空间 */}
+      {createPortal(
+        <button
+          type="button"
+          aria-label="返回顶部"
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          className={cn(
+            "fixed right-4 z-40 flex h-10 items-center gap-1.5 border border-line-strong bg-[#0b0b0d]/90 px-3 font-mono text-[11px] uppercase tracking-[0.12em] text-mist-300 shadow-[0_6px_24px_rgba(0,0,0,0.38)] backdrop-blur transition-all duration-300 hover:border-cyber-400/60 hover:text-cyber-300 sm:right-6 sm:bottom-8",
+            "bottom-[calc(1rem+env(safe-area-inset-bottom))]",
+            showBackTop ? "pointer-events-auto translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0",
+          )}
+        >
+          <span aria-hidden="true">↑</span>
+          顶部
+        </button>,
+        document.body,
+      )}
 
       {guideOpen
         ? createPortal(
