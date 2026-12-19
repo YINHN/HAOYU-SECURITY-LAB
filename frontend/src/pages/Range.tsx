@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Badge, Button, Empty, Field, Input, Modal, Panel, PanelHeader, Select, Stat, StatusDot, cn } from "../components/ui";
 import { SceneUpload } from "../components/SceneUpload";
+import { TargetImagesPanel } from "../components/TargetImagesPanel";
 import { api, errorMessage } from "../lib/api";
 import { useToast } from "../lib/toast";
 import { exerciseStatusLabels, formatDateTime, instanceStatusLabels, sceneStatusLabels, statusTone } from "../lib/format";
-import type { Exercise, Instance, SceneDetail, SceneImages, SceneRow } from "../lib/types";
+import type { Exercise, Instance, SceneDetail, SceneRow, TargetImage } from "../lib/types";
 
 type VersionRow = {
   id: string;
@@ -44,32 +46,20 @@ const tabLabels = [
   { key: "instances" as const, label: "实例", code: "INSTANCES" },
 ];
 
-const imageStateTone: Record<string, "jade" | "cyan" | "amber" | "rose" | "neutral"> = {
-  ready: "jade",
-  building: "cyan",
-  missing: "rose",
-  error: "amber",
-};
-
-const imageStateLabels: Record<string, string> = {
-  ready: "已就绪",
-  building: "构建中",
-  missing: "未就绪",
-  error: "异常",
-};
-
 export default function RangePage() {
-  const [tab, setTab] = useState<"scenes" | "targets" | "instances">("scenes");
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState<"scenes" | "targets" | "instances">(() => {
+    const requested = searchParams.get("tab");
+    return requested === "targets" || requested === "instances" ? requested : "scenes";
+  });
   const [scenes, setScenes] = useState<SceneRow[]>([]);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [instances, setInstances] = useState<Instance[]>([]);
   const [selectedKey, setSelectedKey] = useState("");
   const [detail, setDetail] = useState<SceneDetail | null>(null);
   const [versions, setVersions] = useState<VersionRow[]>([]);
-  const [selectedVersionId, setSelectedVersionId] = useState("");
-  const [images, setImages] = useState<SceneImages | null>(null);
-  const [targetsLoading, setTargetsLoading] = useState(false);
-  const [targetsError, setTargetsError] = useState<string | null>(null);
+  const [targetImages, setTargetImages] = useState<TargetImage[]>([]);
+  const [targetFocusScene, setTargetFocusScene] = useState(searchParams.get("scene") ?? "");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const toast = useToast();
@@ -123,46 +113,45 @@ export default function RangePage() {
     try {
       const data = await api.get<SceneDetail>(`/api/v1/scenes/${encodeURIComponent(key)}`);
       setDetail(data);
-      const list = (data.versions ?? []) as VersionRow[];
-      setVersions(list);
-      setSelectedVersionId((current) => {
-        if (current && list.some((version) => version.id === current)) return current;
-        return (list.find((version) => version.state === "published") ?? list.find((version) => version.state === "gray") ?? list[0])?.id ?? "";
-      });
-      setImages(null);
+      setVersions((data.versions ?? []) as VersionRow[]);
     } catch (loadError) {
       setError(errorMessage(loadError));
     }
   }, []);
 
-  // 镜像构建状态来自版本级接口；按当前选择的版本查询靶标镜像。
-  const loadImages = useCallback(async (versionId: string) => {
-    setTargetsLoading(true);
-    setTargetsError(null);
+  // 靶标镜像概览：供场景列表与开局入口提示缺失镜像；镜像页变更后同步刷新。
+  const loadTargetImages = useCallback(async () => {
     try {
-      const data = await api.get<SceneImages>(`/api/v1/scenes/versions/${encodeURIComponent(versionId)}/images`);
-      setImages(data);
-    } catch (loadError) {
-      setImages(null);
-      setTargetsError(errorMessage(loadError));
-    } finally {
-      setTargetsLoading(false);
+      const data = await api.get<{ images: TargetImage[] }>("/api/v1/target-images");
+      setTargetImages(data.images ?? []);
+    } catch {
+      setTargetImages([]);
     }
   }, []);
 
-  useEffect(() => {
-    if (tab === "targets" && selectedVersionId) loadImages(selectedVersionId);
-  }, [tab, selectedVersionId, loadImages]);
+  const handleImagesChange = useCallback((list: TargetImage[]) => setTargetImages(list), []);
 
   useEffect(() => {
     loadScenes();
     loadInstances();
     loadExercises();
-  }, [loadScenes, loadInstances, loadExercises]);
+    loadTargetImages();
+  }, [loadScenes, loadInstances, loadExercises, loadTargetImages]);
 
   useEffect(() => {
     if (selectedKey) loadDetail(selectedKey);
   }, [selectedKey, loadDetail]);
+
+  // 深链 ?tab=targets&scene=<key>：从场景/开局提示一键跳到镜像页并定位场景。
+  useEffect(() => {
+    const requestedTab = searchParams.get("tab");
+    if (requestedTab === "scenes" || requestedTab === "targets" || requestedTab === "instances") setTab(requestedTab);
+    const requestedScene = searchParams.get("scene");
+    if (requestedScene) {
+      setSelectedKey(requestedScene);
+      setTargetFocusScene(requestedScene);
+    }
+  }, [searchParams]);
 
   // 全局提示固定顶部居中，避免长页面把错误提示留在首屏之外。
   useEffect(() => {
@@ -181,7 +170,22 @@ export default function RangePage() {
   const manifest = detail?.manifest ?? scene?.manifest ?? null;
   const targets = manifest?.targets ?? [];
   const objectives = manifest?.objectives ?? [];
-  const sceneLaunchable = Boolean(scene && targets.length > 0 && ["published", "gray"].includes(scene.status));
+  // 靶标镜像按场景汇总：缺失/失败会阻断开局，构建中提示等待。
+  const imageIssues = useMemo(() => {
+    const map = new Map<string, { ready: number; missing: number; building: number; failed: number }>();
+    targetImages.forEach((image) => {
+      const row = map.get(image.sceneKey) ?? { ready: 0, missing: 0, building: 0, failed: 0 };
+      row[image.status] += 1;
+      map.set(image.sceneKey, row);
+    });
+    return map;
+  }, [targetImages]);
+  const sceneIssues = scene ? imageIssues.get(scene.key) : undefined;
+  const sceneImagesReady = !sceneIssues || (sceneIssues.missing === 0 && sceneIssues.failed === 0 && sceneIssues.building === 0);
+  const sceneLaunchable = Boolean(
+    scene && targets.length > 0 && ["published", "gray"].includes(scene.status) && sceneImagesReady,
+  );
+  const launchIssues = launchScene ? imageIssues.get(launchScene) : undefined;
 
   const stats = useMemo(
     () => ({
@@ -381,27 +385,32 @@ export default function RangePage() {
           <Panel>
             <PanelHeader title="场景注册表" description="选择场景查看版本与校验结果；状态来自场景注册表。" />
             <div className="max-h-[560px] divide-y divide-line overflow-y-auto">
-              {scenes.map((item) => (
-                <button
-                  key={item.key}
-                  onClick={() => setSelectedKey(item.key)}
-                  className={cn(
-                    "flex w-full flex-col gap-2 px-5 py-4 text-left transition-colors",
-                    selectedKey === item.key ? "bg-cyber-500/5 shadow-[inset_2px_0_0_0_var(--color-cyber-400)]" : "hover:bg-ink-800/60",
-                  )}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-mist-100">{item.name}</span>
-                    <Badge tone={statusTone(item.status)}>{sceneStatusLabels[item.status] ?? item.status}</Badge>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-mist-600">
-                    <span>{item.key}</span>
-                    <span>· {item.knowledgeDomain} / {item.depth}</span>
-                    {item.liveSemver ? <span className="text-jade-400">live {item.liveSemver}</span> : null}
-                    {item.graySemver ? <span className="text-cyber-300">gray {item.graySemver} ({item.grayPercent}%)</span> : null}
-                  </div>
-                </button>
-              ))}
+              {scenes.map((item) => {
+                const issues = imageIssues.get(item.key);
+                const issueCount = issues ? issues.missing + issues.failed : 0;
+                return (
+                  <button
+                    key={item.key}
+                    onClick={() => setSelectedKey(item.key)}
+                    className={cn(
+                      "flex w-full flex-col gap-2 px-5 py-4 text-left transition-colors",
+                      selectedKey === item.key ? "bg-cyber-500/5 shadow-[inset_2px_0_0_0_var(--color-cyber-400)]" : "hover:bg-ink-800/60",
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-mist-100">{item.name}</span>
+                      <Badge tone={statusTone(item.status)}>{sceneStatusLabels[item.status] ?? item.status}</Badge>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-mist-600">
+                      <span>{item.key}</span>
+                      <span>· {item.knowledgeDomain} / {item.depth}</span>
+                      {item.liveSemver ? <span className="text-jade-400">live {item.liveSemver}</span> : null}
+                      {item.graySemver ? <span className="text-cyber-300">gray {item.graySemver} ({item.grayPercent}%)</span> : null}
+                      {issueCount > 0 ? <span className="text-rose-400">镜像缺失 {issueCount}</span> : null}
+                    </div>
+                  </button>
+                );
+              })}
               {scenes.length === 0 ? (
                 <div className="p-5">
                   <Empty title="暂无场景" description="上传 .hyslpkg 场景包后，这里会出现场景与版本记录。" />
@@ -441,6 +450,42 @@ export default function RangePage() {
                       </p>
                     </div>
                   </div>
+
+                  {sceneIssues && sceneIssues.missing + sceneIssues.failed > 0 ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border border-rose-400/40 bg-rose-400/[0.06] px-3 py-2.5">
+                      <div className="text-[12.5px] leading-6 text-rose-400">
+                        靶标镜像未就绪：缺失 {sceneIssues.missing} 个、失败 {sceneIssues.failed} 个
+                        {sceneIssues.building > 0 ? `、构建中 ${sceneIssues.building} 个` : ""}
+                        ，开局会因镜像缺失失败。
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setTab("targets");
+                          setTargetFocusScene(scene.key);
+                        }}
+                      >
+                        前往靶标镜像页
+                      </Button>
+                    </div>
+                  ) : sceneIssues && sceneIssues.building > 0 ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border border-cyber-400/40 bg-cyber-500/[0.06] px-3 py-2.5">
+                      <div className="text-[12.5px] leading-6 text-cyber-300">
+                        靶标镜像构建中（{sceneIssues.building} 个），完成后即可开局。
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setTab("targets");
+                          setTargetFocusScene(scene.key);
+                        }}
+                      >
+                        查看构建进度
+                      </Button>
+                    </div>
+                  ) : null}
 
                   <div className="border border-line bg-[#0f0f12]/60 p-3">
                     <div className="flex items-center justify-between">
@@ -552,128 +597,7 @@ export default function RangePage() {
       ) : null}
 
       {tab === "targets" ? (
-        <div className="space-y-4">
-          <Panel>
-            <PanelHeader
-              title="靶标镜像与构建状态"
-              description="按场景版本查询靶标镜像就绪情况；可开局需同时满足版本已上架与镜像全部就绪。"
-              actions={
-                <div className="flex flex-wrap items-center gap-2">
-                  <Select value={selectedKey} onChange={(event) => setSelectedKey(event.target.value)} className="w-[220px]">
-                    {scenes.map((item) => (
-                      <option key={item.key} value={item.key}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </Select>
-                  <Select
-                    value={selectedVersionId}
-                    onChange={(event) => setSelectedVersionId(event.target.value)}
-                    className="w-[180px]"
-                  >
-                    {versions.map((version) => (
-                      <option key={version.id} value={version.id}>
-                        v{version.semver} · {version.state}
-                      </option>
-                    ))}
-                  </Select>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={targetsLoading || !selectedVersionId}
-                    onClick={() => selectedVersionId && loadImages(selectedVersionId)}
-                  >
-                    {targetsLoading ? "查询中…" : "刷新"}
-                  </Button>
-                </div>
-              }
-            />
-            <div className="grid gap-3 border-b border-line p-5 sm:grid-cols-4">
-              <div className="border border-line bg-[#101013]/70 px-3 py-2.5">
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">场景状态</p>
-                <p className="mt-1.5 text-[13px] text-mist-200">{scene ? sceneStatusLabels[scene.status] ?? scene.status : "—"}</p>
-              </div>
-              <div className="border border-line bg-[#101013]/70 px-3 py-2.5">
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">版本状态</p>
-                <p className="mt-1.5 font-mono text-[13px] text-mist-200">
-                  {images ? `v${images.semver} · ${images.state}` : "—"}
-                </p>
-              </div>
-              <div className="border border-line bg-[#101013]/70 px-3 py-2.5">
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">镜像就绪</p>
-                <p className="mt-1.5 font-mono text-[13px] text-mist-200">
-                  {images ? `${images.ready} / ${images.images.length}` : "—"}
-                </p>
-              </div>
-              <div className="border border-line bg-[#101013]/70 px-3 py-2.5">
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">缺失 / 异常</p>
-                <p className="mt-1.5 font-mono text-[13px] text-mist-200">
-                  {images ? `${images.missing} / ${images.issues}` : "—"}
-                </p>
-              </div>
-            </div>
-
-            {targetsError ? (
-              <p className="border-b border-line px-5 py-2.5 text-[12px] leading-6 text-rose-400">
-                镜像状态接口不可用：{targetsError}
-              </p>
-            ) : null}
-
-            {images && images.images.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[820px] border-collapse text-left">
-                  <thead>
-                    <tr className="border-b border-line bg-[#0f0f12]/80 font-mono text-[11px] uppercase tracking-[0.14em] text-mist-600">
-                      <th className="px-5 py-2.5 font-normal">靶标</th>
-                      <th className="px-4 py-2.5 font-normal">镜像</th>
-                      <th className="px-4 py-2.5 font-normal">访问方式</th>
-                      <th className="px-4 py-2.5 font-normal">通道</th>
-                      <th className="px-5 py-2.5 text-right font-normal">镜像状态</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {images.images.map((row) => {
-                      const target = targets.find((item) => item.key === row.targetKey);
-                      return (
-                        <tr key={row.targetKey} className="border-b border-line last:border-0 hover:bg-[#101013]/60">
-                          <td className="px-5 py-3">
-                            <p className="text-[13px] text-mist-100">{row.targetName}</p>
-                            <p className="mt-0.5 font-mono text-[11px] text-mist-600">{row.targetKey}</p>
-                          </td>
-                          <td className="px-4 py-3 font-mono text-[11px] text-mist-400">{row.image}</td>
-                          <td className="px-4 py-3 font-mono text-[11px] text-mist-400">
-                            {target ? `${target.scheme}://${target.key}:${target.internalPort}` : "—"}
-                          </td>
-                          <td className="px-4 py-3 font-mono text-[11px] text-mist-400">{row.channel}</td>
-                          <td className="px-5 py-3 text-right">
-                            <div className="flex flex-col items-end gap-1">
-                              <Badge tone={imageStateTone[row.status.state] ?? "neutral"}>
-                                {imageStateLabels[row.status.state] ?? row.status.state}
-                              </Badge>
-                              <span className="max-w-[260px] font-mono text-[10px] leading-5 text-mist-600">
-                                {row.status.message || "—"}
-                              </span>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="p-5">
-                <Empty
-                  title={targetsLoading ? "正在查询镜像状态…" : "该版本未返回靶标镜像"}
-                  description={targetsLoading ? undefined : "检查 scene.yaml 的 targets 段与版本构建记录，重新构建后再试。"}
-                />
-              </div>
-            )}
-          </Panel>
-          <p className="font-mono text-[11px] leading-7 tracking-wide text-mist-600">
-            构建状态说明：GET /api/v1/scenes/versions/{"{versionID}"}/images 返回版本下每个靶标的镜像引用、就绪状态与最近检查信息。
-          </p>
-        </div>
+        <TargetImagesPanel focusSceneKey={targetFocusScene} onImagesChange={handleImagesChange} />
       ) : null}
 
       {tab === "instances" ? (
@@ -779,7 +703,9 @@ export default function RangePage() {
             ["版本生命周期", "POST /api/v1/scenes/versions/{id}/(trial|gray|publish|deprecate|rollback)", "已有"],
             ["场景下架", "POST /api/v1/scenes/{key}/offline", "已有"],
             ["实例与开局", "GET/POST /api/v1/instances、POST /{id}/(stop|start|destroy)", "已有"],
-            ["靶标镜像状态", "GET /api/v1/scenes/versions/{versionID}/images", "已有"],
+            ["靶标镜像管理", "GET /api/v1/target-images（含就绪汇总）", "已有"],
+            ["镜像构建任务", "POST /api/v1/target-images/build、GET /target-images/jobs/{id}", "已有"],
+            ["离线镜像导入", "POST /api/v1/target-images/import（multipart）", "已有"],
             ["实例参与人明细", "GET /api/v1/instances/{id}（participants 字段）", "已有"],
             ["操作回放", "GET /api/v1/instances/{id}/replay", "已有"],
             ["归档检索与导出", "GET /api/v1/reports/archives、POST /api/v1/reports/archives/export", "已有"],
@@ -883,6 +809,44 @@ export default function RangePage() {
                 ))}
               </Select>
             </Field>
+
+            {launchIssues && launchIssues.missing + launchIssues.failed > 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 border border-rose-400/40 bg-rose-400/[0.06] px-3 py-2">
+                <span className="text-[12px] leading-6 text-rose-400">
+                  靶标镜像未就绪：缺失 {launchIssues.missing} 个、失败 {launchIssues.failed} 个，开局会失败。
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setLaunchOpen(false);
+                    setPreflight(null);
+                    setTab("targets");
+                    setTargetFocusScene(launchScene);
+                  }}
+                >
+                  前往靶标镜像页
+                </Button>
+              </div>
+            ) : launchIssues && launchIssues.building > 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 border border-cyber-400/40 bg-cyber-500/[0.06] px-3 py-2">
+                <span className="text-[12px] leading-6 text-cyber-300">
+                  靶标镜像构建中（{launchIssues.building} 个），完成后再开局。
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setLaunchOpen(false);
+                    setPreflight(null);
+                    setTab("targets");
+                    setTargetFocusScene(launchScene);
+                  }}
+                >
+                  查看构建进度
+                </Button>
+              </div>
+            ) : null}
 
             {preflight ? (
               <div className="space-y-1.5 border border-line bg-[#101013]/60 p-3">

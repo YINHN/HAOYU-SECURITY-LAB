@@ -461,3 +461,65 @@ export type ScenePackagePreview = {
   manifest?: unknown;
 };
 
+// ---------------------------------------------------------------------------
+// 靶标镜像管理（V1.1.1）：GET /target-images、POST /target-images/build
+// POST /target-images/import、GET /target-images/jobs/{id}
+// 后端接口就绪前由 mock 适配层按同一契约提供。
+// ---------------------------------------------------------------------------
+
+export type TargetImageStatus = "ready" | "missing" | "building" | "failed";
+
+export type TargetImage = {
+  id: string;
+  sceneKey: string;
+  sceneName: string;
+  sceneVersion: string;
+  targetKey: string;
+  targetName: string;
+  image: string;
+  tag: string;
+  reference: string;
+  status: TargetImageStatus;
+  sizeBytes: number;
+  imageId: string;
+  updatedAt: string;
+  message?: string;
+};
+
+export type TargetImageSummary = {
+  ready: number;
+  missing: number;
+  building: number;
+  failed: number;
+};
+
+export type TargetImageList = {
+  images: TargetImage[];
+  total: number;
+  summary: TargetImageSummary;
+};
+
+export type TargetImageBuildJob = {
+  id: string;
+  status: "queued" | "running" | "succeeded" | "failed";
+  progress: number;
+  sceneKeys: string[];
+  imageIds: string[];
+  submittedAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+  elapsedMs: number;
+  logs: string[];
+  message?: string;
+};
+
+export type TargetImageImport = {
+  filename: string;
+  sha256: string;
+  sizeBytes: number;
+  imported: number;
+  skipped: number;
+  images: string[];
+  message: string;
+};
+

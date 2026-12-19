@@ -6,7 +6,7 @@ import { ApiError, api, downloadFile, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ROLE_LABELS } from "../lib/roles";
 import { useToast } from "../lib/toast";
-import type { InstanceParticipant } from "../lib/types";
+import type { InstanceParticipant, TargetImageList, TargetImageSummary } from "../lib/types";
 import {
   authorizationStatusLabels,
   exerciseStatusLabels,
@@ -131,6 +131,7 @@ export default function ConsolePage() {
   const [reportEvidence, setReportEvidence] = useState("");
   const [reportRemediation, setReportRemediation] = useState("");
   const [preflight, setPreflight] = useState<PreflightResult | null>(null);
+  const [imageSummary, setImageSummary] = useState<TargetImageSummary | null>(null);
   const [jumpbox, setJumpbox] = useState<{ instance: InstanceRow; credentials: JumpboxCredentials } | null>(null);
   const [score, setScore] = useState<{ instance: InstanceRow; row: ScoreRow } | null>(null);
   const [participantsTarget, setParticipantsTarget] = useState<InstanceRow | null>(null);
@@ -219,6 +220,26 @@ export default function ConsolePage() {
   useEffect(() => {
     loadAuthorizations();
   }, [loadAuthorizations]);
+
+  // 开局前补充靶标镜像检查：仅管理员有镜像权限，按当前场景汇总缺失与构建中数量。
+  useEffect(() => {
+    if (!preflight || !can("scene:publish")) {
+      setImageSummary(null);
+      return;
+    }
+    let cancelled = false;
+    api
+      .get<TargetImageList>(`/api/v1/target-images?sceneKey=${encodeURIComponent(preflight.sceneKey)}`)
+      .then((data) => {
+        if (!cancelled) setImageSummary(data.summary ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setImageSummary(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [preflight, can]);
 
   // 全局提示改为顶部 toast：失败保留后端信息，成功不再插入文档流。
   useEffect(() => {
@@ -863,6 +884,32 @@ export default function ConsolePage() {
               </div>
             ))}
           </div>
+          {imageSummary && imageSummary.missing + imageSummary.failed > 0 ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/40 bg-amber-400/[0.07] px-3 py-2">
+              <p className="text-xs leading-6 text-amber-400">
+                靶标镜像未就绪：缺失 {imageSummary.missing} 个、失败 {imageSummary.failed} 个
+                {imageSummary.building > 0 ? `、构建中 ${imageSummary.building} 个` : ""}，缺少镜像会导致编排失败。
+              </p>
+              <Link
+                to={`/range?tab=targets&scene=${encodeURIComponent(preflight.sceneKey)}`}
+                className="shrink-0 text-[12px] text-cyber-400 transition-colors hover:text-cyber-300"
+              >
+                前往靶标镜像页
+              </Link>
+            </div>
+          ) : imageSummary && imageSummary.building > 0 ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyber-400/40 bg-cyber-500/[0.06] px-3 py-2">
+              <p className="text-xs leading-6 text-cyber-300">
+                靶标镜像构建中（{imageSummary.building} 个），完成后再开局。
+              </p>
+              <Link
+                to={`/range?tab=targets&scene=${encodeURIComponent(preflight.sceneKey)}`}
+                className="shrink-0 text-[12px] text-cyber-400 transition-colors hover:text-cyber-300"
+              >
+                查看构建进度
+              </Link>
+            </div>
+          ) : null}
           <div className="mt-4 flex items-center justify-between gap-3">
             <span className={`text-xs ${preflight.passed ? "text-jade-400" : "text-rose-400"}`}>
               {preflight.passed ? "全部合规检查通过" : "存在阻断项，服务端将拒绝开局"}

@@ -18,6 +18,8 @@ import type {
   SceneObjective,
   SceneRow,
   ScoreSheet,
+  TargetImage,
+  TargetImageBuildJob,
   User,
 } from "../types";
 import { ROLE_GRANTS, ROLE_LABELS } from "../roles";
@@ -83,6 +85,9 @@ type MockState = {
   eventSeq: number;
   users: MockUserRecord[];
   passwords: Record<string, string>;
+  targetImages: TargetImage[];
+  targetJobs: Record<string, TargetImageBuildJob>;
+  targetJobSeq: number;
 };
 
 const initialUsers: MockUserRecord[] = MOCK_ROLE_ACCOUNTS.map((account, index) => {
@@ -113,7 +118,52 @@ const state: MockState = {
   eventSeq: 500,
   users: initialUsers,
   passwords: Object.fromEntries(MOCK_ROLE_ACCOUNTS.map((account) => [account.username, account.password])),
+  targetImages: initialTargetImages(),
+  targetJobs: {},
+  targetJobSeq: 0,
 };
+
+// 靶标镜像初始状态：已上架场景就绪，灰度仅首个靶标就绪，草稿缺失；保留一个失败样本用于联调。
+function initialTargetImages(): TargetImage[] {
+  return MOCK_SCENES.flatMap((scene) => {
+    const manifest = MOCK_MANIFESTS[scene.key];
+    if (!manifest) return [];
+    const version = scene.liveSemver ?? scene.graySemver ?? "0.1.0";
+    return manifest.targets.map((target, index) => {
+      const id = `${scene.key}:${target.key}`;
+      const hash = mockSha256(id);
+      const status: TargetImage["status"] =
+        scene.key === "demo-web-rce" && index === 1
+          ? "failed"
+          : scene.status === "published"
+            ? "ready"
+            : scene.status === "gray" && index === 0
+              ? "ready"
+              : "missing";
+      return {
+        id,
+        sceneKey: scene.key,
+        sceneName: scene.name,
+        sceneVersion: version,
+        targetKey: target.key,
+        targetName: target.name,
+        image: target.image,
+        tag: `${version}-hysl`,
+        reference: `${target.image}:${version}-hysl`,
+        status,
+        sizeBytes: status === "ready" ? ((parseInt(hash.slice(0, 6), 16) % 320) + 96) * 1024 * 1024 : 0,
+        imageId: status === "ready" ? `sha256:${hash}` : "",
+        updatedAt: new Date(Date.now() - (index + 1) * 3600_000).toISOString(),
+        message:
+          status === "ready"
+            ? "镜像已就绪"
+            : status === "failed"
+              ? "构建失败：基础层拉取超时，请重新构建"
+              : "本地运行时未找到镜像，等待构建或导入",
+      };
+    });
+  });
+}
 
 // ---------------------------------------------------------------------------
 // 会话
@@ -557,6 +607,62 @@ function sceneKeyFromFilename(filename: string): string {
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9._-]+/g, "-");
+}
+
+function targetImageSummary(images: TargetImage[]) {
+  return {
+    ready: images.filter((item) => item.status === "ready").length,
+    missing: images.filter((item) => item.status === "missing").length,
+    building: images.filter((item) => item.status === "building").length,
+    failed: images.filter((item) => item.status === "failed").length,
+  };
+}
+
+// 构建任务按提交时间推进进度；完成时把对应镜像写回就绪状态。
+// 每次推进返回新对象并回写 state，保证前端 setJob 能触发重渲染（同引用会被 React 跳过）。
+function advanceTargetJob(job: TargetImageBuildJob): TargetImageBuildJob {
+  if (job.status === "succeeded" || job.status === "failed") return job;
+  const next: TargetImageBuildJob = { ...job, logs: [...job.logs] };
+  const submitted = new Date(job.submittedAt).getTime();
+  if (next.status === "queued") {
+    next.status = "running";
+    next.startedAt = new Date(submitted + 400).toISOString();
+  }
+  const elapsed = Date.now() - submitted;
+  const progress = Math.min(100, Math.floor((elapsed / 7000) * 100));
+  const stages: Array<[number, string]> = [
+    [0, "任务已排队，等待构建节点"],
+    [12, "分配构建节点 hysl-build-01"],
+    [28, "拉取基础镜像层"],
+    [46, "复制靶标运行时与依赖"],
+    [64, "执行场景冒烟脚本"],
+    [84, "推送镜像到本地仓库"],
+    [100, "镜像构建完成，已写入运行时"],
+  ];
+  next.logs = stages
+    .filter(([threshold]) => progress >= threshold)
+    .map(([threshold, line]) => `[${Math.round((threshold / 100) * 7)}s] ${line}`);
+  next.progress = progress;
+  next.elapsedMs = elapsed;
+  if (progress >= 100) {
+    next.status = "succeeded";
+    next.finishedAt = new Date().toISOString();
+    next.message = `已完成 ${next.imageIds.length} 个靶标镜像构建`;
+    state.targetImages = state.targetImages.map((image) => {
+      if (!next.imageIds.includes(image.id)) return image;
+      const hash = mockSha256(`${image.id}:${next.finishedAt}`);
+      return {
+        ...image,
+        status: "ready",
+        sizeBytes: ((parseInt(hash.slice(0, 6), 16) % 320) + 96) * 1024 * 1024,
+        imageId: `sha256:${hash}`,
+        updatedAt: new Date().toISOString(),
+        message: "镜像已通过构建任务就绪",
+      };
+    });
+  }
+  state.targetJobs[next.id] = next;
+  return next;
 }
 
 
@@ -1467,6 +1573,119 @@ route("POST", /^\/api\/v1\/instances\/([^/]+)\/report\/review$/, ({ path, body }
   emitMockEvent({ type: "report.reviewed", topic: "instances", at: new Date().toISOString(), data: { instanceId: id, score } });
   recomputeScore(id);
   return { report };
+});
+
+// ---------------------------------------------------------------------------
+// 靶标镜像管理
+// GET /api/v1/target-images、POST /api/v1/target-images/build
+// POST /api/v1/target-images/import、GET /api/v1/target-images/jobs/{id}
+// ---------------------------------------------------------------------------
+
+route("GET", /^\/api\/v1\/target-images$/, ({ query }) => {
+  if (!can("scene:publish")) throw new MockError("HYSL-AUTH-2004", "仅靶场管理员可查看靶标镜像", 403);
+  const sceneKey = (query.get("sceneKey") ?? "").trim();
+  const status = (query.get("status") ?? "").trim();
+  const images = state.targetImages
+    .filter((image) => (sceneKey ? image.sceneKey === sceneKey : true))
+    .filter((image) => (status ? image.status === status : true))
+    .sort((left, right) => left.sceneName.localeCompare(right.sceneName, "zh-CN") || left.targetKey.localeCompare(right.targetKey));
+  return { images, total: images.length, summary: targetImageSummary(images) };
+});
+
+route("POST", /^\/api\/v1\/target-images\/build$/, ({ body }) => {
+  if (!can("scene:publish")) throw new MockError("HYSL-AUTH-2004", "仅靶场管理员可提交镜像构建", 403);
+  const sceneKeys = Array.isArray(body?.sceneKeys) ? (body?.sceneKeys as unknown[]).map(String) : [];
+  const imageIds = Array.isArray(body?.imageIds) ? (body?.imageIds as unknown[]).map(String) : [];
+  if (sceneKeys.length === 0 && imageIds.length === 0) {
+    throw new MockError("HYSL-VAL-1002", "请至少选择一个场景或镜像", 400);
+  }
+  const active = Object.values(state.targetJobs).find((job) => job.status === "queued" || job.status === "running");
+  if (active) throw new MockError("HYSL-IMG-4090", "已有构建任务进行中，请等待完成", 409);
+
+  const targets = state.targetImages.filter(
+    (image) =>
+      (sceneKeys.includes(image.sceneKey) || imageIds.includes(image.id)) &&
+      (image.status === "missing" || image.status === "failed"),
+  );
+  if (targets.length === 0) throw new MockError("HYSL-IMG-4091", "所选范围没有缺失或失败的镜像", 400);
+
+  const id = `job-${(state.targetJobSeq += 1)}`;
+  const submittedAt = new Date().toISOString();
+  const job: TargetImageBuildJob = {
+    id,
+    status: "queued",
+    progress: 0,
+    sceneKeys: [...new Set(targets.map((image) => image.sceneKey))],
+    imageIds: targets.map((image) => image.id),
+    submittedAt,
+    elapsedMs: 0,
+    logs: ["[0s] 任务已排队，等待构建节点"],
+  };
+  state.targetJobs[id] = job;
+  state.targetImages = state.targetImages.map((image) =>
+    job.imageIds.includes(image.id)
+      ? { ...image, status: "building", message: "构建任务已提交，等待构建节点", updatedAt: submittedAt }
+      : image,
+  );
+  return { job };
+});
+
+route("GET", /^\/api\/v1\/target-images\/jobs\/([^/]+)$/, ({ path }) => {
+  if (!can("scene:publish")) throw new MockError("HYSL-AUTH-2004", "仅靶场管理员可查看构建任务", 403);
+  const id = decodeURIComponent(path.split("/")[5] ?? "");
+  const job = state.targetJobs[id];
+  if (!job) throw new MockError("HYSL-IMG-4040", `构建任务 ${id} 不存在`, 404);
+  return { job: advanceTargetJob(job) };
+});
+
+route("POST", /^\/api\/v1\/target-images\/import$/, ({ form }) => {
+  if (!can("scene:publish")) throw new MockError("HYSL-AUTH-2004", "仅靶场管理员可导入镜像", 403);
+  const file = form?.get("package");
+  if (!(file instanceof File)) throw new MockError("HYSL-VAL-1002", "缺少镜像文件（multipart 字段 package）", 400);
+  if (file.size === 0) throw new MockError("HYSL-VAL-1002", "镜像文件为空", 400);
+  const extension = /\.(tar\.gz|tgz|tar)$/i;
+  if (!extension.test(file.name)) throw new MockError("HYSL-VAL-1003", "镜像包需为 .tar、.tar.gz 或 .tgz", 400);
+
+  const base = file.name.replace(extension, "").toLowerCase();
+  const matched = state.targetImages.filter(
+    (image) =>
+      base === image.sceneKey ||
+      base === `${image.sceneKey}-${image.targetKey}` ||
+      base === image.targetKey ||
+      base === image.id.toLowerCase(),
+  );
+  if (matched.length === 0) {
+    throw new MockError(
+      "HYSL-IMG-4041",
+      "镜像包未匹配到注册靶标：mock 适配层按文件名推导，命名需为 <sceneKey>.tar.gz 或 <sceneKey>-<targetKey>.tar.gz",
+      400,
+    );
+  }
+  const importedAt = new Date().toISOString();
+  const ids = new Set(matched.map((image) => image.id));
+  const hash = mockSha256(`${file.name}:${file.size}`);
+  state.targetImages = state.targetImages.map((image) => {
+    if (!ids.has(image.id)) return image;
+    return {
+      ...image,
+      status: "ready",
+      sizeBytes: file.size,
+      imageId: `sha256:${hash}`,
+      updatedAt: importedAt,
+      message: "镜像通过离线包导入",
+    };
+  });
+  return {
+    import: {
+      filename: file.name,
+      sha256: hash,
+      sizeBytes: file.size,
+      imported: matched.length,
+      skipped: 0,
+      images: matched.map((image) => image.reference),
+      message: `已导入 ${matched.length} 个镜像并刷新运行时`,
+    },
+  };
 });
 
 // ---------------------------------------------------------------------------

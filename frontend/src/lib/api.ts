@@ -256,6 +256,55 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
   saveBlob(await response.blob(), match?.[1] ?? fallbackName);
 }
 
+// uploadForm 以 multipart 上传并回传进度百分比：镜像导入等大文件需要真实进度条。
+// mock 模式下用定时器模拟进度，最终仍交给适配层按 multipart 字段解析。
+export async function uploadForm<T>(path: string, form: FormData, onProgress?: (percent: number) => void): Promise<T> {
+  if (mode === "mock") {
+    const steps = [0, 24, 58, 83];
+    for (const step of steps) {
+      onProgress?.(step);
+      await new Promise((resolve) => window.setTimeout(resolve, 140));
+    }
+    const data = fromMock<T>("POST", path, undefined, form);
+    onProgress?.(100);
+    return data;
+  }
+
+  const session = loadSession();
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", path);
+    if (session) xhr.setRequestHeader("Authorization", `Bearer ${session.accessToken}`);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+    };
+    xhr.onerror = () => reject(new ApiError("HYSL-SYS-9002", "上传失败，请检查网络与后端服务", 0));
+    xhr.onload = () => {
+      let payload: Envelope<T> | null = null;
+      try {
+        payload = JSON.parse(xhr.responseText) as Envelope<T>;
+      } catch {
+        payload = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && payload) {
+        onProgress?.(100);
+        setMode("http");
+        resolve((payload.data ?? ({} as T)) as T);
+        return;
+      }
+      reject(
+        new ApiError(
+          payload?.code ?? `HTTP-${xhr.status}`,
+          payload?.message ?? `上传失败（HTTP ${xhr.status}）`,
+          xhr.status,
+          payload?.details,
+        ),
+      );
+    };
+    xhr.send(form);
+  });
+}
+
 // downloadExport 以 POST 条件导出 zip：后端直接返回二进制，mock 返回数据 URL。
 export async function downloadExport(path: string, body: unknown, fallbackName: string): Promise<void> {
   if (mode === "mock") {
