@@ -72,6 +72,8 @@ export default function NewExercisePage() {
   const navigate = useNavigate();
   const [scenes, setScenes] = useState<SceneOption[]>([]);
   const [participants, setParticipants] = useState<Participant[]>([]);
+  const [participantLoading, setParticipantLoading] = useState(true);
+  const [participantError, setParticipantError] = useState<string | null>(null);
   const [sceneKey, setSceneKey] = useState("");
   const [name, setName] = useState("");
   const [startAt, setStartAt] = useState(() => toLocalInput(new Date(Date.now() - 5 * 60_000)));
@@ -87,17 +89,13 @@ export default function NewExercisePage() {
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<CreatedResult | null>(null);
 
-  const load = useCallback(async () => {
+  const loadScenes = useCallback(async () => {
     try {
-      const [sceneData, userData] = await Promise.all([
-        api.get<{ scenes: SceneOption[] }>("/api/v1/scenes"),
-        api.get<{ users: Participant[] }>("/api/v1/dict/participants"),
-      ]);
+      const sceneData = await api.get<{ scenes: SceneOption[] }>("/api/v1/scenes");
       const published = (sceneData.scenes ?? []).filter(
         (item) => item.status === "published" || item.status === "gray",
       );
       setScenes(published);
-      setParticipants(userData.users ?? []);
       if (!sceneKey && published.length) {
         setSceneKey(published[0].key);
         setCidrs(unique(published[0].manifest?.targets?.map((target) => target.network) ?? []).join(","));
@@ -107,9 +105,34 @@ export default function NewExercisePage() {
     }
   }, [sceneKey]);
 
+  // 参与人目录独立加载：接口失败或返回空列表时不阻塞场景与时间窗填写。
+  const loadParticipants = useCallback(async () => {
+    setParticipantLoading(true);
+    setParticipantError(null);
+    try {
+      const data = await api.get<{ users?: Participant[]; participants?: Participant[] }>("/api/v1/dict/participants");
+      const roster = data.users ?? data.participants ?? [];
+      setParticipants(
+        roster.map((item) => ({
+          ...item,
+          roleLabel: item.roleLabel ?? ROLE_LABELS[item.role] ?? item.role,
+        })),
+      );
+    } catch (loadError) {
+      setParticipants([]);
+      setParticipantError(errorMessage(loadError));
+    } finally {
+      setParticipantLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    load();
-  }, [load]);
+    loadScenes();
+  }, [loadScenes]);
+
+  useEffect(() => {
+    loadParticipants();
+  }, [loadParticipants]);
 
   const scene = useMemo(() => scenes.find((item) => item.key === sceneKey) ?? null, [scenes, sceneKey]);
 
@@ -123,20 +146,27 @@ export default function NewExercisePage() {
     return declared.length ? unique(declared) : BASE_PROHIBITED;
   }, [scene]);
 
+  // 参与人过滤：用户名、姓名与角色名均可命中；创建人自动加入，不重复出现在候选列表。
   const participantGroups = useMemo(() => {
     const keyword = search.trim().toLowerCase();
-    return ROLE_ORDER.map((role) => ({
-      role,
-      label: ROLE_LABELS[role],
-      users: participants.filter(
-        (item) =>
-          item.role === role &&
-          item.username !== user?.username &&
-          (!keyword ||
-            item.username.toLowerCase().includes(keyword) ||
-            item.displayName.toLowerCase().includes(keyword)),
-      ),
-    })).filter((group) => group.users.length > 0);
+    const groups = new Map<string, { role: string; label: string; users: Participant[] }>();
+    participants.forEach((item) => {
+      if (item.username === user?.username) return;
+      const fields = [item.username, item.displayName, item.roleLabel];
+      if (keyword && !fields.some((field) => String(field ?? "").toLowerCase().includes(keyword))) return;
+      const group = groups.get(item.role) ?? {
+        role: item.role,
+        label: item.roleLabel ?? ROLE_LABELS[item.role] ?? item.role,
+        users: [],
+      };
+      group.users.push(item);
+      groups.set(item.role, group);
+    });
+    const orderOf = (role: string) => {
+      const index = (ROLE_ORDER as readonly string[]).indexOf(role);
+      return index === -1 ? ROLE_ORDER.length : index;
+    };
+    return [...groups.values()].sort((left, right) => orderOf(left.role) - orderOf(right.role));
   }, [participants, search, user]);
 
   function onSceneChange(value: string) {
