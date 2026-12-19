@@ -5,7 +5,7 @@ import { useApiMode } from "../lib/api";
 import { BRAND, PLATFORM_VERSION } from "../lib/brand";
 import { ROLE_DUTIES } from "../lib/roles";
 import type { User } from "../lib/types";
-import { cn, DataTicker } from "./ui";
+import { BrandMark, cn, DataTicker } from "./ui";
 
 const navigation = [
   {
@@ -156,11 +156,7 @@ export function Layout() {
       <aside className="no-print relative hidden h-full w-[264px] shrink-0 flex-col border-r border-line bg-[#0b0b0d]/92 px-4 py-5 lg:flex">
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.022)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.022)_1px,transparent_1px)] bg-[size:32px_32px]" />
         <NavLink to="/" className="relative flex shrink-0 items-center gap-3">
-          <span className="relative grid h-11 w-11 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-sm font-bold tracking-wider text-cyber-300">
-            HY
-            <span className="absolute -right-1 -top-1 h-2 w-2 border-r border-t border-cyber-300" />
-            <span className="absolute -bottom-1 -left-1 h-2 w-2 border-b border-l border-cyber-300" />
-          </span>
+          <BrandMark size="lg" />
           <span className="leading-tight">
             <span className="block text-[14px] font-semibold tracking-[0.08em] text-mist-100">{BRAND.nameZh}</span>
             <span className="mt-1 block font-mono text-[10px] uppercase tracking-[0.22em] text-cyber-400/45">{BRAND.nameEn}</span>
@@ -206,8 +202,8 @@ export function Layout() {
                 <span className="block h-px w-4 bg-current" />
               </span>
             </button>
-            <span className="grid h-8 w-8 place-items-center border border-cyber-400/40 bg-cyber-500/10 font-mono text-[12px] font-bold text-cyber-300">
-              HY
+            <span className="grid h-8 w-8 place-items-center">
+              <BrandMark size="xs" />
             </span>
             <span className="text-sm font-semibold text-mist-100">{BRAND.shortZh}</span>
           </div>
@@ -279,9 +275,7 @@ export function Layout() {
           >
           <div className="flex shrink-0 items-center justify-between">
             <NavLink to="/" onClick={() => setDrawerOpen(false)} className="flex items-center gap-3">
-              <span className="grid h-10 w-10 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-[12px] font-bold tracking-wider text-cyber-300">
-                HY
-              </span>
+              <BrandMark size="md" />
               <span className="leading-tight">
                 <span className="block text-[14px] font-semibold tracking-[0.08em] text-mist-100">{BRAND.nameZh}</span>
                 <span className="mt-1 block font-mono text-[10px] uppercase tracking-[0.22em] text-cyber-400/45">{BRAND.nameEn}</span>

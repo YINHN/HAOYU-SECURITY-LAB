@@ -5,6 +5,28 @@ export function cn(...values: Array<string | false | null | undefined>): string 
   return values.filter(Boolean).join(" ");
 }
 
+// 品牌标：统一使用 public/brand/hysl-mark.png，方形裁切、深色底适配，小尺寸下保持清晰。
+const brandSizes = { xs: "h-8 w-8", sm: "h-9 w-9", md: "h-10 w-10", lg: "h-11 w-11" } as const;
+
+export function BrandMark({
+  size = "md",
+  className,
+  alt = "浩宇攻防实验室",
+}: {
+  size?: keyof typeof brandSizes;
+  className?: string;
+  alt?: string;
+}) {
+  return (
+    <img
+      src="/brand/hysl-mark.png"
+      alt={alt}
+      draggable={false}
+      className={cn("shrink-0 select-none object-contain", brandSizes[size], className)}
+    />
+  );
+}
+
 export function Panel({ children, className }: { children: ReactNode; className?: string }) {
   return <section className={cn("hud-panel hud-corners", className)}>{children}</section>;
 }

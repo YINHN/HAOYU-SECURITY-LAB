@@ -6,7 +6,7 @@ import { BRAND, PLATFORM_VERSION } from "../lib/brand";
 import { DOMAINS } from "../lib/domains";
 import { ROLE_DUTIES, ROLE_LABELS, ROLE_ORDER } from "../lib/roles";
 import { DomainMatrix } from "../components/DomainMatrix";
-import { Badge, cn, DataTicker, Modal } from "../components/ui";
+import { Badge, BrandMark, cn, DataTicker, Modal } from "../components/ui";
 import {
   ALLOWED_PRACTICES,
   CAPABILITY_DETAILS,
@@ -290,11 +290,7 @@ export default function PortalPage() {
       <header className="sticky top-0 z-40 border-b border-line bg-[#08080a]/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-5 px-5 py-3 lg:px-8">
           <Link to="/" className="flex items-center gap-3">
-            <span className="relative grid h-10 w-10 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-xs font-bold tracking-widest text-cyber-300">
-              HY
-              <span className="absolute -left-1 -top-1 h-2 w-2 border-l border-t border-cyber-300" />
-              <span className="absolute -bottom-1 -right-1 h-2 w-2 border-b border-r border-cyber-300" />
-            </span>
+            <BrandMark size="md" />
             <span className="leading-tight">
               <span className="block text-[14px] font-semibold tracking-[0.1em] text-mist-100">{BRAND.nameZh}</span>
               <span className="mt-1 block font-mono text-[10px] uppercase tracking-[0.26em] text-cyber-400/45">{BRAND.nameEn}</span>

@@ -4,7 +4,7 @@ import { errorMessage, useApiMode } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { BRAND, PLATFORM_VERSION } from "../lib/brand";
 import { ROLE_DUTIES, ROLE_GRANTS, ROLE_LABELS, ROLE_LANDING, ROLE_ORDER, PERMISSION_LABELS } from "../lib/roles";
-import { Button, DataTicker, ErrorNote, Field, Input, cn } from "../components/ui";
+import { BrandMark, Button, DataTicker, ErrorNote, Field, Input, cn } from "../components/ui";
 import type { Role } from "../lib/types";
 
 const accounts: Record<Role, { username: string; password: string }> = {
@@ -70,11 +70,7 @@ export default function LoginPage() {
 
       <header className="relative z-20 flex items-center justify-between px-5 py-4 lg:px-8">
         <Link to="/" className="flex items-center gap-3">
-          <span className="relative grid h-9 w-9 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-[13px] font-bold text-cyber-300">
-            HY
-            <span className="absolute -left-1 -top-1 h-2 w-2 border-l border-t border-cyber-300" />
-            <span className="absolute -bottom-1 -right-1 h-2 w-2 border-b border-r border-cyber-300" />
-          </span>
+          <BrandMark size="sm" />
           <span className="leading-tight">
             <span className="block text-[13px] font-semibold tracking-[0.1em] text-mist-100">{BRAND.nameZh}</span>
             <span className="mt-0.5 block font-mono text-[10px] uppercase tracking-[0.24em] text-cyber-400/45">{BRAND.nameEn}</span>

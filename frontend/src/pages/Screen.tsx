@@ -6,7 +6,7 @@ import { instanceStatusLabels, relativeTime } from "../lib/format";
 import { realtimeLabel } from "../lib/analysis";
 import { useRealtime } from "../lib/realtime";
 import { DOMAINS } from "../lib/domains";
-import { cn, DataTicker } from "../components/ui";
+import { BrandMark, cn, DataTicker } from "../components/ui";
 
 type OverviewPayload = {
   overview: {
@@ -144,11 +144,7 @@ export default function ScreenPage() {
 
       <header className="relative z-20 flex items-center justify-between gap-4 border-b border-line-strong bg-[#08080a]/80 px-5 py-2 backdrop-blur-xl lg:px-8">
         <div className="flex items-center gap-4">
-          <span className="relative grid h-10 w-10 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-xs font-bold text-cyber-300">
-            HY
-            <span className="absolute -left-1 -top-1 h-2 w-2 border-l border-t border-cyber-300" />
-            <span className="absolute -bottom-1 -right-1 h-2 w-2 border-b border-r border-cyber-300" />
-          </span>
+          <BrandMark size="md" />
           <div className="leading-tight">
             <p className="text-base font-semibold tracking-[0.12em] text-mist-100">{BRAND.nameZh} · 攻防态势总览</p>
             <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.24em] text-cyber-400/45">situation awareness / command display</p>
