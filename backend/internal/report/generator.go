@@ -171,11 +171,14 @@ type contentRow struct {
 	Value string
 }
 
+// 报告正文固定为 FR-503 四段，导出时按此顺序渲染，避免 JSON 键序影响阅读。
+var contentOrder = []string{"summary", "attackPath", "evidence", "remediation"}
+
 var contentLabels = map[string]string{
-	"summary":     "概述",
-	"attackPath":  "攻击路径",
-	"evidence":    "关键证据",
-	"remediation": "修复建议",
+	"summary":     "目标与授权范围",
+	"attackPath":  "过程与攻击路径",
+	"evidence":    "证据与影响",
+	"remediation": "加固与复测建议",
 	"conclusion":  "结论",
 	"timeline":    "时间线",
 	"impact":      "影响范围",
@@ -190,12 +193,24 @@ func contentRows(raw json.RawMessage) []contentRow {
 	if err := json.Unmarshal(raw, &object); err != nil {
 		return []contentRow{{Label: "原始内容", Value: trimmed}}
 	}
+	rows := make([]contentRow, 0, len(object))
+	seen := make(map[string]struct{}, len(contentOrder))
+	for _, key := range contentOrder {
+		value, ok := object[key]
+		if !ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		rows = append(rows, contentRow{Label: contentLabels[key], Value: formatValue(value)})
+	}
 	keys := make([]string, 0, len(object))
 	for key := range object {
+		if _, ok := seen[key]; ok {
+			continue
+		}
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	rows := make([]contentRow, 0, len(keys))
 	for _, key := range keys {
 		label := contentLabels[key]
 		if label == "" {

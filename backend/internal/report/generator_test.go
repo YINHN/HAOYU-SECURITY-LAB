@@ -102,11 +102,14 @@ func TestFileBaseName(t *testing.T) {
 }
 
 func TestContentRows(t *testing.T) {
-	rows := contentRows(json.RawMessage(`{"summary":"概述","attackPath":["侦察","利用"],"nested":{"a":1}}`))
-	if len(rows) != 3 {
+	rows := contentRows(json.RawMessage(`{"remediation":"复测通过","summary":"授权范围内","nested":{"a":1},"evidence":"回显","attackPath":["侦察","利用"]}`))
+	if len(rows) != 5 {
 		t.Fatalf("rows = %d", len(rows))
 	}
-	if rows[0].Label != "攻击路径" && rows[1].Label != "攻击路径" {
-		t.Fatalf("未知字段未映射为中文标签: %+v", rows)
+	want := []string{"目标与授权范围", "过程与攻击路径", "证据与影响", "加固与复测建议", "nested"}
+	for i, label := range want {
+		if rows[i].Label != label {
+			t.Fatalf("第 %d 段标签 = %q，期望 %q: %+v", i, rows[i].Label, label, rows)
+		}
 	}
 }

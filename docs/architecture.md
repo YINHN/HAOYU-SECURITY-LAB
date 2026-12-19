@@ -128,7 +128,7 @@ HAOYU-SECURITY-LAB/
 | `instances` | 实例 | `status` 七态；`expires_at ≤ min(实例 TTL, 演练结束, 授权结束)` |
 | `process_events` | 过程记录 | 双通道 `browser_terminal / jumpbox`；过程分与回放数据源 |
 | `submissions` | 关卡提交 | `(instance_id, objective_id, actor_id)` 唯一，防刷分 |
-| `reports` | 演练报告 | 复核分 0–100，重新提交会清空复核；`archive_no` 全局唯一，`html_path/pdf_path` 指向归档文件 |
+| `reports` | 演练报告 | 正文按 FR-503 四段；复核分 0–100，重新提交会清空复核；`archive_no` 全局唯一，`html_path/pdf_path` 指向归档文件 |
 | `compliance_violations` | 禁止行为违规 | 负责人复核裁定；按实例累计，直接进入扣分 |
 | `score_sheets` | 评分明细 | 公式各分项 + `detail jsonb`；`sealed_at` 后不可改写 |
 | `audit_logs` | 审计 | 触发器禁止 `UPDATE/DELETE/TRUNCATE`；`prev_hash → hash` 链式 |
@@ -158,6 +158,7 @@ HAOYU-SECURITY-LAB/
 **报告归档（`reports` + `internal/report`）**
 
 - 首次提交报告时分配归档编号：`HYSL-RPT-<YYYYMMDD>-<五位全局序号>`；重提交保留原编号，但清空复核分。
+- 报告正文按 FR-503 固定四段：**目标与授权范围 / 过程与攻击路径 / 证据与影响 / 加固与复测建议**；导出时按此顺序渲染，不依赖 JSON 键序。
 - 导出接口把演练、场景、授权、关卡、过程、违规、评分与报告正文组装为同一份快照，生成 HTML 与 PDF 两份文件；文件名即归档编号。
 - PDF 内嵌 Droid Sans Fallback（Apache-2.0）子集，离线环境无需系统字体；HTML 带打印样式。
 - 报告内容参与 SHA-256 指纹计算（不含生成时间），重复导出同一份归档得到相同指纹；`score_sheets.sealed_at` 后禁止再改分、提交关卡或报告。
@@ -324,7 +325,7 @@ HAOYU-SECURITY-LAB/
 | 前端令牌存 localStorage | XSS 风险 | CSP 限制脚本源、无第三方脚本、短 TTL；后续可评估 BFF + HttpOnly Cookie |
 | 场景镜像供应链 | 恶意镜像风险 | 场景包 sha256 + 评审闸门；镜像需离线签名导入（待产品确认签名方案） |
 
-**待产品确认**：场景包镜像签名与 SBOM 要求、过程记录与报告归档留存周期、报告模板字段（当前为概述/攻击路径/证据/修复建议四段）、禁止行为文案与场景模板的对齐策略（当前不阻断、以授权书为准）、观察者可见数据范围（当前可看聚合指标与排行榜）、跨演练的队员能力画像。
+**待产品确认**：场景包镜像签名与 SBOM 要求、过程记录与报告归档留存周期、报告复核评分细则（正文结构已按 FR-503 固定为四段）、禁止行为文案与场景模板的对齐策略（当前不阻断、以授权书为准）、观察者可见数据范围（当前可看聚合指标与排行榜）、跨演练的队员能力画像。
 
 ---
 

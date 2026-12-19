@@ -771,28 +771,28 @@ export default function ConsolePage() {
                 </div>
               </div>
             ) : null}
-            <Field label="概述" hint="简要说明本次演练的目标、结果与结论（≥10 字）。">
+            <Field label="目标与授权范围" hint="说明本次演练目标、授权书编号及授权网段/时间窗（≥10 字）。">
               <textarea
                 className="min-h-[72px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
                 value={reportSummary}
                 onChange={(event) => setReportSummary(event.target.value)}
               />
             </Field>
-            <Field label="攻击路径" hint="按阶段记录侦察、利用、后渗透与权限维持。">
+            <Field label="过程与攻击路径" hint="按阶段记录侦察、利用、后渗透与权限维持的关键步骤。">
               <textarea
                 className="min-h-[64px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
                 value={reportAttackPath}
                 onChange={(event) => setReportAttackPath(event.target.value)}
               />
             </Field>
-            <Field label="关键证据" hint="命令回显、文件内容、关卡 flag 等可复核证据。">
+            <Field label="证据与影响" hint="命令回显、文件内容、关卡 flag，以及受影响资产与业务影响。">
               <textarea
                 className="min-h-[64px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
                 value={reportEvidence}
                 onChange={(event) => setReportEvidence(event.target.value)}
               />
             </Field>
-            <Field label="修复建议" hint="针对暴露面给出可执行的加固建议。">
+            <Field label="加固与复测建议" hint="给出可执行的加固项，并说明复测方法与结果。">
               <textarea
                 className="min-h-[64px] rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-mist-100 outline-none focus:border-cyber-500/60"
                 value={reportRemediation}
@@ -810,7 +810,6 @@ export default function ConsolePage() {
                         attackPath: reportAttackPath,
                         evidence: reportEvidence,
                         remediation: reportRemediation,
-                        submittedAt: new Date().toISOString(),
                       },
                     });
                     setReportRow(data.report);
