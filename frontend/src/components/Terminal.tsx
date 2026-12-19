@@ -295,8 +295,24 @@ export function TerminalView({ instanceId, sceneKey, className }: Props) {
 
 // 控制台终端弹窗：复用工作台终端，保留快速接入入口。
 export function TerminalPanel({ instanceId, sceneKey, onClose }: { instanceId: string; sceneKey: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/80 p-4 backdrop-blur-sm">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="浏览器终端"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/80 p-4 backdrop-blur-sm"
+    >
       <div className="flex h-[80vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-line-strong bg-ink-900 shadow-2xl">
         <header className="flex items-center justify-between border-b border-line px-4 py-3">
           <div className="flex items-center gap-3">

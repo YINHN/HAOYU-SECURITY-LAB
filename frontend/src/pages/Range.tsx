@@ -729,6 +729,8 @@ export default function RangePage() {
           description={versionActionHints[versionAction.action]}
           onClose={() => setVersionAction(null)}
           width="max-w-md"
+          dirty={versionAction.action === "gray" && grayPercent !== (versionAction.version.grayPercent || 20)}
+          confirmMessage="灰度比例尚未提交，关闭后将丢失，确定关闭？"
         >
           <div className="space-y-3">
             {versionAction.action === "gray" ? (
@@ -867,6 +869,8 @@ export default function RangePage() {
           }
           onClose={() => setInstanceAction(null)}
           width="max-w-md"
+          dirty={instanceAction.action === "destroy" && destroyReason !== "管理员销毁实例"}
+          confirmMessage="销毁原因尚未提交，关闭后将丢失，确定关闭？"
         >
           <div className="space-y-3">
             <div className="border border-line bg-[#101013]/70 px-3 py-2 text-[12px] text-mist-400">

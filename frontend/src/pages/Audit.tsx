@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, Empty, ErrorNote, Input, Panel, PanelHeader, Select, Stat } from "../components/ui";
+import { Badge, Button, Empty, ErrorNote, Input, Modal, Panel, PanelHeader, Select, Stat } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { formatDateTime } from "../lib/format";
+import { ROLE_LABELS } from "../lib/roles";
 
 type AuditLog = {
   seq: number;
@@ -14,6 +15,7 @@ type AuditLog = {
   result: "success" | "failure" | "denied";
   clientIp: string;
   requestId: string;
+  userAgent?: string;
   detail?: Record<string, unknown>;
   prevHash: string;
   hash: string;
@@ -34,6 +36,7 @@ export default function AuditPage() {
   const [action, setAction] = useState("");
   const [result, setResult] = useState("");
   const [verify, setVerify] = useState<VerifyResult | null>(null);
+  const [selected, setSelected] = useState<AuditLog | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -139,11 +142,16 @@ export default function AuditPage() {
                 <th className="px-4 py-3 font-normal">结果</th>
                 <th className="px-4 py-3 font-normal">来源</th>
                 <th className="px-4 py-3 font-normal">哈希</th>
+                <th className="px-4 py-3 text-right font-normal">详情</th>
               </tr>
             </thead>
             <tbody>
               {logs.map((log) => (
-                <tr key={log.seq} className="border-b border-line/60 align-top hover:bg-ink-800/40">
+                <tr
+                  key={log.seq}
+                  onClick={() => setSelected(log)}
+                  className="cursor-pointer border-b border-line/60 align-top transition-colors hover:bg-ink-800/40"
+                >
                   <td className="px-4 py-3 font-mono text-mist-500">{log.seq}</td>
                   <td className="px-4 py-3 font-mono text-mist-400">{formatDateTime(log.occurredAt)}</td>
                   <td className="px-4 py-3">
@@ -161,6 +169,17 @@ export default function AuditPage() {
                   <td className="px-4 py-3 font-mono text-mist-500">{log.clientIp || "—"}</td>
                   <td className="px-4 py-3 font-mono text-[12px] text-mist-600" title={log.hash}>
                     {log.hash.slice(0, 10)}…
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setSelected(log);
+                      }}
+                      className="font-mono text-[11px] text-cyber-400 transition-colors hover:text-cyber-300"
+                    >
+                      查看
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -184,6 +203,121 @@ export default function AuditPage() {
           </div>
         </div>
       </Panel>
+
+      <div className="border border-line bg-[#0f0f12]/60 px-4 py-3">
+        <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-mist-600">字段缺口 / gaps</p>
+        <ul className="mt-2 space-y-1 text-[12px] leading-6 text-mist-500">
+          <li>· 用户角色/状态、授权签署/撤销、场景版本流转已记录变更前后快照。</li>
+          <li>· 演练与实例生命周期事件目前只记录动作、结果与上下文，未写入完整对象快照。</li>
+          <li>· 终端命令内容不进入审计明细，仅在实例过程事件中留痕；审计记录会话建立与关闭。</li>
+        </ul>
+      </div>
+
+      {selected ? <AuditDetail log={selected} onClose={() => setSelected(null)} /> : null}
     </div>
+  );
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
+function Snapshot({ label, value }: { label: string; value: Record<string, unknown> | null }) {
+  return (
+    <div className="border border-line bg-[#101013]/60 p-3">
+      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">{label}</p>
+      {value ? (
+        <dl className="mt-2 space-y-1">
+          {Object.entries(value).map(([key, item]) => (
+            <div key={key} className="flex justify-between gap-3 text-[12px]">
+              <dt className="font-mono text-mist-600">{key}</dt>
+              <dd className="text-right font-mono text-mist-300">{typeof item === "string" ? item : JSON.stringify(item)}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p className="mt-2 text-[12px] text-mist-600">未记录</p>
+      )}
+    </div>
+  );
+}
+
+function AuditDetail({ log, onClose }: { log: AuditLog; onClose: () => void }) {
+  const detail = log.detail ?? {};
+  const before = asRecord(detail.before);
+  const after = asRecord(detail.after);
+  const from = detail.from;
+  const to = detail.to;
+  const hasSnapshot = Boolean(before || after);
+  const resultLabels: Record<string, string> = { success: "成功", failure: "失败", denied: "拒绝" };
+  const roleLabel = ROLE_LABELS[log.actorRole as keyof typeof ROLE_LABELS] ?? log.actorRole;
+  const context = Object.fromEntries(
+    Object.entries(detail).filter(([key]) => !["before", "after"].includes(key)),
+  );
+
+  return (
+    <Modal
+      title={`审计事件 #${log.seq}`}
+      description={`${log.action} · ${log.result}`}
+      onClose={onClose}
+      width="max-w-3xl"
+    >
+      <div className="space-y-4">
+        <dl className="grid gap-2 sm:grid-cols-2">
+          {[
+            ["操作人", `${log.actorName || "system"}（${roleLabel}）`],
+            ["时间", formatDateTime(log.occurredAt)],
+            ["对象", `${log.resourceType} / ${log.resourceId || "—"}`],
+            ["结果", resultLabels[log.result] ?? log.result],
+            ["来源 IP", log.clientIp || "—"],
+            ["Request ID", log.requestId || "—"],
+            ["User Agent", log.userAgent || "—"],
+            ["动作", log.action],
+          ].map(([label, value]) => (
+            <div key={label} className="border border-line bg-[#101013]/50 px-3 py-2">
+              <dt className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">{label}</dt>
+              <dd className="mt-1 break-all text-[12.5px] leading-6 text-mist-300">{value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <div>
+          <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.18em] text-mist-500">变更前后 / before-after</p>
+          {hasSnapshot ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Snapshot label="before" value={before} />
+              <Snapshot label="after" value={after} />
+            </div>
+          ) : from !== undefined || to !== undefined ? (
+            <div className="border border-line bg-[#101013]/60 px-3 py-2 font-mono text-[12px] text-mist-300">
+              {String(from ?? "—")} → {String(to ?? "—")}
+            </div>
+          ) : (
+            <p className="border border-dashed border-line px-3 py-3 text-[12px] leading-6 text-mist-600">
+              该事件未记录变更前后快照，下方为调用上下文。
+            </p>
+          )}
+        </div>
+
+        <div>
+          <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.18em] text-mist-500">上下文 / context</p>
+          <pre className="max-h-56 overflow-auto border border-line bg-[#0b0b0d] p-3 font-mono text-[11px] leading-6 text-mist-400">
+{JSON.stringify(context, null, 2)}
+          </pre>
+        </div>
+
+        <div className="grid gap-2 border-t border-line pt-3 sm:grid-cols-2">
+          <div>
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">prev hash</p>
+            <p className="mt-1 break-all font-mono text-[11px] text-mist-500">{log.prevHash || "genesis"}</p>
+          </div>
+          <div>
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-mist-600">hash</p>
+            <p className="mt-1 break-all font-mono text-[11px] text-cyber-300/80">{log.hash}</p>
+          </div>
+        </div>
+      </div>
+    </Modal>
   );
 }

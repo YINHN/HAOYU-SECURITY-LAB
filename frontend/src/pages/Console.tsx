@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { TerminalPanel } from "../components/Terminal";
-import { Badge, Button, Empty, ErrorNote, Field, Input, Panel, PanelHeader, Select, Stat, cn } from "../components/ui";
+import { Badge, Button, Empty, ErrorNote, Field, Input, Modal, Panel, PanelHeader, Select, Stat, cn } from "../components/ui";
 import { ApiError, api, downloadFile, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import {
@@ -223,6 +223,12 @@ export default function ConsolePage() {
     },
     [allInstances, can, user],
   );
+  const reportDirty = reportRow
+    ? reportSummary !== textValue(reportRow.content.summary) ||
+      reportAttackPath !== textValue(reportRow.content.attackPath) ||
+      reportEvidence !== textValue(reportRow.content.evidence) ||
+      reportRemediation !== textValue(reportRow.content.remediation)
+    : Boolean(reportSummary || reportAttackPath || reportEvidence || reportRemediation);
   const runningCount = instances.filter((item) => item.status === "running").length;
   const objectiveOptions = useMemo(() => {
     if (!flagTarget) return [];
@@ -884,7 +890,7 @@ export default function ConsolePage() {
       ) : null}
 
       {flagTarget ? (
-        <Modal title={`提交关卡 · ${flagTarget.sceneKey}`} onClose={() => setFlagTarget(null)}>
+        <Modal title={`提交关卡 · ${flagTarget.sceneKey}`} onClose={() => setFlagTarget(null)} dirty={flagValue.trim().length > 0} confirmMessage="Flag 尚未提交，关闭后将丢失，确定关闭？">
           <div className="space-y-3">
             <Field label="关卡">
               <Select value={flagObjective} onChange={(event) => setFlagObjective(event.target.value)}>
@@ -924,7 +930,7 @@ export default function ConsolePage() {
       ) : null}
 
       {reportTarget ? (
-        <Modal title={`演练报告 · ${reportTarget.sceneKey}`} onClose={() => setReportTarget(null)}>
+        <Modal title={`演练报告 · ${reportTarget.sceneKey}`} onClose={() => setReportTarget(null)} width="max-w-2xl" dirty={reportDirty} confirmMessage="报告内容尚未提交，关闭后将丢失，确定关闭？">
           <div className="space-y-3">
             {reportRow?.archiveNo ? (
               <div className="rounded-lg border border-jade-400/30 bg-jade-400/10 px-3 py-2.5">
@@ -1049,20 +1055,4 @@ function textValue(value: unknown): string {
   }
   if (value == null) return "";
   return JSON.stringify(value, null, 2);
-}
-
-function Modal({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
-  return (
-    <div className="fixed inset-0 z-40 grid place-items-center bg-ink-950/80 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-2xl border border-line-strong bg-ink-900 p-5 shadow-2xl">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-mist-100">{title}</h3>
-          <button onClick={onClose} className="text-xs text-mist-500 hover:text-mist-100">
-            关闭
-          </button>
-        </div>
-        <div className="mt-4">{children}</div>
-      </div>
-    </div>
-  );
 }

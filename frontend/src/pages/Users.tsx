@@ -415,6 +415,8 @@ export default function UsersPage() {
           description={created ? "初始口令只在此处展示一次，关闭后无法再次查看。" : "用户名用于登录，姓名用于工单与审计展示；创建后口令仅展示一次。"}
           onClose={closeCreate}
           width="max-w-lg"
+          dirty={Boolean(created) || createName.trim().length > 0 || createDisplay.trim().length > 0 || createRole !== "trainee"}
+          confirmMessage={created ? "初始口令仅展示一次，确认已妥善保存并关闭？" : "账户信息尚未创建，关闭后将丢失，确定关闭？"}
         >
           {created ? (
             <div className="space-y-3">
@@ -504,6 +506,8 @@ export default function UsersPage() {
           description="角色决定菜单、路由与接口权限；变更立即生效并写入审计。"
           onClose={() => setRoleTarget(null)}
           width="max-w-md"
+          dirty={roleDraft !== roleTarget.role}
+          confirmMessage="角色修改尚未保存，关闭后将丢失，确定关闭？"
         >
           <div className="space-y-3">
             <div className="flex items-center justify-between border border-line bg-[#101013]/70 px-3 py-2">
@@ -540,6 +544,8 @@ export default function UsersPage() {
             setPasswordResult(null);
           }}
           width="max-w-md"
+          dirty={Boolean(passwordResult) || passwordDraft.length > 0}
+          confirmMessage="口令仅在本次弹窗展示，关闭后无法再次查看，确定关闭？"
         >
           {passwordResult ? (
             <div className="space-y-3">

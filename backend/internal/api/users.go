@@ -127,15 +127,22 @@ func (a *API) handleUpdateUserRole(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.Newf(httpx.CodeAuthForbidden, "不能修改自己的角色"))
 		return
 	}
+	previous, _ := a.db.UserByID(r.Context(), id)
 	user, err := a.db.UpdateUserRole(r.Context(), id, req.Role)
 	if err != nil {
 		a.audit(r, &principal, "user.role_update", "user", id.String(), "failure", map[string]any{"error": err.Error()})
 		writeUserMutationError(w, r, err)
 		return
 	}
-	a.audit(r, &principal, "user.role_update", "user", id.String(), "success", map[string]any{
-		"username": user.Username, "role": user.Role,
-	})
+	detail := map[string]any{
+		"username": user.Username,
+		"role":     user.Role,
+		"after":    map[string]any{"role": user.Role},
+	}
+	if previous != nil {
+		detail["before"] = map[string]any{"role": previous.Role}
+	}
+	a.audit(r, &principal, "user.role_update", "user", id.String(), "success", detail)
 	httpx.Write(w, r, http.StatusOK, map[string]any{"user": userView(user)})
 }
 
@@ -172,15 +179,22 @@ func (a *API) handleUpdateUserStatus(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.Newf(httpx.CodeAuthForbidden, "不能禁用自己的账户"))
 		return
 	}
+	previous, _ := a.db.UserByID(r.Context(), id)
 	user, err := a.db.UpdateUserStatus(r.Context(), id, status)
 	if err != nil {
 		a.audit(r, &principal, "user.status_update", "user", id.String(), "failure", map[string]any{"error": err.Error()})
 		writeUserMutationError(w, r, err)
 		return
 	}
-	a.audit(r, &principal, "user.status_update", "user", id.String(), "success", map[string]any{
-		"username": user.Username, "status": user.Status,
-	})
+	detail := map[string]any{
+		"username": user.Username,
+		"status":   user.Status,
+		"after":    map[string]any{"status": user.Status},
+	}
+	if previous != nil {
+		detail["before"] = map[string]any{"status": previous.Status}
+	}
+	a.audit(r, &principal, "user.status_update", "user", id.String(), "success", detail)
 	httpx.Write(w, r, http.StatusOK, map[string]any{"user": userView(user)})
 }
 

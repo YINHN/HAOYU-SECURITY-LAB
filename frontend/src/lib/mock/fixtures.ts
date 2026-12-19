@@ -740,9 +740,19 @@ const actions: Array<[string, string, string, AuditLog["result"], Record<string,
   ["report.submit", "instance", REVIEW_INSTANCE_ID, "success", {}],
   ["report.review", "instance", REVIEW_INSTANCE_ID, "success", { score: 85 }],
   ["score.seal", "exercise", "exercise-demo-0001", "success", { sealed: 2 }],
-  ["authz.sign", "authorization", "authz-demo-0001", "success", { signerName: "林岚" }],
-  ["exercise.activate", "exercise", "exercise-demo-0001", "success", { code: "EX-DEMO-001" }],
-  ["scene.publish", "scene_version", "demo-web-rce-v1.0.0", "success", { semver: "1.0.0" }],
+  ["authz.sign", "authorization", "authz-demo-0001", "success", {
+    signerName: "林岚",
+    before: { status: "draft" },
+    after: { status: "signed", signerName: "林岚", signerOrg: "浩宇软件 安全部" },
+  }],
+  ["exercise.activate", "exercise", "exercise-demo-0001", "success", { code: "EX-DEMO-001", before: { status: "ready" }, after: { status: "active" } }],
+  ["scene.publish", "scene_version", "demo-web-rce-v1.0.0", "success", {
+    semver: "1.0.0",
+    from: "uploaded",
+    to: "published",
+    before: { state: "uploaded", grayPercent: 0 },
+    after: { state: "published", grayPercent: 100 },
+  }],
 ];
 
 export const MOCK_AUDIT: AuditLog[] = actions.map(([action, resourceType, resourceId, result, detail], index) => {
@@ -758,6 +768,7 @@ export const MOCK_AUDIT: AuditLog[] = actions.map(([action, resourceType, resour
     result,
     clientIp: "10.20.0.24",
     requestId: `req-mock-${String(seq).padStart(5, "0")}`,
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/126.0 Safari/537.36",
     detail,
     prevHash: `${(seq - 1).toString(16).padStart(2, "0")}c4f8a2e6b0d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5`.slice(0, 64),
     hash: `${seq.toString(16).padStart(2, "0")}8b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c7e9b0d`.slice(0, 64),

@@ -19,12 +19,12 @@ import (
 const maxAuthorizationWindow = 30 * 24 * time.Hour
 
 type createAuthorizationRequest struct {
-	Title              string    `json:"title"`
-	TargetCidrs        []string  `json:"targetCidrs"`
-	WindowStart        time.Time `json:"windowStart"`
-	WindowEnd          time.Time `json:"windowEnd"`
-	Participants       []string  `json:"participants"`
-	ProhibitedActions  []string  `json:"prohibitedActions"`
+	Title             string    `json:"title"`
+	TargetCidrs       []string  `json:"targetCidrs"`
+	WindowStart       time.Time `json:"windowStart"`
+	WindowEnd         time.Time `json:"windowEnd"`
+	Participants      []string  `json:"participants"`
+	ProhibitedActions []string  `json:"prohibitedActions"`
 }
 
 func (a *API) handleCreateAuthorization(w http.ResponseWriter, r *http.Request) {
@@ -138,6 +138,8 @@ func (a *API) handleSignAuthorization(w http.ResponseWriter, r *http.Request) {
 	}
 	a.audit(r, &principal, "authz.sign", "authorization", id.String(), "success", map[string]any{
 		"code": item.Code, "signatureHash": digest, "signerName": req.SignerName, "signerOrg": req.SignerOrg,
+		"before": map[string]any{"status": item.Status},
+		"after":  map[string]any{"status": store.AuthzSigned, "signerName": req.SignerName, "signerOrg": req.SignerOrg},
 	})
 	updated, err := a.db.AuthorizationByID(r.Context(), id)
 	if err != nil {
@@ -158,6 +160,7 @@ func (a *API) handleRevokeAuthorization(w http.ResponseWriter, r *http.Request) 
 		Reason string `json:"reason"`
 	}
 	_ = httpx.DecodeJSON(w, r, &req, 64<<10)
+	before, _ := a.db.AuthorizationByID(r.Context(), id)
 	if err := a.db.RevokeAuthorization(r.Context(), id); err != nil {
 		if errors.Is(err, store.ErrConflict) {
 			httpx.WriteError(w, r, httpx.Newf(httpx.CodeAuthzRevoked, "仅草稿或已签署授权书可撤销"))
@@ -166,7 +169,11 @@ func (a *API) handleRevokeAuthorization(w http.ResponseWriter, r *http.Request) 
 		httpx.WriteError(w, r, err)
 		return
 	}
-	a.audit(r, &principal, "authz.revoke", "authorization", id.String(), "success", map[string]any{"reason": req.Reason})
+	detail := map[string]any{"reason": req.Reason, "after": map[string]any{"status": store.AuthzRevoked}}
+	if before != nil {
+		detail["before"] = map[string]any{"status": before.Status}
+	}
+	a.audit(r, &principal, "authz.revoke", "authorization", id.String(), "success", detail)
 	httpx.Write(w, r, http.StatusOK, map[string]any{"authorizationId": id, "status": store.AuthzRevoked})
 }
 

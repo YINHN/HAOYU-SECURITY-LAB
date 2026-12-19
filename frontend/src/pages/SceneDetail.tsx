@@ -483,6 +483,8 @@ export default function SceneDetailPage() {
           title="签署授权书"
           description="签署人须已获得授权方书面授权；签署后内容哈希固化，不可篡改。"
           onClose={() => setSignOpen(false)}
+          dirty={signerName.trim().length > 0 || signerOrg !== "浩宇软件 安全部"}
+          confirmMessage="签署信息尚未提交，关闭后将丢失，确定关闭？"
         >
           {signable.length === 0 ? (
             <Empty title="暂无可签署的授权书" description="请先在演练大厅创建授权书草稿，再由负责人签署。" />

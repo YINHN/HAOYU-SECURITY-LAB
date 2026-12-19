@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import { useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 
 export function cn(...values: Array<string | false | null | undefined>): string {
   return values.filter(Boolean).join(" ");
@@ -218,16 +218,41 @@ export function Modal({
   children,
   onClose,
   width = "max-w-lg",
+  dirty = false,
+  confirmMessage,
 }: {
   title: string;
   description?: string;
   children: ReactNode;
   onClose: () => void;
   width?: string;
+  dirty?: boolean;
+  confirmMessage?: string;
 }) {
+  function requestClose() {
+    if (dirty && !window.confirm(confirmMessage ?? "当前有未保存内容，关闭后将丢失，确定关闭？")) return;
+    onClose();
+  }
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") requestClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dirty, onClose, confirmMessage]);
+
   // 挂到 body，避免祖先的 transform / filter 让 fixed 定位相对整页而不是视口。
   return createPortal(
-    <div className="fixed inset-0 z-50 grid place-items-center bg-[#050507]/94 p-4 backdrop-blur-md">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) requestClose();
+      }}
+      className="fixed inset-0 z-50 grid place-items-center bg-[#050507]/94 p-4 backdrop-blur-md"
+    >
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:48px_48px]" />
       <div className={cn("hud-panel hud-corners scan-overlay relative w-full p-5", width)}>
         <div className="flex items-start justify-between gap-4 border-b border-line pb-4">
@@ -237,7 +262,7 @@ export function Modal({
             {description ? <p className="mt-1 text-[13px] leading-8 text-mist-500">{description}</p> : null}
           </div>
           <button
-            onClick={onClose}
+            onClick={requestClose}
             className="border border-line-strong px-2.5 py-1 font-mono text-[12px] uppercase tracking-[0.16em] text-mist-500 transition-colors hover:border-rose-400/50 hover:text-rose-400"
           >
             esc

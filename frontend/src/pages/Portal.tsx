@@ -6,6 +6,7 @@ import { BRAND, PLATFORM_VERSION } from "../lib/brand";
 import { DOMAINS } from "../lib/domains";
 import { ROLE_DUTIES, ROLE_LABELS, ROLE_ORDER } from "../lib/roles";
 import { DomainMatrix } from "../components/DomainMatrix";
+import { DigitalRain } from "../components/DigitalRain";
 import { Badge, BrandMark, cn, DataTicker, Modal } from "../components/ui";
 import {
   ALLOWED_PRACTICES,
@@ -214,6 +215,15 @@ export default function PortalPage() {
     setGuideOpen(false);
   };
 
+  useEffect(() => {
+    if (!guideOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeGuide();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [guideOpen]);
+
   const entries = portal.entries.length ? portal.entries : FALLBACK_PORTAL.entries;
   const domainCounts = useMemo(() => {
     const source = scenes?.byDomain ?? stats?.domains ?? {};
@@ -283,6 +293,7 @@ export default function PortalPage() {
     <div className="page-enter stagger relative min-h-screen overflow-hidden">
       <div className="pointer-events-none fixed inset-0 z-0">
         <div className="absolute inset-0 bg-[radial-gradient(1100px_700px_at_15%_0%,rgba(125,21,34,0.1),transparent_60%),radial-gradient(900px_600px_at_95%_10%,rgba(125,21,34,0.06),transparent_62%)]" />
+        <DigitalRain className="absolute inset-0 opacity-[0.55] [mask-image:linear-gradient(to_bottom,#000,transparent_92%)]" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:radial-gradient(1000px_700px_at_35%_25%,#000_20%,transparent_78%)]" />
         <div className="absolute left-[-10%] top-[18%] h-[26rem] w-[70rem] -rotate-[18deg] bg-[linear-gradient(90deg,transparent,rgba(176,37,54,0.04),rgba(255,255,255,0.05),rgba(176,37,54,0.03),transparent)] blur-3xl" />
       </div>
@@ -966,7 +977,15 @@ export default function PortalPage() {
 
       {guideOpen
         ? createPortal(
-            <div className="fixed inset-0 z-50 grid place-items-center bg-[#050507]/93 p-4 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="新手引导">
+            <div
+              className="fixed inset-0 z-50 grid place-items-center bg-[#050507]/93 p-4 backdrop-blur-md"
+              role="dialog"
+              aria-modal="true"
+              aria-label="新手引导"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget) closeGuide();
+              }}
+            >
           <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:48px_48px]" />
           <div className="hud-panel hud-corners relative w-full max-w-2xl p-6">
             <div className="flex items-start justify-between gap-4 border-b border-line pb-4">

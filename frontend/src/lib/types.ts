@@ -299,6 +299,7 @@ export type AuditLog = {
   result: "success" | "failure" | "denied";
   clientIp: string;
   requestId: string;
+  userAgent?: string;
   detail?: Record<string, unknown>;
   prevHash: string;
   hash: string;

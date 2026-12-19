@@ -177,19 +177,27 @@ func (a *API) mutateSceneVersion(w http.ResponseWriter, r *http.Request, action 
 		httpx.WriteError(w, r, err)
 		return
 	}
-	detail := map[string]any{"semver": version.Semver, "from": version.State}
+	detail := map[string]any{
+		"semver": version.Semver,
+		"from":   version.State,
+		"before": map[string]any{"state": version.State, "grayPercent": version.GrayPercent},
+	}
 	for _, patch := range extra {
 		for key, value := range patch {
 			detail[key] = value
 		}
 	}
+	updated, updatedErr := a.db.SceneVersionByID(r.Context(), versionID)
+	if updatedErr == nil {
+		detail["to"] = updated.State
+		detail["after"] = map[string]any{"state": updated.State, "grayPercent": updated.GrayPercent}
+	}
 	a.audit(r, &principal, action, "scene_version", versionID.String(), "success", detail)
-
-	updated, err := a.db.SceneVersionByID(r.Context(), versionID)
-	if err != nil {
-		httpx.WriteError(w, r, err)
+	if updatedErr != nil {
+		httpx.WriteError(w, r, updatedErr)
 		return
 	}
+
 	httpx.Write(w, r, http.StatusOK, map[string]any{
 		"versionId": updated.ID, "semver": updated.Semver, "state": updated.State,
 		"grayPercent": updated.GrayPercent, "registryScenes": len(a.registry.Snapshot().Entries()),
