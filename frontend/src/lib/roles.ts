@@ -60,6 +60,7 @@ export const ROLE_GRANTS: Record<Role, string[]> = {
     "score:read:all",
     "report:export",
     "report:archive:read",
+    "recording:read",
     "audit:read",
     "user:manage",
     "metrics:read",

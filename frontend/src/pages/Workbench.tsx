@@ -320,7 +320,7 @@ export default function WorkbenchPage() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1.55fr_0.95fr]">
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Panel className="flex h-[600px] flex-col overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-[#0a0a0c]/70 px-4 py-2.5">
               <div className="flex items-center gap-2">
@@ -353,7 +353,12 @@ export default function WorkbenchPage() {
 
             {channel === "browser" ? (
               isRunning ? (
-                <TerminalView instanceId={instance.id} sceneKey={instance.sceneKey} className="flex min-h-0 flex-1 flex-col" />
+                <TerminalView
+                  instanceId={instance.id}
+                  sceneKey={instance.sceneKey}
+                  targetKey={instance.targetKey}
+                  className="flex min-h-0 flex-1 flex-col border-0"
+                />
               ) : (
                 <div className="grid flex-1 place-items-center px-6 text-center">
                   <div>
@@ -466,7 +471,7 @@ export default function WorkbenchPage() {
           </Panel>
         </div>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Panel>
             <PanelHeader
               title="阶段点亮"

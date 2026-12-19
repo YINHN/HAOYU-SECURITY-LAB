@@ -102,7 +102,19 @@ func (a *API) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	session, err := a.rt.Exec(r.Context(), *item.ContainerID, runtime.ExecOptions{Cols: 120, Rows: 32})
+	// 注入终端类型与提示符：TERM/COLORTERM 让应用输出 ANSI 颜色，
+	// PROMPT_COMMAND 在每次显示提示符前重置 PS1，避免被镜像内 .bashrc 覆盖。
+	prompt := terminalPrompt(item.TargetKey)
+	session, err := a.rt.Exec(r.Context(), *item.ContainerID, runtime.ExecOptions{
+		Env: []string{
+			"TERM=xterm-256color",
+			"COLORTERM=truecolor",
+			"PS1=" + prompt,
+			"PROMPT_COMMAND=PS1='" + prompt + "'",
+		},
+		Cols: 120,
+		Rows: 32,
+	})
 	if err != nil {
 		_ = conn.WriteMessage(websocket.TextMessage, mustJSONBytes(map[string]any{
 			"type": "error", "code": httpx.CodeRuntimeUnavail, "message": "终端不可用: " + err.Error(),
@@ -154,6 +166,10 @@ func (a *API) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 						continue
 					}
 					if command.Type == "ping" {
+						// 回 pong 供前端计算往返延迟；控制帧不进入录制。
+						_ = write(websocket.TextMessage, mustJSONBytes(map[string]any{
+							"type": "pong", "at": time.Now().UnixMilli(),
+						}))
 						continue
 					}
 				}
@@ -194,6 +210,32 @@ func (a *API) recordTerminal(r *http.Request, principal auth.Principal, instance
 	}); err != nil {
 		a.log.Warn("record terminal event failed", "error", err)
 	}
+}
+
+// terminalPrompt 返回容器内 PS1：用户@靶标:路径$，并启用 ANSI 颜色。
+// 靶标名来自实例登记的 targetKey，只保留安全字符，避免注入到 shell 命令。
+func terminalPrompt(targetKey string) string {
+	host := sanitizePromptHost(targetKey)
+	return `\[\e[1;32m\]\u@` + host + `\[\e[0m\]:\[\e[1;36m\]\w\[\e[0m\]\$ `
+}
+
+func sanitizePromptHost(value string) string {
+	var builder strings.Builder
+	for _, r := range value {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '.' || r == '_' {
+			builder.WriteRune(r)
+		} else {
+			builder.WriteByte('-')
+		}
+	}
+	host := strings.Trim(builder.String(), "-")
+	for strings.Contains(host, "--") {
+		host = strings.ReplaceAll(host, "--", "-")
+	}
+	if host == "" {
+		return `\h`
+	}
+	return host
 }
 
 func mustJSONBytes(value any) json.RawMessage {

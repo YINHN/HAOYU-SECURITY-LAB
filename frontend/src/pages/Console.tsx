@@ -868,7 +868,7 @@ export default function ConsolePage() {
       )}
 
       {terminal ? (
-        <TerminalPanel instanceId={terminal.id} sceneKey={terminal.sceneKey} onClose={() => setTerminal(null)} />
+        <TerminalPanel instanceId={terminal.id} sceneKey={terminal.sceneKey} targetKey={terminal.targetKey} onClose={() => setTerminal(null)} />
       ) : null}
 
       {preflight ? (
