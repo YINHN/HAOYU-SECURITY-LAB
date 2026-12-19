@@ -61,6 +61,27 @@ func TestParseRejectsTamperedToken(t *testing.T) {
 	}
 }
 
+func TestAdminInstanceLifecycleMatrix(t *testing.T) {
+	admin := Principal{Role: RoleAdmin}
+	// 管理员需要完整覆盖：场景上架、开局、实例启停/销毁、终端接入与实例列表。
+	required := []Permission{
+		PermSceneRead, PermScenePublish,
+		PermExerciseRead, PermInstanceCreate, PermInstanceAll, PermTerminal,
+	}
+	for _, perm := range required {
+		if !admin.Can(perm) {
+			t.Fatalf("管理员缺少权限 %s", perm)
+		}
+	}
+	// 职责分离：管理员仍不具备授权签署与演练指挥权限。
+	denied := []Permission{PermAuthzCreate, PermAuthzSign, PermExerciseManage}
+	for _, perm := range denied {
+		if admin.Can(perm) {
+			t.Fatalf("管理员不应拥有权限 %s", perm)
+		}
+	}
+}
+
 func TestRolePermissionMatrix(t *testing.T) {
 	cases := []struct {
 		role Role
@@ -77,6 +98,8 @@ func TestRolePermissionMatrix(t *testing.T) {
 		{RoleAuditor, PermInstanceCreate, false},
 		{RoleAuditor, PermReportExport, true},
 		{RoleAdmin, PermScenePublish, true},
+		{RoleAdmin, PermInstanceCreate, true},
+		{RoleAdmin, PermInstanceAll, true},
 		{RoleAdmin, PermAuthzSign, false},
 		{RoleAdmin, PermAuditRead, true},
 		{RoleObserver, PermMetricsRead, true},

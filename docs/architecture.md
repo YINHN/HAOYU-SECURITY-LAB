@@ -234,7 +234,7 @@ HAOYU-SECURITY-LAB/
 | `scene:publish` | | | | ✓ | |
 | `authz:create` / `authz:sign` | | ✓ | | | |
 | `exercise:manage` | | ✓ | | | |
-| `instance:create` | ✓ | ✓ | | | |
+| `instance:create` | ✓ | ✓ | | ✓ | |
 | `instance:manage:all` | | ✓ | | ✓ | |
 | `report:submit` / `report:export` | ✓ | ✓ | 仅 `report:export` | 仅 `report:export` | |
 | `audit:read` | | | ✓ | ✓ | |

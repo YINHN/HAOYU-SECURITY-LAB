@@ -83,11 +83,11 @@ func New(ctx context.Context, cfg *config.Config, version string) (*App, error) 
 
 	authService := auth.NewService(db, rdb, cfg.Auth, logger)
 	bootstrapAccounts := []auth.BootstrapAccount{
-		{cfg.Bootstrap.AdminUsername, "初始化管理员", string(auth.RoleAdmin), cfg.Bootstrap.AdminPassword},
-		{cfg.Bootstrap.CommanderUsername, "演练负责人·初始化", string(auth.RoleCommander), cfg.Bootstrap.CommanderPassword},
-		{cfg.Bootstrap.TraineeUsername, "演练队员·初始化", string(auth.RoleTrainee), cfg.Bootstrap.TraineePassword},
-		{cfg.Bootstrap.AuditorUsername, "合规审计员·初始化", string(auth.RoleAuditor), cfg.Bootstrap.AuditorPassword},
-		{cfg.Bootstrap.ObserverUsername, "观察者·初始化", string(auth.RoleObserver), cfg.Bootstrap.ObserverPassword},
+		{Username: cfg.Bootstrap.AdminUsername, DisplayName: "初始化管理员", Role: string(auth.RoleAdmin), Password: cfg.Bootstrap.AdminPassword},
+		{Username: cfg.Bootstrap.CommanderUsername, DisplayName: "演练负责人·初始化", Role: string(auth.RoleCommander), Password: cfg.Bootstrap.CommanderPassword},
+		{Username: cfg.Bootstrap.TraineeUsername, DisplayName: "演练队员·初始化", Role: string(auth.RoleTrainee), Password: cfg.Bootstrap.TraineePassword},
+		{Username: cfg.Bootstrap.AuditorUsername, DisplayName: "合规审计员·初始化", Role: string(auth.RoleAuditor), Password: cfg.Bootstrap.AuditorPassword},
+		{Username: cfg.Bootstrap.ObserverUsername, DisplayName: "观察者·初始化", Role: string(auth.RoleObserver), Password: cfg.Bootstrap.ObserverPassword},
 	}
 	if err := authService.EnsureBootstrapAccounts(ctx, bootstrapAccounts); err != nil {
 		db.Close()
