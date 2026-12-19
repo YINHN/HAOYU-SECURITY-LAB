@@ -60,17 +60,17 @@ export function Topology({ targets, stages, litStages = 0, className }: Props) {
 
   return (
     <div className={cn("ops-terminal scan-overlay relative h-[320px] w-full overflow-hidden", className)}>
-      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(61,240,255,0.045)_1px,transparent_1px),linear-gradient(90deg,rgba(61,240,255,0.045)_1px,transparent_1px)] bg-[size:28px_28px] opacity-70" />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_50%,rgba(0,198,221,0.12),transparent_45%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,43,61,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(255,43,61,0.055)_1px,transparent_1px)] bg-[size:28px_28px] opacity-70" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_50%,rgba(212,0,28,0.18),transparent_45%)]" />
       <div className="absolute left-3 top-2.5 z-10 flex items-center gap-2 font-mono text-[8px] uppercase tracking-[0.2em] text-cyber-400/55">
-        <span className="h-1 w-1 bg-jade-400 shadow-[0_0_8px_rgba(93,255,178,1)]" />
+        <span className="h-1 w-1 bg-jade-400 shadow-[0_0_8px_rgba(255,208,0,1)]" />
         live topology
       </div>
       <div className="absolute right-3 top-2.5 z-10 font-mono text-[8px] tracking-[0.12em] text-mist-600">X:74.0 / Y:32.8 / GRID 28</div>
       <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
         <defs>
           <marker id="topology-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-            <path d="M0,0 L6,3 L0,6 Z" fill="#3df0ff" opacity="0.8" />
+            <path d="M0,0 L6,3 L0,6 Z" fill="#ff2b3d" opacity="0.8" />
           </marker>
           <filter id="topology-glow">
             <feGaussianBlur stdDeviation="1.2" result="blur" />
@@ -89,9 +89,10 @@ export function Topology({ targets, stages, litStages = 0, className }: Props) {
               y1={edge.from.y}
               x2={edge.to.x}
               y2={edge.to.y}
-              stroke={lit ? "#3df0ff" : "#1d3a52"}
-              strokeWidth={lit ? 1.5 : 1}
-              strokeDasharray={lit ? "0" : "3 2"}
+              stroke={lit ? "#ff2b3d" : "#4a1f25"}
+              strokeWidth={lit ? 1.8 : 1}
+              strokeDasharray={lit ? "5 4" : "3 2"}
+              className={lit ? "topology-edge" : undefined}
               markerEnd="url(#topology-arrow)"
               vectorEffect="non-scaling-stroke"
               opacity={lit ? 0.9 : 0.55}
@@ -108,14 +109,14 @@ export function Topology({ targets, stages, litStages = 0, className }: Props) {
           <div
             key={target.key}
             className={cn(
-              "absolute w-[42%] max-w-[220px] -translate-x-1/2 -translate-y-1/2 border bg-[#030a13]/95 px-3 py-2 backdrop-blur",
+              "absolute w-[42%] max-w-[220px] -translate-x-1/2 -translate-y-1/2 border bg-[#0c0607]/95 px-3 py-2 backdrop-blur",
               isEntry
-                ? "border-cyber-400/55 shadow-[0_0_28px_-8px_rgba(61,240,255,0.65),inset_0_0_18px_rgba(61,240,255,0.05)]"
+                ? "border-cyber-400/55 shadow-[0_0_28px_-8px_rgba(255,43,61,0.75),inset_0_0_18px_rgba(255,43,61,0.06)]"
                 : "border-line-strong hover:border-cyber-400/30",
             )}
             style={{ left: `${position.x}%`, top: `${position.y}%`, clipPath: "polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)" }}
           >
-            {isEntry ? <span className="absolute -left-px top-2 h-4 w-px bg-cyber-300 shadow-[0_0_8px_rgba(61,240,255,1)]" /> : null}
+            {isEntry ? <span className="absolute -left-px top-2 h-4 w-px bg-cyber-300 shadow-[0_0_8px_rgba(255,43,61,1)]" /> : null}
             <div className="flex items-center justify-between gap-2">
               <span className="truncate text-[11px] font-medium text-mist-100">{target.name}</span>
               <span className={cn("shrink-0 border px-1 py-0.5 font-mono text-[8px] uppercase", isEntry ? "border-cyber-400/30 bg-cyber-500/10 text-cyber-300" : "border-line bg-ink-800 text-mist-500")}>
@@ -131,7 +132,7 @@ export function Topology({ targets, stages, litStages = 0, className }: Props) {
       })}
 
       <div className="absolute bottom-2 left-3 right-3 flex flex-wrap items-center gap-3 border-t border-cyber-400/10 pt-2 font-mono text-[8px] uppercase tracking-[0.1em] text-mist-600">
-        <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 bg-cyber-400 shadow-[0_0_8px_rgba(61,240,255,0.9)]" /> 边界入口</span>
+        <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 bg-cyber-400 shadow-[0_0_8px_rgba(255,43,61,0.9)]" /> 边界入口</span>
         <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 bg-line-strong" /> 内部靶标</span>
         <span className="ml-auto text-cyber-400/50">阶段点亮 {Math.min(litStages, stages.length)}/{stages.length}</span>
       </div>

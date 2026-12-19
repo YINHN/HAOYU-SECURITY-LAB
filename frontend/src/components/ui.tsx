@@ -24,7 +24,7 @@ export function PanelHeader({
       <span className="absolute left-0 top-4 h-[calc(100%-2rem)] w-px bg-gradient-to-b from-cyber-400/80 to-transparent" />
       <div className="min-w-0">
         <div className="flex items-center gap-2">
-          <span className="h-1.5 w-1.5 rotate-45 bg-cyber-400 shadow-[0_0_10px_rgba(61,240,255,0.9)]" />
+          <span className="h-1.5 w-1.5 rotate-45 bg-cyber-400 shadow-[0_0_10px_rgba(255,43,61,0.95)]" />
           <h2 className="text-[13px] font-semibold tracking-[0.08em] text-mist-100">{title}</h2>
           {code ? <span className="hud-kicker ml-1 text-cyber-400/45">{code}</span> : null}
         </div>
@@ -67,7 +67,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 export function Button({ variant = "primary", size = "md", className, ...rest }: ButtonProps) {
   const variants = {
     primary:
-      "bg-gradient-to-r from-cyber-300 via-cyber-400 to-cyber-500 text-[#021016] shadow-[0_0_26px_-6px_rgba(61,240,255,0.65)] hover:from-white hover:via-cyber-300 hover:to-cyber-400 disabled:from-cyber-600/40 disabled:via-cyber-600/30 disabled:to-cyber-600/20 disabled:text-ink-950/60 disabled:shadow-none",
+      "bg-gradient-to-r from-cyber-500 via-cyber-400 to-cyber-300 text-[#1a0204] shadow-[0_0_28px_-6px_rgba(255,43,61,0.8)] hover:from-cyber-400 hover:via-cyber-300 hover:to-amber-400 disabled:from-cyber-600/40 disabled:via-cyber-600/30 disabled:to-cyber-600/20 disabled:text-ink-950/60 disabled:shadow-none",
     ghost:
       "border border-line-strong bg-ink-900/60 text-mist-300 hover:border-cyber-400/60 hover:bg-cyber-500/10 hover:text-cyber-300",
     danger: "border border-rose-400/40 bg-rose-400/10 text-rose-400 hover:bg-rose-400/20",
@@ -103,8 +103,8 @@ export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputEleme
   return (
     <input
       className={cn(
-        "h-10 rounded-none border border-line-strong bg-[#03080f] px-3 text-sm text-mist-100 placeholder:text-mist-600",
-        "shadow-[inset_0_0_18px_rgba(0,198,221,0.04)] outline-none transition-all focus:border-cyber-400/70 focus:shadow-[inset_0_0_22px_rgba(0,198,221,0.09),0_0_18px_-6px_rgba(61,240,255,0.6)]",
+        "h-10 rounded-none border border-line-strong bg-[#0a0507] px-3 text-sm text-mist-100 placeholder:text-mist-600",
+        "shadow-[inset_0_0_18px_rgba(212,0,28,0.05)] outline-none transition-all focus:border-cyber-400/70 focus:shadow-[inset_0_0_22px_rgba(212,0,28,0.12),0_0_20px_-6px_rgba(255,43,61,0.7)]",
         className,
       )}
       {...rest}
@@ -116,8 +116,8 @@ export function Select({ className, children, ...rest }: SelectHTMLAttributes<HT
   return (
     <select
       className={cn(
-        "h-10 rounded-none border border-line-strong bg-[#03080f] px-3 text-sm text-mist-100",
-        "outline-none transition-all focus:border-cyber-400/70 focus:shadow-[0_0_18px_-6px_rgba(61,240,255,0.6)]",
+        "h-10 rounded-none border border-line-strong bg-[#0a0507] px-3 text-sm text-mist-100",
+        "outline-none transition-all focus:border-cyber-400/70 focus:shadow-[0_0_20px_-6px_rgba(255,43,61,0.7)]",
         className,
       )}
       {...rest}
@@ -131,7 +131,7 @@ export function Stat({ label, value, hint, tone = "cyan" }: { label: string; val
   const dot = tone === "jade" ? "bg-jade-400" : tone === "rose" ? "bg-rose-400" : tone === "amber" ? "bg-amber-400" : "bg-cyber-400";
   return (
     <div className="hud-panel-soft relative overflow-hidden px-4 py-3">
-      <span className="absolute right-0 top-0 h-8 w-8 bg-[radial-gradient(circle_at_top_right,rgba(61,240,255,0.16),transparent_70%)]" />
+      <span className="absolute right-0 top-0 h-8 w-8 bg-[radial-gradient(circle_at_top_right,rgba(255,43,61,0.2),transparent_70%)]" />
       <div className="flex items-center justify-between font-mono text-[9px] uppercase tracking-[0.24em] text-mist-600">
         <span>{label}</span>
         <span className={cn("h-1.5 w-1.5", dot, "shadow-[0_0_10px_currentColor]")} />
@@ -164,13 +164,29 @@ export function ErrorNote({ children }: { children: ReactNode }) {
 
 export function StatusDot({ tone = "cyan" }: { tone?: Tone }) {
   const palette: Record<Tone, string> = {
-    cyan: "bg-cyber-400 shadow-[0_0_12px_rgba(61,240,255,0.85)]",
+    cyan: "bg-cyber-400 shadow-[0_0_12px_rgba(255,43,61,0.9)]",
     jade: "bg-jade-400 shadow-[0_0_12px_rgba(93,255,178,0.85)]",
     amber: "bg-amber-400 shadow-[0_0_12px_rgba(255,200,87,0.85)]",
     rose: "bg-rose-400 shadow-[0_0_12px_rgba(255,93,115,0.85)]",
     neutral: "bg-mist-500",
   };
   return <span className={cn("inline-block h-2 w-2", palette[tone])} />;
+}
+
+export function DataTicker({ items, className }: { items: string[]; className?: string }) {
+  const loop = [...items, ...items];
+  return (
+    <div className={cn("ticker", className)} aria-hidden="true">
+      <div className="ticker-track">
+        {loop.map((item, index) => (
+          <span key={`${item}-${index}`} className="ticker-item">
+            <span className="ticker-dot" />
+            {item}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function Modal({
@@ -187,8 +203,8 @@ export function Modal({
   width?: string;
 }) {
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-[#010307]/90 p-4 backdrop-blur-md">
-      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(61,240,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(61,240,255,0.04)_1px,transparent_1px)] bg-[size:48px_48px]" />
+    <div className="fixed inset-0 z-50 grid place-items-center bg-[#030102]/92 p-4 backdrop-blur-md">
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,43,61,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,43,61,0.05)_1px,transparent_1px)] bg-[size:48px_48px]" />
       <div className={cn("hud-panel hud-corners scan-overlay relative w-full p-5", width)}>
         <div className="flex items-start justify-between gap-4 border-b border-cyber-400/10 pb-4">
           <div>

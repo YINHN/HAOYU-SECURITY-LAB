@@ -155,7 +155,7 @@ export default function SceneDetailPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="page-enter space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link to="/console" className="font-mono text-[10px] uppercase tracking-[0.22em] text-mist-500 transition-colors hover:text-cyber-300">
           ← 演练大厅 / mission brief
@@ -171,7 +171,7 @@ export default function SceneDetailPage() {
             <span className="h-px w-10 bg-cyber-400/70" />
             <span className="hud-kicker">operation brief / 场景任务简报</span>
           </div>
-          <h1 className="title-gradient mt-4 text-[clamp(2rem,4vw,3.4rem)] font-bold leading-[1.08] tracking-[0.02em]">
+          <h1 className="title-gradient glitch-text mt-4 text-[clamp(2rem,4vw,3.4rem)] font-bold leading-[1.08] tracking-[0.02em]">
             {detail.scene.name}
           </h1>
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -191,7 +191,7 @@ export default function SceneDetailPage() {
             { label: "攻击阶段", value: stages.length, unit: "PHASE" },
             { label: "技能点", value: skillPoints.length, unit: "SKILL" },
           ].map((item) => (
-            <div key={item.label} className="bg-[#030a13]/90 px-3 py-3">
+            <div key={item.label} className="bg-[#0f0709]/90 px-3 py-3">
               <p className="font-mono text-[8px] uppercase tracking-[0.18em] text-mist-600">{item.label}</p>
               <p className="mt-1.5 flex items-end gap-1">
                 <span className="hud-readout text-2xl font-semibold text-mist-100">{item.value}</span>
@@ -215,7 +215,7 @@ export default function SceneDetailPage() {
               <Topology targets={targets} stages={stages} />
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
                 {targets.map((target) => (
-                  <div key={target.key} className="group border border-cyber-400/10 bg-[#030a13]/80 px-3 py-2 transition-colors hover:border-cyber-400/30">
+                  <div key={target.key} className="group border border-cyber-400/10 bg-[#0f0709]/80 px-3 py-2 transition-colors hover:border-cyber-400/30">
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-xs text-mist-200">{target.name}</span>
                       <span className="border border-cyber-400/25 bg-cyber-500/10 px-1.5 py-0.5 font-mono text-[8px] uppercase text-cyber-300/80">{target.channel}</span>
@@ -244,7 +244,7 @@ export default function SceneDetailPage() {
                 <p className="hud-kicker mt-5 text-cyber-400/45">objectives</p>
                 <ul className="mt-2 space-y-2">
                   {objectives.map((item, index) => (
-                    <li key={item.key} className="group flex gap-3 border border-line bg-[#030a13]/80 px-3 py-2.5 transition-colors hover:border-cyber-400/25">
+                    <li key={item.key} className="group flex gap-3 border border-line bg-[#0f0709]/80 px-3 py-2.5 transition-colors hover:border-cyber-400/25">
                       <span className="font-mono text-[9px] text-cyber-400/50">{String(index + 1).padStart(2, "0")}</span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
@@ -265,7 +265,7 @@ export default function SceneDetailPage() {
                   {stages.map((stage, index) => (
                     <li key={`${stage.stage}-${index}`} className="relative flex gap-3 pb-4 last:pb-0">
                       {index < stages.length - 1 ? <span className="absolute left-[11px] top-6 h-full w-px bg-gradient-to-b from-cyber-400/35 to-line-strong" /> : null}
-                      <span className="relative z-10 grid h-6 w-6 shrink-0 place-items-center border border-cyber-400/40 bg-[#030a13] font-mono text-[9px] text-cyber-300 shadow-[0_0_14px_-4px_rgba(61,240,255,0.8)]">
+                      <span className="relative z-10 grid h-6 w-6 shrink-0 place-items-center border border-cyber-400/40 bg-[#0f0709] font-mono text-[9px] text-cyber-300 shadow-[0_0_14px_-4px_rgba(255,43,61,0.8)]">
                         {index + 1}
                       </span>
                       <div className="min-w-0">
@@ -290,7 +290,7 @@ export default function SceneDetailPage() {
                 { title: "证据留存", items: remediation.slice(1, 2) },
                 { title: "回归验证", items: remediation.slice(2, 3) },
               ].map((group, index) => (
-                <div key={group.title} className="border border-cyber-400/10 bg-[#030a13]/80 p-3.5">
+                <div key={group.title} className="border border-cyber-400/10 bg-[#0f0709]/80 p-3.5">
                   <div className="flex items-center justify-between">
                     <p className="text-[11px] font-medium text-mist-200">{group.title}</p>
                     <span className="font-mono text-[8px] text-cyber-400/45">V-0{index + 1}</span>
@@ -305,12 +305,12 @@ export default function SceneDetailPage() {
               <ul className="mt-2 grid gap-1.5 text-[10px] leading-5 text-mist-400 md:grid-cols-2">
                 {objectives.map((item) => (
                   <li key={item.key} className="flex gap-2">
-                    <span className="mt-1.5 h-1 w-1 shrink-0 bg-cyber-400 shadow-[0_0_6px_rgba(61,240,255,0.9)]" />
+                    <span className="mt-1.5 h-1 w-1 shrink-0 bg-cyber-400 shadow-[0_0_6px_rgba(255,43,61,0.9)]" />
                     <span>复现「{item.name}」的路径已被阻断，且回归用例通过。</span>
                   </li>
                 ))}
                 <li className="flex gap-2">
-                  <span className="mt-1.5 h-1 w-1 shrink-0 bg-cyber-400 shadow-[0_0_6px_rgba(61,240,255,0.9)]" />
+                  <span className="mt-1.5 h-1 w-1 shrink-0 bg-cyber-400 shadow-[0_0_6px_rgba(255,43,61,0.9)]" />
                   <span>关键请求与告警可在日志中还原，时间线连续。</span>
                 </li>
               </ul>
@@ -323,7 +323,7 @@ export default function SceneDetailPage() {
             <PanelHeader title="知识域与深度" code="PROFILE" description="场景在 K1–K10 与 L1–L4 中的定位。" />
             <div className="space-y-3 p-5">
               <div className="relative overflow-hidden border border-cyber-400/25 bg-cyber-500/[0.05] px-4 py-3">
-                <span className="absolute right-0 top-0 h-16 w-16 bg-[radial-gradient(circle_at_top_right,rgba(61,240,255,0.18),transparent_70%)]" />
+                <span className="absolute right-0 top-0 h-16 w-16 bg-[radial-gradient(circle_at_top_right,rgba(255,43,61,0.18),transparent_70%)]" />
                 <div className="flex items-center justify-between">
                   <span className="hud-readout text-xl text-cyber-300">{domain.code}</span>
                   <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-mist-400">{depth.label}</span>
@@ -358,7 +358,7 @@ export default function SceneDetailPage() {
               )}
 
               {authz ? (
-                <div className="relative overflow-hidden border border-cyber-400/20 bg-[#02070d]/80 p-3">
+                <div className="relative overflow-hidden border border-cyber-400/20 bg-[#080405]/80 p-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[10px] tracking-[0.1em] text-cyber-300">{authz.code}</span>
                     <Badge tone={authz.effective ? "jade" : "rose"}>{authz.effective ? "授权有效" : "不可用"}</Badge>
@@ -402,10 +402,10 @@ export default function SceneDetailPage() {
                 </Button>
               ) : null}
 
-              <label className="flex cursor-pointer items-start gap-2 border border-line bg-[#02070d]/60 px-3 py-2.5 transition-colors hover:border-cyber-400/20">
+              <label className="flex cursor-pointer items-start gap-2 border border-line bg-[#080405]/60 px-3 py-2.5 transition-colors hover:border-cyber-400/20">
                 <input
                   type="checkbox"
-                  className="mt-0.5 h-3.5 w-3.5 accent-cyan-400"
+                  className="mt-0.5 h-3.5 w-3.5 accent-[#ff2b3d]"
                   checked={acceptedScope}
                   onChange={(event) => setAcceptedScope(event.target.checked)}
                 />
@@ -413,10 +413,10 @@ export default function SceneDetailPage() {
                   我已核对授权书的目标网段、时间窗与参与人，确认本次演练在授权范围内进行。
                 </span>
               </label>
-              <label className="flex cursor-pointer items-start gap-2 border border-line bg-[#02070d]/60 px-3 py-2.5 transition-colors hover:border-cyber-400/20">
+              <label className="flex cursor-pointer items-start gap-2 border border-line bg-[#080405]/60 px-3 py-2.5 transition-colors hover:border-cyber-400/20">
                 <input
                   type="checkbox"
-                  className="mt-0.5 h-3.5 w-3.5 accent-cyan-400"
+                  className="mt-0.5 h-3.5 w-3.5 accent-[#ff2b3d]"
                   checked={acceptedRules}
                   onChange={(event) => setAcceptedRules(event.target.checked)}
                 />

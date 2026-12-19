@@ -4,7 +4,7 @@ import { errorMessage, useApiMode } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { BRAND, PLATFORM_VERSION } from "../lib/brand";
 import { ROLE_DUTIES, ROLE_GRANTS, ROLE_LABELS, ROLE_LANDING, ROLE_ORDER, PERMISSION_LABELS } from "../lib/roles";
-import { Button, ErrorNote, Field, Input, cn } from "../components/ui";
+import { Button, DataTicker, ErrorNote, Field, Input, cn } from "../components/ui";
 import type { Role } from "../lib/types";
 
 const accounts: Record<Role, { username: string; password: string }> = {
@@ -58,11 +58,11 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden">
+    <div className="page-enter relative min-h-screen overflow-hidden">
       <div className="pointer-events-none absolute inset-0 z-0">
-        <div className="absolute inset-0 bg-[radial-gradient(1200px_800px_at_0%_0%,rgba(0,198,221,0.18),transparent_58%),radial-gradient(900px_700px_at_100%_100%,rgba(56,80,255,0.16),transparent_60%)]" />
-        <div className="absolute inset-0 bg-[linear-gradient(rgba(61,240,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(61,240,255,0.04)_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:radial-gradient(900px_700px_at_40%_45%,#000_30%,transparent_80%)]" />
-        <div className="absolute left-[-18%] top-[30%] h-[22rem] w-[80rem] -rotate-[16deg] bg-[linear-gradient(90deg,transparent,rgba(61,240,255,0.06),rgba(255,255,255,0.1),rgba(61,240,255,0.05),transparent)] blur-3xl" />
+        <div className="absolute inset-0 bg-[radial-gradient(1200px_800px_at_0%_0%,rgba(212,0,28,0.18),transparent_58%),radial-gradient(900px_700px_at_100%_100%,rgba(255,80,0,0.16),transparent_60%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(255,43,61,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,43,61,0.04)_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:radial-gradient(900px_700px_at_40%_45%,#000_30%,transparent_80%)]" />
+        <div className="absolute left-[-18%] top-[30%] h-[22rem] w-[80rem] -rotate-[16deg] bg-[linear-gradient(90deg,transparent,rgba(255,43,61,0.06),rgba(255,255,255,0.1),rgba(255,43,61,0.05),transparent)] blur-3xl" />
       </div>
 
       <header className="relative z-20 flex items-center justify-between px-5 py-4 lg:px-8">
@@ -87,15 +87,26 @@ export default function LoginPage() {
         </div>
       </header>
 
-      <div className="relative z-10 mx-auto grid min-h-[calc(100vh-64px)] max-w-[1500px] items-stretch gap-0 px-4 pb-6 lg:grid-cols-[1.12fr_0.88fr] lg:px-8">
-        <section className="relative flex flex-col justify-between overflow-hidden border border-cyber-400/15 bg-[#02070d]/55 px-6 py-10 lg:px-12 lg:py-14">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_500px_at_18%_20%,rgba(0,198,221,0.12),transparent_65%)]" />
+      <DataTicker
+        className="relative z-10"
+        items={[
+          "RESTRICTED ACCESS / AUTHORIZED PERSONNEL ONLY",
+          "OPERATOR AUTHENTICATION ACTIVE",
+          "RBAC ENFORCED",
+          "ALL ATTEMPTS AUDITED",
+          "HYSL / RED TEAM",
+        ]}
+      />
+
+      <div className="relative z-10 mx-auto grid min-h-[calc(100vh-96px)] max-w-[1500px] items-stretch gap-0 px-4 pb-6 lg:grid-cols-[1.12fr_0.88fr] lg:px-8">
+        <section className="relative flex flex-col justify-between overflow-hidden border border-cyber-400/15 bg-[#080405]/55 px-6 py-10 lg:px-12 lg:py-14">
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_500px_at_18%_20%,rgba(212,0,28,0.12),transparent_65%)]" />
           <div className="relative">
             <div className="flex items-center gap-3 font-mono text-[9px] uppercase tracking-[0.3em] text-cyber-400/55">
               <span className="h-px w-10 bg-cyber-400/60" />
               command access terminal
             </div>
-            <h1 className="title-gradient mt-6 text-[clamp(2.6rem,5vw,4.4rem)] font-bold leading-[1.02] tracking-[0.02em]">
+            <h1 className="title-gradient glitch-text mt-6 text-[clamp(2.6rem,5vw,4.4rem)] font-bold leading-[1.02] tracking-[0.02em]">
               浩宇攻防
               <br />
               实验室
@@ -116,9 +127,9 @@ export default function LoginPage() {
               <div className="radar-grid absolute inset-0 rounded-full opacity-60" />
               <div className="radar-sweep" />
               <span className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-jade-400 shadow-[0_0_18px_rgba(93,255,178,1)]" />
-              <span className="absolute left-[70%] top-[32%] h-1.5 w-1.5 rounded-full bg-cyber-300 shadow-[0_0_12px_rgba(61,240,255,1)]" />
+              <span className="absolute left-[70%] top-[32%] h-1.5 w-1.5 rounded-full bg-cyber-300 shadow-[0_0_12px_rgba(255,43,61,1)]" />
             </div>
-            <div className="border border-cyber-400/10 bg-[#030a13]/70 p-4 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-600">
+            <div className="border border-cyber-400/10 bg-[#0f0709]/70 p-4 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-600">
               <div className="grid grid-cols-2 gap-3">
                 {[
                   ["knowledge", "K1–K10"],
@@ -146,7 +157,7 @@ export default function LoginPage() {
           </div>
         </section>
 
-        <section className="relative flex flex-col border border-cyber-400/20 border-l-0 bg-[#03080f]/85 p-6 lg:p-8">
+        <section className="relative flex flex-col border border-cyber-400/20 border-l-0 bg-[#0a0507]/85 p-6 lg:p-8">
           <div className="scanline-strip pointer-events-none absolute inset-x-0 top-0 h-16 opacity-30" />
           <div className="relative flex items-start justify-between">
             <div>
@@ -183,7 +194,7 @@ export default function LoginPage() {
                     "group relative flex items-center gap-3 border px-3 py-2 text-left transition-all",
                     role === item
                       ? "border-cyber-400/45 bg-cyber-500/[0.09] shadow-[inset_2px_0_0_0_var(--color-cyber-400)]"
-                      : "border-line bg-[#02070d]/60 hover:border-line-strong hover:bg-[#050d18]",
+                      : "border-line bg-[#080405]/60 hover:border-line-strong hover:bg-[#10070a]",
                   )}
                 >
                   <span className={cn("font-mono text-[9px]", role === item ? "text-cyber-300" : "text-mist-600")}>
@@ -198,7 +209,7 @@ export default function LoginPage() {
                     </span>
                     <span className="mt-0.5 block truncate text-[9px] text-mist-600">{ROLE_DUTIES[item]}</span>
                   </span>
-                  <span className={cn("h-1.5 w-1.5 shrink-0", role === item ? "bg-cyber-400 shadow-[0_0_10px_rgba(61,240,255,0.9)]" : "bg-line-strong")} />
+                  <span className={cn("h-1.5 w-1.5 shrink-0", role === item ? "bg-cyber-400 shadow-[0_0_10px_rgba(255,43,61,0.9)]" : "bg-line-strong")} />
                 </button>
               ))}
             </div>
@@ -230,14 +241,14 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <div className="relative mt-4 border border-cyber-400/10 bg-[#02070d]/60 p-3">
+          <div className="relative mt-4 border border-cyber-400/10 bg-[#080405]/60 p-3">
             <div className="flex items-center justify-between">
               <p className="hud-kicker text-cyber-400/40">granted permissions</p>
               <span className="font-mono text-[8px] text-mist-600">{ROLE_GRANTS[role].length} SCOPES</span>
             </div>
             <div className="mt-2 flex flex-wrap gap-1">
               {ROLE_GRANTS[role].map((permission) => (
-                <span key={permission} className="border border-line-strong bg-[#050d18] px-1.5 py-0.5 font-mono text-[8px] text-mist-400">
+                <span key={permission} className="border border-line-strong bg-[#10070a] px-1.5 py-0.5 font-mono text-[8px] text-mist-400">
                   {PERMISSION_LABELS[permission] ?? permission}
                 </span>
               ))}

@@ -4,7 +4,7 @@ import { api, useApiMode } from "../lib/api";
 import { BRAND, PLATFORM_VERSION } from "../lib/brand";
 import { DOMAINS } from "../lib/domains";
 import { DomainMatrix } from "../components/DomainMatrix";
-import { Badge, cn } from "../components/ui";
+import { Badge, cn, DataTicker } from "../components/ui";
 import type { PortalContent, PortalEntry, PublicScenes, PublicStats } from "../lib/types";
 
 const FALLBACK_PORTAL: PortalContent = {
@@ -84,7 +84,7 @@ function EntryCard({ entry, index }: { entry: PortalEntry; index: number }) {
       to={entry.path}
       className="group hud-panel hud-corners relative overflow-hidden p-5 transition-all duration-300 hover:-translate-y-1 hover:border-cyber-400/40"
     >
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_85%_0%,rgba(61,240,255,0.12),transparent_55%)] opacity-0 transition-opacity group-hover:opacity-100" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_85%_0%,rgba(255,43,61,0.12),transparent_55%)] opacity-0 transition-opacity group-hover:opacity-100" />
       <div className="flex items-center justify-between">
         <span className="font-mono text-[10px] tracking-[0.22em] text-mist-600">ENTRY / {String(index + 1).padStart(2, "0")}</span>
         {permission ? (
@@ -101,7 +101,7 @@ function EntryCard({ entry, index }: { entry: PortalEntry; index: number }) {
       <p className="mt-2 min-h-[40px] text-[11px] leading-5 text-mist-500">{entry.description}</p>
       <div className="hud-divider mt-4 flex items-center justify-between pt-3">
         <span className="font-mono text-[9px] text-mist-600">{entry.path}</span>
-        <span className="h-1 w-1 bg-cyber-400/60 shadow-[0_0_8px_rgba(61,240,255,0.9)]" />
+        <span className="h-1 w-1 bg-cyber-400/60 shadow-[0_0_8px_rgba(255,43,61,0.9)]" />
       </div>
     </Link>
   );
@@ -141,17 +141,17 @@ export default function PortalPage() {
   const selectedDomain = domainFilter ? DOMAINS.find((item) => item.code === domainFilter) : null;
 
   return (
-    <div className="relative min-h-screen overflow-hidden">
+    <div className="page-enter relative min-h-screen overflow-hidden">
       <div className="pointer-events-none fixed inset-0 z-0">
-        <div className="absolute inset-0 bg-[radial-gradient(1100px_700px_at_15%_0%,rgba(0,198,221,0.17),transparent_60%),radial-gradient(900px_600px_at_95%_10%,rgba(56,80,255,0.13),transparent_62%)]" />
-        <div className="absolute inset-0 bg-[linear-gradient(rgba(61,240,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(61,240,255,0.04)_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:radial-gradient(1000px_700px_at_35%_25%,#000_20%,transparent_78%)]" />
-        <div className="absolute left-[-10%] top-[18%] h-[26rem] w-[70rem] -rotate-[18deg] bg-[linear-gradient(90deg,transparent,rgba(61,240,255,0.06),rgba(255,255,255,0.1),rgba(61,240,255,0.05),transparent)] blur-3xl" />
+        <div className="absolute inset-0 bg-[radial-gradient(1100px_700px_at_15%_0%,rgba(212,0,28,0.17),transparent_60%),radial-gradient(900px_600px_at_95%_10%,rgba(255,80,0,0.13),transparent_62%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(255,43,61,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,43,61,0.04)_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:radial-gradient(1000px_700px_at_35%_25%,#000_20%,transparent_78%)]" />
+        <div className="absolute left-[-10%] top-[18%] h-[26rem] w-[70rem] -rotate-[18deg] bg-[linear-gradient(90deg,transparent,rgba(255,43,61,0.06),rgba(255,255,255,0.1),rgba(255,43,61,0.05),transparent)] blur-3xl" />
       </div>
 
-      <header className="sticky top-0 z-40 border-b border-cyber-400/15 bg-[#02060b]/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-cyber-400/15 bg-[#060203]/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-5 px-5 py-3 lg:px-8">
           <Link to="/" className="flex items-center gap-3">
-            <span className="relative grid h-10 w-10 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-xs font-bold tracking-widest text-cyber-300 shadow-[0_0_24px_-8px_rgba(61,240,255,0.9)]">
+            <span className="relative grid h-10 w-10 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-xs font-bold tracking-widest text-cyber-300 shadow-[0_0_24px_-8px_rgba(255,43,61,0.9)]">
               HY
               <span className="absolute -left-1 -top-1 h-2 w-2 border-l border-t border-cyber-300" />
               <span className="absolute -bottom-1 -right-1 h-2 w-2 border-b border-r border-cyber-300" />
@@ -176,12 +176,24 @@ export default function PortalPage() {
             <Link to="/login" className="border border-line-strong px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-mist-300 transition-colors hover:border-cyber-400/50 hover:text-cyber-300">
               登录
             </Link>
-            <Link to="/console" className="hidden border border-cyber-400/60 bg-cyber-500/15 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-cyber-300 transition-all hover:bg-cyber-500 hover:text-[#021016] sm:block">
+            <Link to="/console" className="hidden border border-cyber-400/60 bg-cyber-500/15 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-cyber-300 transition-all hover:bg-cyber-500 hover:text-[#1a0204] sm:block">
               进入靶场 →
             </Link>
           </div>
         </div>
       </header>
+
+      <DataTicker
+        className="relative z-10"
+        items={[
+          "AUTHORIZED RANGE ONLY",
+          "RED TEAM OPERATIONS ACTIVE",
+          "K1–K10 KNOWLEDGE MATRIX",
+          "L1–L4 DEPTH LEVELS",
+          "ALL SESSIONS AUDITED",
+          "ARCHIVE IMMUTABLE",
+        ]}
+      />
 
       <section className="relative z-10 mx-auto grid max-w-7xl gap-10 px-5 pb-16 pt-12 lg:grid-cols-[1.08fr_0.92fr] lg:px-8 lg:pt-16">
         <div className="animate-rise relative">
@@ -196,7 +208,7 @@ export default function PortalPage() {
           </div>
 
           <p className="mt-8 font-mono text-[10px] uppercase tracking-[0.5em] text-cyber-400/50">{BRAND.nameEn}</p>
-          <h1 className="title-gradient mt-3 text-[clamp(2.4rem,5.2vw,4.6rem)] font-bold leading-[1.04] tracking-[0.02em]">
+          <h1 className="title-gradient glitch-text mt-3 text-[clamp(2.4rem,5.2vw,4.6rem)] font-bold leading-[1.04] tracking-[0.02em]">
             浩宇攻防
             <br />
             实验室
@@ -213,7 +225,7 @@ export default function PortalPage() {
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
               to="/console"
-              className="group flex h-12 items-center gap-3 bg-gradient-to-r from-cyber-300 via-cyber-400 to-cyber-500 px-6 font-mono text-xs font-bold uppercase tracking-[0.16em] text-[#021016] shadow-[0_0_38px_-10px_rgba(61,240,255,0.85)] transition-all hover:brightness-110"
+              className="group flex h-12 items-center gap-3 bg-gradient-to-r from-cyber-300 via-cyber-400 to-cyber-500 px-6 font-mono text-xs font-bold uppercase tracking-[0.16em] text-[#1a0204] shadow-[0_0_38px_-10px_rgba(255,43,61,0.85)] transition-all hover:brightness-110"
               style={{ clipPath: "polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%)" }}
             >
               进入靶场
@@ -233,7 +245,7 @@ export default function PortalPage() {
               { label: "运行中实例", value: stats?.runningInstances ?? "—", unit: "RUN" },
               { label: "进行中演练", value: stats?.activeExercises ?? "—", unit: "EX" },
             ].map((item) => (
-              <div key={item.label} className="bg-[#030a13]/90 px-4 py-4">
+              <div key={item.label} className="bg-[#0f0709]/90 px-4 py-4">
                 <dt className="font-mono text-[9px] uppercase tracking-[0.2em] text-mist-600">{item.label}</dt>
                 <dd className="mt-2 flex items-end gap-1.5">
                   <span className="hud-readout text-3xl font-semibold text-mist-100">{item.value}</span>
@@ -255,7 +267,7 @@ export default function PortalPage() {
               <Badge tone="jade">online</Badge>
             </div>
 
-            <div className="relative mt-5 grid grid-cols-[1fr_auto] items-center gap-4 border border-cyber-400/15 bg-[#02070d]/80 p-4">
+            <div className="relative mt-5 grid grid-cols-[1fr_auto] items-center gap-4 border border-cyber-400/15 bg-[#080405]/80 p-4">
               <div className="relative mx-auto h-40 w-40">
                 <div className="absolute inset-0 rounded-full border border-cyber-400/25" />
                 <div className="absolute inset-[18%] rounded-full border border-cyber-400/20" />
@@ -263,7 +275,7 @@ export default function PortalPage() {
                 <div className="radar-grid absolute inset-0 rounded-full opacity-60" />
                 <div className="radar-sweep" />
                 <span className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-jade-400 shadow-[0_0_18px_rgba(93,255,178,1)]" />
-                <span className="absolute left-[68%] top-[30%] h-1.5 w-1.5 rounded-full bg-cyber-300 shadow-[0_0_12px_rgba(61,240,255,1)]" />
+                <span className="absolute left-[68%] top-[30%] h-1.5 w-1.5 rounded-full bg-cyber-300 shadow-[0_0_12px_rgba(255,43,61,1)]" />
                 <span className="absolute left-[32%] top-[66%] h-1.5 w-1.5 rounded-full bg-amber-400 shadow-[0_0_12px_rgba(255,200,87,1)]" />
               </div>
               <div className="space-y-3 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-600">
@@ -309,7 +321,7 @@ export default function PortalPage() {
                 { label: "深度", value: "L1–L4" },
                 { label: "场景类型", value: "3 类" },
               ].map((item) => (
-                <div key={item.label} className="bg-[#030a13]/90 px-2.5 py-2.5">
+                <div key={item.label} className="bg-[#0f0709]/90 px-2.5 py-2.5">
                   <p className="font-mono text-[8px] uppercase tracking-[0.16em] text-mist-600">{item.label}</p>
                   <p className="mt-1 font-mono text-[11px] text-cyber-300">{item.value}</p>
                 </div>

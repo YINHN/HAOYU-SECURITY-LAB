@@ -63,7 +63,7 @@ function Forbidden() {
         <div className="mt-7 flex justify-center gap-3">
           <Link
             to={landing}
-            className="border border-cyber-400/50 bg-cyber-500/15 px-5 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-cyber-300 transition-colors hover:bg-cyber-500 hover:text-[#021016]"
+            className="border border-cyber-400/50 bg-cyber-500/15 px-5 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-cyber-300 transition-colors hover:bg-cyber-500 hover:text-[#1a0204]"
           >
             返回我的工作区
           </Link>

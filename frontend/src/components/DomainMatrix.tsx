@@ -43,16 +43,16 @@ export function DomainMatrix({ values, mode = "density", active, onSelect, compa
             title={`${domain.code} ${domain.name}：${domain.scope}`}
             onClick={() => onSelect?.(domain.code)}
             className={cn(
-              "group relative overflow-hidden border bg-[#040c16]/80 px-3 py-2.5 text-left transition-all duration-300",
-              mode === "coverage" ? tone.border : selected ? "border-cyber-400/60 bg-cyber-500/[0.07]" : "border-cyber-400/10 hover:border-cyber-400/35 hover:bg-[#061320]",
-              selected && "shadow-[0_0_26px_-12px_rgba(61,240,255,0.9)]",
+              "group relative overflow-hidden border bg-[#12080a]/80 px-3 py-2.5 text-left transition-all duration-300",
+              mode === "coverage" ? tone.border : selected ? "border-cyber-400/60 bg-cyber-500/[0.07]" : "border-cyber-400/10 hover:border-cyber-400/35 hover:bg-[#1c0d10]",
+              selected && "shadow-[0_0_26px_-12px_rgba(255,43,61,0.95)]",
               onSelect ? "cursor-pointer" : "cursor-default",
             )}
             style={{ clipPath: "polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%)" }}
           >
             <span
               className={cn(
-                "absolute right-0 top-0 h-6 w-6 bg-[linear-gradient(225deg,rgba(61,240,255,0.2),transparent_60%)] transition-opacity",
+                "absolute right-0 top-0 h-6 w-6 bg-[linear-gradient(225deg,rgba(255,43,61,0.28),transparent_60%)] transition-opacity",
                 selected ? "opacity-100" : "opacity-40 group-hover:opacity-100",
               )}
             />
@@ -65,9 +65,9 @@ export function DomainMatrix({ values, mode = "density", active, onSelect, compa
               )}
             </div>
             <p className="mt-1 truncate text-[10px] tracking-wide text-mist-400">{domain.short}</p>
-            <div className="mt-2.5 h-[3px] overflow-hidden bg-[#0a1a28]">
+            <div className="mt-2.5 h-[3px] overflow-hidden bg-[#1a0c0e]">
               <div
-                className={cn("h-full transition-[width] duration-700", mode === "coverage" ? tone.bar : "bg-cyber-400/80 shadow-[0_0_10px_rgba(61,240,255,0.8)]")}
+                className={cn("h-full transition-[width] duration-700", mode === "coverage" ? tone.bar : "bg-cyber-400/80 shadow-[0_0_10px_rgba(255,43,61,0.85)]")}
                 style={{ width: `${mode === "coverage" ? (value / max) * 100 : ratio * 100}%` }}
               />
             </div>

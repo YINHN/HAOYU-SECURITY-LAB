@@ -6,7 +6,7 @@ import { instanceStatusLabels, relativeTime } from "../lib/format";
 import { realtimeLabel } from "../lib/analysis";
 import { useRealtime } from "../lib/realtime";
 import { DOMAINS } from "../lib/domains";
-import { cn } from "../components/ui";
+import { cn, DataTicker } from "../components/ui";
 
 type OverviewPayload = {
   overview: {
@@ -53,7 +53,7 @@ function ScreenKpi({ index, label, en, value, hint, tone = "cyan" }: { index: st
   const bar = tone === "jade" ? "bg-jade-400" : tone === "amber" ? "bg-amber-400" : "bg-cyber-400";
   return (
     <div className="hud-panel hud-corners relative overflow-hidden px-5 py-4">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_90%_0%,rgba(61,240,255,0.12),transparent_55%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_90%_0%,rgba(255,43,61,0.12),transparent_55%)]" />
       <div className="flex items-center justify-between">
         <p className="hud-kicker">{index} / {en}</p>
         <span className={cn("h-1.5 w-1.5", bar, "shadow-[0_0_10px_currentColor]")} />
@@ -133,14 +133,14 @@ export default function ScreenPage() {
   const maxDomain = Math.max(1, ...domains.map((domain) => domain.value));
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden bg-[#02060b]">
+    <div className="page-enter relative flex min-h-screen flex-col overflow-hidden bg-[#060203]">
       <div className="pointer-events-none fixed inset-0 z-0">
-        <div className="absolute inset-0 bg-[radial-gradient(1400px_900px_at_50%_-10%,rgba(0,198,221,0.16),transparent_60%),radial-gradient(1000px_700px_at_100%_100%,rgba(56,80,255,0.12),transparent_60%)]" />
-        <div className="absolute inset-0 bg-[linear-gradient(rgba(61,240,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(61,240,255,0.04)_1px,transparent_1px)] bg-[size:80px_80px] opacity-70" />
-        <div className="absolute inset-x-0 top-0 h-px bg-cyber-400/40 shadow-[0_0_24px_rgba(61,240,255,0.7)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(1400px_900px_at_50%_-10%,rgba(212,0,28,0.16),transparent_60%),radial-gradient(1000px_700px_at_100%_100%,rgba(255,80,0,0.12),transparent_60%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(255,43,61,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,43,61,0.04)_1px,transparent_1px)] bg-[size:80px_80px] opacity-70" />
+        <div className="absolute inset-x-0 top-0 h-px bg-cyber-400/40 shadow-[0_0_24px_rgba(255,43,61,0.7)]" />
       </div>
 
-      <header className="relative z-20 flex items-center justify-between gap-4 border-b border-cyber-400/20 bg-[#02060b]/80 px-5 py-3 backdrop-blur-xl lg:px-8">
+      <header className="relative z-20 flex items-center justify-between gap-4 border-b border-cyber-400/20 bg-[#060203]/80 px-5 py-3 backdrop-blur-xl lg:px-8">
         <div className="flex items-center gap-4">
           <span className="relative grid h-10 w-10 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-xs font-bold text-cyber-300">
             HY
@@ -184,7 +184,7 @@ export default function ScreenPage() {
         <div className="flex flex-wrap items-end justify-between gap-2 border-b border-cyber-400/10 pb-3">
           <div>
             <p className="hud-kicker">combat readiness / 实时作战态势</p>
-            <h1 className="title-gradient mt-2 text-[clamp(1.4rem,2.2vw,2.1rem)] font-bold tracking-[0.06em]">
+            <h1 className="title-gradient glitch-text mt-2 text-[clamp(1.4rem,2.2vw,2.1rem)] font-bold tracking-[0.06em]">
               授权范围 · 演练链路 · 能力覆盖
             </h1>
           </div>
@@ -223,8 +223,8 @@ export default function ScreenPage() {
                       className={cn(
                         "relative z-10 grid h-14 w-14 place-items-center border font-mono text-xs transition-all",
                         value > 0
-                          ? "border-cyber-400/55 bg-cyber-500/15 text-cyber-300 shadow-[0_0_26px_-6px_rgba(61,240,255,0.8)]"
-                          : "border-line-strong bg-[#02070d] text-mist-600",
+                          ? "border-cyber-400/55 bg-cyber-500/15 text-cyber-300 shadow-[0_0_26px_-6px_rgba(255,43,61,0.8)]"
+                          : "border-line-strong bg-[#080405] text-mist-600",
                       )}
                       style={{ clipPath: "polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%)" }}
                     >
@@ -233,8 +233,8 @@ export default function ScreenPage() {
                     </span>
                     <p className="mt-3 max-w-[10rem] text-xs leading-5 text-mist-300">{stage}</p>
                     <p className="hud-readout mt-1 text-2xl text-cyber-300">{value}</p>
-                    <div className="mt-2 h-[3px] w-20 bg-[#0a1a28]">
-                      <div className="h-full bg-cyber-400/80 shadow-[0_0_10px_rgba(61,240,255,0.8)]" style={{ width: `${(value / maxChain) * 100}%` }} />
+                    <div className="mt-2 h-[3px] w-20 bg-[#1a0c0e]">
+                      <div className="h-full bg-cyber-400/80 shadow-[0_0_10px_rgba(255,43,61,0.8)]" style={{ width: `${(value / maxChain) * 100}%` }} />
                     </div>
                   </div>
                 </div>
@@ -265,7 +265,7 @@ export default function ScreenPage() {
                       <span className="text-mist-400">{instanceStatusLabels[status] ?? status}</span>
                       <span className="text-mist-200">{value}</span>
                     </div>
-                    <div className="mt-1 h-1.5 bg-[#0a1a28]">
+                    <div className="mt-1 h-1.5 bg-[#1a0c0e]">
                       <div className={cn("h-full", STATUS_TONE[status] ?? "bg-mist-500")} style={{ width: `${(value / Math.max(1, overview?.activeInstances ?? 1)) * 100}%` }} />
                     </div>
                   </div>
@@ -281,7 +281,7 @@ export default function ScreenPage() {
                 ["关卡提交", `${overview?.submissionsLast24h ?? 0} / 24H`],
                 ["实时客户端", `${data?.realtime.clients ?? 0} LINK`],
               ].map(([label, value]) => (
-                <div key={label} className="bg-[#030a13]/90 px-3 py-2.5">
+                <div key={label} className="bg-[#0f0709]/90 px-3 py-2.5">
                   <p className="font-mono text-[8px] uppercase tracking-[0.16em] text-mist-600">{label}</p>
                   <p className="mt-1 font-mono text-[11px] text-cyber-300">{value}</p>
                 </div>
@@ -309,9 +309,9 @@ export default function ScreenPage() {
                       <span className="hud-readout text-xl text-cyber-300">{item.total.toFixed(1)}</span>
                     </div>
                     <p className="truncate font-mono text-[10px] text-mist-600">{item.sceneKey} · {item.depth}</p>
-                    <div className="mt-2 h-2 bg-[#0a1a28]">
+                    <div className="mt-2 h-2 bg-[#1a0c0e]">
                       <div
-                        className={cn("h-full", index === 0 ? "bg-gradient-to-r from-cyber-400 to-jade-400 shadow-[0_0_12px_rgba(61,240,255,0.7)]" : "bg-cyber-400/50")}
+                        className={cn("h-full", index === 0 ? "bg-gradient-to-r from-cyber-400 to-jade-400 shadow-[0_0_12px_rgba(255,43,61,0.7)]" : "bg-cyber-400/50")}
                         style={{ width: `${(item.total / maxScore) * 100}%` }}
                       />
                     </div>
@@ -335,8 +335,8 @@ export default function ScreenPage() {
                 <div key={domain.code} className="flex items-center gap-3">
                   <span className="w-8 shrink-0 font-mono text-xs text-cyber-300/80">{domain.code}</span>
                   <span className="w-20 shrink-0 truncate text-[10px] text-mist-500">{domain.short}</span>
-                  <div className="h-1.5 min-w-0 flex-1 bg-[#0a1a28]">
-                    <div className="h-full bg-cyber-400/65 shadow-[0_0_8px_rgba(61,240,255,0.35)]" style={{ width: `${(domain.value / maxDomain) * 100}%` }} />
+                  <div className="h-1.5 min-w-0 flex-1 bg-[#1a0c0e]">
+                    <div className="h-full bg-cyber-400/65 shadow-[0_0_8px_rgba(255,43,61,0.35)]" style={{ width: `${(domain.value / maxDomain) * 100}%` }} />
                   </div>
                   <span className="w-5 shrink-0 text-right font-mono text-[11px] text-mist-300">{domain.value}</span>
                 </div>
@@ -371,10 +371,17 @@ export default function ScreenPage() {
         </section>
       </main>
 
-      <footer className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-cyber-400/15 px-5 py-2.5 font-mono text-[8px] uppercase tracking-[0.16em] text-mist-600 lg:px-8">
-        <span>{BRAND.vendor} · {BRAND.nameEn} · {BRAND.slogan}</span>
-        <span className="text-cyber-400/40">authorized range only / all sessions audited / archive immutable</span>
-      </footer>
+      <DataTicker
+        className="relative z-10 mt-auto"
+        items={[
+          "SITUATION AWARENESS ACTIVE",
+          "AUTHORIZED RANGE 10.60.0.0/16",
+          "ATTACK CHAIN TELEMETRY",
+          "ALL SESSIONS AUDITED",
+          "RED TEAM / HYSL",
+          "ARCHIVE IMMUTABLE",
+        ]}
+      />
     </div>
   );
 }

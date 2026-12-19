@@ -213,7 +213,7 @@ export default function ReviewPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="page-enter space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link to="/console" className="font-mono text-[10px] uppercase tracking-[0.22em] text-mist-500 transition-colors hover:text-cyber-300">
           ← 演练大厅 / after action review
@@ -229,7 +229,7 @@ export default function ReviewPage() {
             <span className="h-px w-10 bg-cyber-400/70" />
             <span className="hud-kicker">after action review / 演练复盘</span>
           </div>
-          <h1 className="title-gradient mt-3 flex flex-wrap items-center gap-2 text-[clamp(1.8rem,3.4vw,2.8rem)] font-bold leading-tight tracking-[0.02em]">
+          <h1 className="title-gradient glitch-text mt-3 flex flex-wrap items-center gap-2 text-[clamp(1.8rem,3.4vw,2.8rem)] font-bold leading-tight tracking-[0.02em]">
             {manifest?.name ?? instance.sceneKey}
             <Badge tone={statusTone(instance.status)}>{instanceStatusLabels[instance.status] ?? instance.status}</Badge>
             {mode === "mock" ? <span className="border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 font-mono text-[9px] uppercase text-amber-400">mock</span> : null}
@@ -281,7 +281,7 @@ export default function ReviewPage() {
             <ScoreRing segments={summary.segments} weighted={summary.weighted} total={score?.total ?? 0} size={248} />
             <div className="w-full max-w-[250px]">
               <RingLegend segments={summary.segments} />
-              <div className="mt-4 border border-cyber-400/10 bg-[#02070d]/60 px-3 py-2 font-mono text-[9px] leading-5 text-mist-600">
+              <div className="mt-4 border border-cyber-400/10 bg-[#080405]/60 px-3 py-2 font-mono text-[9px] leading-5 text-mist-600">
                 提示扣分 <span className="text-amber-400">-{penalty}</span>（{hints.length} 次），已并入关卡分；报告分按复核分 / 100 × 20。
               </div>
             </div>
@@ -299,7 +299,7 @@ export default function ReviewPage() {
               { label: "过程分", value: score?.processScore ?? 0, hint: "上限 10" },
               { label: "报告分", value: score?.reportScore ?? 0, hint: "上限 20" },
             ].map((item) => (
-              <div key={item.label} className="border border-line bg-[#02070d]/60 px-3 py-2.5">
+              <div key={item.label} className="border border-line bg-[#080405]/60 px-3 py-2.5">
                 <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-mist-600">{item.label}</p>
                 <p className="hud-readout mt-1 text-lg text-mist-100">{item.value}</p>
                 <p className="mt-0.5 font-mono text-[9px] text-mist-600">{item.hint}</p>
@@ -333,7 +333,7 @@ export default function ReviewPage() {
             {(score?.detail.declaredSkillPoints ?? manifest?.skillPoints ?? []).map((skill) => {
               const covered = (score?.detail.coveredSkillPoints ?? []).includes(skill);
               return (
-                <div key={skill} className="flex items-center justify-between gap-2 border border-line bg-[#02070d]/60 px-3 py-2">
+                <div key={skill} className="flex items-center justify-between gap-2 border border-line bg-[#080405]/60 px-3 py-2">
                   <span className="font-mono text-[10px] text-mist-300">{skill}</span>
                   <span className={cn("font-mono text-[9px]", covered ? "text-jade-400" : "text-mist-600")}>
                     {covered ? "已覆盖" : "未覆盖"} · {domainOfSkill(skill)}
@@ -358,7 +358,7 @@ export default function ReviewPage() {
               <select
                 value={speed}
                 onChange={(event) => setSpeed(Number(event.target.value))}
-                className="h-8 rounded-none border border-line-strong bg-[#03080f] px-2 font-mono text-[10px] text-mist-300"
+                className="h-8 rounded-none border border-line-strong bg-[#0a0507] px-2 font-mono text-[10px] text-mist-300"
               >
                 <option value={1}>1×</option>
                 <option value={2}>2×</option>
@@ -378,7 +378,7 @@ export default function ReviewPage() {
                 setPlaying(false);
                 setCursor(Number(event.target.value));
               }}
-              className="w-full accent-cyan-400"
+              className="w-full accent-[#ff2b3d]"
             />
             <div className="mt-1 flex justify-between font-mono text-[9px] text-mist-600">
               <span>{events[0] ? formatDateTime(events[0].occurredAt) : "—"}</span>
@@ -416,7 +416,7 @@ export default function ReviewPage() {
             </div>
           </div>
 
-          <div className="border border-cyber-400/15 bg-[#02070d]/70 p-4">
+          <div className="border border-cyber-400/15 bg-[#080405]/70 p-4">
             {currentEvent ? (
               <>
                 <div className="flex items-center justify-between gap-2">
@@ -428,11 +428,11 @@ export default function ReviewPage() {
                   通道 {currentEvent.channel === "jumpbox" ? "跳板机 SSH" : "浏览器终端"} · 记录 {currentEvent.id}
                 </p>
                 {currentEvent.payload.command ? (
-                  <pre className="mt-3 overflow-auto border border-cyber-400/10 bg-[#010407] px-3 py-2 font-mono text-[10px] leading-5 text-jade-400">
+                  <pre className="mt-3 overflow-auto border border-cyber-400/10 bg-[#050203] px-3 py-2 font-mono text-[10px] leading-5 text-jade-400">
                     $ {String(currentEvent.payload.command)}
                   </pre>
                 ) : null}
-                <pre className="mt-3 max-h-[180px] overflow-auto border border-line bg-[#010407] px-3 py-2 font-mono text-[9px] leading-5 text-mist-400">
+                <pre className="mt-3 max-h-[180px] overflow-auto border border-line bg-[#050203] px-3 py-2 font-mono text-[9px] leading-5 text-mist-400">
                   {JSON.stringify(currentEvent.payload, null, 2)}
                 </pre>
               </>
@@ -461,7 +461,7 @@ export default function ReviewPage() {
         />
         <div className="grid gap-4 p-5 lg:grid-cols-2">
           {REPORT_SECTIONS.map((section, index) => (
-            <div key={section.key} className="border border-cyber-400/10 bg-[#02070d]/60 p-4">
+            <div key={section.key} className="border border-cyber-400/10 bg-[#080405]/60 p-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-[9px] text-cyber-400/50">0{index + 1}</span>
@@ -472,7 +472,7 @@ export default function ReviewPage() {
               <p className="mt-1 text-[9px] leading-5 text-mist-600">{section.hint}</p>
               <textarea
                 className={cn(
-                  "mt-3 min-h-[150px] w-full rounded-none border border-line-strong bg-[#010407] px-3 py-2 text-[11px] leading-6 text-mist-200 outline-none focus:border-cyber-400/60",
+                  "mt-3 min-h-[150px] w-full rounded-none border border-line-strong bg-[#050203] px-3 py-2 text-[11px] leading-6 text-mist-200 outline-none focus:border-cyber-400/60",
                   !can("report:submit") && "cursor-not-allowed opacity-70",
                 )}
                 value={String(report[section.key] ?? "")}
@@ -529,7 +529,7 @@ export default function ReviewPage() {
                 }
               />
             </Field>
-            <div className="border border-cyber-400/15 bg-[#02070d]/70 p-4">
+            <div className="border border-cyber-400/15 bg-[#080405]/70 p-4">
               <p className="hud-kicker text-cyber-400/40">reviewer</p>
               <p className="mt-1.5 text-sm text-mist-100">演练负责人复核</p>
               <p className="mt-1 font-mono text-[9px] text-mist-600">{score?.detail.reportReviewed ? "已复核" : "待复核"}</p>
@@ -550,7 +550,7 @@ export default function ReviewPage() {
                 </div>
               ) : null}
             </div>
-            <div className="border border-cyber-400/15 bg-[#02070d]/70 p-4">
+            <div className="border border-cyber-400/15 bg-[#080405]/70 p-4">
               <p className="hud-kicker text-cyber-400/40">witness</p>
               <p className="mt-1.5 text-sm text-mist-100">合规审计员见证</p>
               <p className="mt-1 font-mono text-[9px] text-jade-400">审计链只读</p>
@@ -559,8 +559,8 @@ export default function ReviewPage() {
             </div>
           </div>
 
-          <div className="relative overflow-hidden border border-cyber-400/30 bg-[#02070d]/80 p-4">
-            <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(61,240,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(61,240,255,0.04)_1px,transparent_1px)] bg-[size:24px_24px]" />
+          <div className="relative overflow-hidden border border-cyber-400/30 bg-[#080405]/80 p-4">
+            <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,43,61,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,43,61,0.04)_1px,transparent_1px)] bg-[size:24px_24px]" />
             <div className="relative">
               <p className="hud-kicker text-cyber-400/50">archive stamp</p>
               <p className="hud-readout mt-2 text-xl text-mist-100">{archive}</p>

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useApiMode } from "../lib/api";
 import { BRAND, PLATFORM_VERSION } from "../lib/brand";
 import { ROLE_DUTIES } from "../lib/roles";
-import { cn } from "./ui";
+import { cn, DataTicker } from "./ui";
 
 const navigation = [
   {
@@ -37,16 +37,18 @@ function useClock() {
 export function Layout() {
   const { user, logout, can } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const mode = useApiMode();
   const now = useClock();
   const clock = now.toLocaleTimeString("zh-CN", { hour12: false });
 
   return (
     <div className="relative flex min-h-screen overflow-x-hidden">
-      <aside className="no-print relative hidden w-[264px] shrink-0 flex-col border-r border-cyber-400/15 bg-[#03080f]/90 px-4 py-5 lg:flex">
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(61,240,255,0.028)_1px,transparent_1px),linear-gradient(90deg,rgba(61,240,255,0.028)_1px,transparent_1px)] bg-[size:32px_32px]" />
+      <div key={location.pathname} className="route-sweep no-print" aria-hidden="true" />
+      <aside className="no-print relative hidden w-[264px] shrink-0 flex-col border-r border-cyber-400/15 bg-[#0a0507]/92 px-4 py-5 lg:flex">
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,43,61,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,43,61,0.04)_1px,transparent_1px)] bg-[size:32px_32px]" />
         <NavLink to="/" className="relative flex items-center gap-3">
-          <span className="relative grid h-11 w-11 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-sm font-bold tracking-wider text-cyber-300 shadow-[0_0_24px_-8px_rgba(61,240,255,0.8)]">
+          <span className="relative grid h-11 w-11 place-items-center border border-cyber-400/50 bg-cyber-500/10 font-mono text-sm font-bold tracking-wider text-cyber-300 shadow-[0_0_24px_-8px_rgba(255,43,61,0.9)]">
             HY
             <span className="absolute -right-1 -top-1 h-2 w-2 border-r border-t border-cyber-300" />
             <span className="absolute -bottom-1 -left-1 h-2 w-2 border-b border-l border-cyber-300" />
@@ -85,7 +87,7 @@ export function Layout() {
                         cn(
                           "group relative flex items-center justify-between border border-transparent px-3 py-2.5 transition-all",
                           isActive
-                            ? "border-cyber-400/25 bg-cyber-500/[0.08] text-cyber-300 shadow-[inset_2px_0_0_0_var(--color-cyber-400),0_0_26px_-16px_rgba(61,240,255,0.9)]"
+                            ? "border-cyber-400/25 bg-cyber-500/[0.08] text-cyber-300 shadow-[inset_2px_0_0_0_var(--color-cyber-400),0_0_26px_-16px_rgba(255,43,61,0.95)]"
                             : "text-mist-300 hover:border-cyber-400/15 hover:bg-ink-900/70 hover:text-mist-100",
                         )
                       }
@@ -99,7 +101,7 @@ export function Layout() {
                             <span className="text-[13px] tracking-[0.04em]">{item.label}</span>
                           </span>
                           <span className="font-mono text-[8px] tracking-[0.18em] text-mist-600 group-hover:text-cyber-400/50">{item.code}</span>
-                          {isActive ? <span className="absolute -left-px top-1/2 h-5 w-px -translate-y-1/2 bg-cyber-300 shadow-[0_0_10px_rgba(61,240,255,1)]" /> : null}
+                          {isActive ? <span className="absolute -left-px top-1/2 h-5 w-px -translate-y-1/2 bg-cyber-300 shadow-[0_0_10px_rgba(255,43,61,1)]" /> : null}
                         </>
                       )}
                     </NavLink>
@@ -110,7 +112,7 @@ export function Layout() {
           })}
         </nav>
 
-        <div className="relative mt-6 border border-cyber-400/15 bg-[#040c16] px-3 py-3">
+        <div className="relative mt-6 border border-cyber-400/15 bg-[#12080a] px-3 py-3">
           <div className="flex items-center justify-between">
             <span className="hud-kicker text-cyber-400/40">operator</span>
             <span className="border border-cyber-400/30 bg-cyber-500/10 px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.18em] text-cyber-300">
@@ -143,7 +145,7 @@ export function Layout() {
       </aside>
 
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-cyber-400/15 bg-[#02060b]/90 px-4 py-2.5 backdrop-blur-xl lg:px-7">
+        <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-cyber-400/15 bg-[#060203]/92 px-4 py-2.5 backdrop-blur-xl lg:px-7">
           <div className="flex items-center gap-3 lg:hidden">
             <span className="grid h-8 w-8 place-items-center border border-cyber-400/40 bg-cyber-500/10 font-mono text-[10px] font-bold text-cyber-300">
               HY
@@ -185,6 +187,18 @@ export function Layout() {
           </div>
         </header>
 
+        <DataTicker
+          className="no-print"
+          items={[
+            "RED TEAM RANGE ONLINE",
+            "AUTHORIZED TARGET 10.60.0.0/16",
+            "ALL SESSIONS AUDITED",
+            "ATTACK PATH TELEMETRY ACTIVE",
+            "ARCHIVE IMMUTABLE",
+            "HYSL / OFFENSIVE OPERATIONS",
+          ]}
+        />
+
         <nav className="no-print flex gap-1 overflow-x-auto border-b border-cyber-400/10 px-4 py-2 lg:hidden">
           {navigation
             .flatMap((section) => section.items)
@@ -208,7 +222,9 @@ export function Layout() {
         </nav>
 
         <main className="relative min-w-0 flex-1 px-4 py-6 lg:px-7">
-          <Outlet />
+          <div key={location.pathname} className="page-enter">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>
