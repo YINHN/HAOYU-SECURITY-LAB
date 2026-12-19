@@ -1,22 +1,30 @@
 // 前端 mock 适配层：仅在真实后端不可用或接口尚未就绪时接管，页面代码只依赖统一 API 客户端。
 // 状态保存在内存中，覆盖门户、场景、授权、演练、实例、评分、过程、报告与审计的完整只读/写入链路。
 import type {
+  ArchiveEntry,
   AuditLog,
   Authorization,
   Exercise,
   Instance,
+  InstanceParticipant,
+  InstanceRecording,
+  PackageValidation,
   ProcessEvent,
+  RecordingMarker,
   Report,
   ReportContent,
   Role,
   SceneObjective,
   SceneRow,
+  SceneTargetBuild,
   ScoreSheet,
   User,
 } from "../types";
 import { ROLE_GRANTS, ROLE_LABELS } from "../roles";
 import { archiveNumber } from "../analysis";
+import { archiveHtml, archivePdf, dataUrl, utf8, zipStore, type ArchiveDoc } from "./export";
 import {
+  MOCK_ARCHIVES,
   MOCK_AUDIT,
   MOCK_AUTHORIZATIONS,
   MOCK_EXERCISES,
@@ -302,11 +310,178 @@ function appendEvent(instanceId: string, channel: ProcessEvent["channel"], kind:
 }
 
 // ---------------------------------------------------------------------------
+// 录制回放、归档检索与靶标构建（V1.1 契约的 mock 实现）
+// ---------------------------------------------------------------------------
+
+// GET /api/v1/instances/{id}/recording
+function mockRecording(instanceId: string): InstanceRecording {
+  if (!can("recording:read")) throw new MockError("HYSL-AUTH-2004", "当前角色无权查看操作回放", 403);
+  const instance = state.instances.find((item) => item.id === instanceId);
+  if (!instance) throw new MockError("HYSL-INST-5001", "实例不存在", 404);
+
+  const events = (state.events[instanceId] ?? []).slice().sort((a, b) => a.id - b.id);
+  const startedAt = instance.startedAt ?? events[0]?.occurredAt ?? instance.createdAt;
+  const endedAt = instance.stoppedAt ?? instance.destroyedAt ?? events[events.length - 1]?.occurredAt ?? startedAt;
+  const startMs = new Date(startedAt).getTime();
+  const objectives = MOCK_MANIFESTS[instance.sceneKey]?.objectives ?? [];
+
+  const mapped = events.map((event) => ({
+    seq: event.id,
+    at: event.occurredAt,
+    offsetMs: Math.max(0, new Date(event.occurredAt).getTime() - startMs),
+    channel: event.channel,
+    kind: event.kind,
+    payload: event.payload,
+    objective: typeof event.payload.objective === "string" ? event.payload.objective : null,
+  }));
+  const markers: RecordingMarker[] = mapped
+    .filter((event) => event.kind === "flag.submit" && event.payload.correct === true && event.objective)
+    .map((event) => ({
+      seq: event.seq,
+      at: event.at,
+      offsetMs: event.offsetMs,
+      objective: event.objective as string,
+      name: objectives.find((item) => item.key === event.objective)?.name ?? (event.objective as string),
+    }));
+
+  return {
+    instanceId,
+    startedAt,
+    endedAt,
+    durationMs: Math.max(0, new Date(endedAt).getTime() - startMs),
+    events: mapped,
+    markers,
+  };
+}
+
+function participantView(username: string, owner: boolean): InstanceParticipant | null {
+  const record = state.users.find((item) => item.username === username);
+  if (!record) {
+    if (!INSTANCE_DISPLAY_NAMES[username]) return null;
+    return {
+      id: `user-${username}`,
+      username,
+      displayName: INSTANCE_DISPLAY_NAMES[username],
+      role: "trainee",
+      roleLabel: ROLE_LABELS.trainee,
+      owner,
+    };
+  }
+  return {
+    id: record.id,
+    username: record.username,
+    displayName: record.displayName,
+    role: record.role,
+    roleLabel: record.roleLabel,
+    owner,
+  };
+}
+
+// 归档索引：state 中已归档的报告优先，其余为 mock 固定样本。
+function allArchives(): ArchiveEntry[] {
+  const dynamic = Object.values(state.reports)
+    .filter((item): item is Report => Boolean(item?.archiveNo))
+    .map((report) => {
+      const instance = state.instances.find((item) => item.id === report.instanceId);
+      const exercise = instance ? state.exercises.find((item) => item.id === instance.exerciseId) : undefined;
+      const authz = exercise ? state.authorizations.find((item) => item.id === exercise.authorizationId) : undefined;
+      const owner = instance?.ownerId ? state.users.find((item) => item.id === instance.ownerId)?.username : undefined;
+      const usernames = [owner, ...(authz?.participants ?? [])].filter(
+        (value, index, list): value is string => Boolean(value) && list.indexOf(value) === index,
+      );
+      const participants = usernames
+        .map((username) => participantView(username, username === owner))
+        .filter((item): item is InstanceParticipant => Boolean(item))
+        .map((item) => ({ username: item.username, displayName: item.displayName }));
+      const scene = MOCK_SCENES.find((item) => item.key === instance?.sceneKey);
+      return {
+        archiveNo: report.archiveNo as string,
+        instanceId: report.instanceId,
+        sceneKey: instance?.sceneKey ?? "unknown",
+        sceneName: scene?.name ?? instance?.sceneKey ?? "未知场景",
+        exerciseCode: exercise?.code ?? "—",
+        participants,
+        actorName: owner ? INSTANCE_DISPLAY_NAMES[owner] ?? owner : "—",
+        score: state.scores[report.instanceId]?.total ?? null,
+        reviewScore: report.reviewScore ?? null,
+        submittedAt: report.submittedAt,
+        archivedAt: report.archivedAt ?? report.submittedAt,
+        exportedAt: report.exportedAt ?? null,
+      } satisfies ArchiveEntry;
+    });
+
+  const merged = new Map<string, ArchiveEntry>();
+  [...MOCK_ARCHIVES, ...dynamic].forEach((entry) => merged.set(entry.archiveNo, entry));
+  return [...merged.values()].sort((a, b) => new Date(b.archivedAt).getTime() - new Date(a.archivedAt).getTime());
+}
+
+// 归档文件内容：有真实报告时用报告正文，mock 样本按场景清单生成说明性归档。
+function archiveDoc(entry: ArchiveEntry): ArchiveDoc {
+  const report = state.reports[entry.instanceId];
+  const manifest = MOCK_MANIFESTS[entry.sceneKey];
+  const content = (report?.content ?? {}) as Record<string, unknown>;
+  const scope =
+    (content.scope as string) ||
+    `依据授权书在 ${entry.exerciseCode} 演练时间窗内完成 ${manifest?.name ?? entry.sceneKey} 的授权验证，参与人 ${entry.participants.map((item) => item.displayName).join("、")}。`;
+  const attackPath =
+    (content.attackPath as string) ||
+    (manifest?.attackPath ?? []).map((stage) => `${stage.stage}：${stage.technique}（${stage.description}）`).join("\n");
+  const evidence =
+    (content.evidence as string) || `过程事件与关卡提交均写入审计链；评分 ${entry.score ?? "—"}，复核分 ${entry.reviewScore ?? "—"}。`;
+  const remediation =
+    (content.remediation as string) || "按场景声明的加固建议复测，复核访问控制、最小权限与出站审计配置。";
+  return {
+    archiveNo: entry.archiveNo,
+    sceneName: entry.sceneName,
+    sceneKey: entry.sceneKey,
+    exerciseCode: entry.exerciseCode,
+    participants: entry.participants.map((item) => item.displayName),
+    actorName: entry.actorName,
+    score: entry.score,
+    reviewScore: entry.reviewScore,
+    submittedAt: entry.submittedAt,
+    archivedAt: entry.archivedAt,
+    content: { scope, attackPath, evidence, remediation },
+  };
+}
+
+function nextSemver(scene: SceneRow | undefined): string {
+  const current = scene?.liveSemver ?? scene?.graySemver;
+  return current ? shiftSemver(current, 1) : "0.1.0";
+}
+
+// 64 位十六进制摘要：mock 用于展示包校验和字段，真实值由后端 sha256 计算。
+function mockSha256(seed: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  let out = "";
+  for (let round = 0; round < 4; round += 1) {
+    for (let index = 0; index < seed.length; index += 1) {
+      a = (a ^ seed.charCodeAt(index)) >>> 0;
+      a = (a * 0x01000193) >>> 0;
+      b = (b + seed.charCodeAt(index) * (round + 1)) >>> 0;
+      b = (b ^ (b >>> 13)) >>> 0;
+    }
+    out += a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
+  }
+  return out.slice(0, 64);
+}
+
+function sceneKeyFromFilename(filename: string): string {
+  return filename
+    .replace(/\.(hyslpkg|tar\.gz|tgz)$/i, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-");
+}
+
+
+// ---------------------------------------------------------------------------
 // 路由
 // ---------------------------------------------------------------------------
 
 type Body = Record<string, unknown> | undefined;
-type Ctx = { method: string; path: string; query: URLSearchParams; body: Body };
+type Ctx = { method: string; path: string; query: URLSearchParams; body: Body; form?: FormData };
 type Handler = (ctx: Ctx) => unknown;
 type Route = { method: string; pattern: RegExp; handler: Handler };
 
@@ -577,18 +752,80 @@ route("GET", /^\/api\/v1\/scenes$/, () => ({
   registryLoadedAt: new Date(Date.now() - 60_000).toISOString(),
 }));
 
-route("POST", /^\/api\/v1\/scenes\/packages$/, () => ({
-  sceneKey: "demo-web-rce",
-  versionId: `demo-web-rce-${Date.now()}`,
-  semver: "1.0.1",
-  sha256: "9f2c5ab41d7a8e6c0b31fe94a5d2c7b8e6f01a3d5c9b2e4f7a8d0c1b3e5f7a9d",
-  size: 184_320,
-  state: "uploaded",
-  objectives: 2,
-  targets: 2,
-}));
+// POST /api/v1/scenes/packages/validate（multipart）→ 只校验并返回预览，不写入注册表。
+route("POST", /^\/api\/v1\/scenes\/packages\/validate$/, ({ form }) => {
+  if (!can("scene:publish")) throw new MockError("HYSL-AUTH-2004", "当前角色无场景上架权限", 403);
+  const file = form?.get("package");
+  if (!(file instanceof File)) throw new MockError("HYSL-VAL-1002", "缺少场景包文件（multipart 字段 package）", 400);
+  if (file.size === 0) throw new MockError("HYSL-SCENE-4002", "场景包为空，无法校验", 400);
 
-route("POST", /^\/api\/v1\/scenes\/versions\/([^/]+)\/(trial|gray|publish|deprecate)$/, ({ path }) => {
+  const sceneKey = sceneKeyFromFilename(file.name);
+  const scene = MOCK_SCENES.find((item) => item.key === sceneKey);
+  const manifest = MOCK_MANIFESTS[sceneKey];
+  const sha256 = mockSha256(`${file.name}:${file.size}`);
+  const warnings: string[] = [];
+  if (!scene) warnings.push("mock 适配层按文件名推导场景 key；真实后端会解析 scene.yaml 并校验元数据与目录结构。");
+
+  const checks = [
+    { key: "package", label: "场景包可读取", passed: true, detail: `${file.name} · ${(file.size / 1024).toFixed(1)} KiB` },
+    {
+      key: "manifest",
+      label: "scene.yaml 可解析",
+      passed: Boolean(manifest),
+      detail: manifest ? "key / type / depth / skillPoints 完整" : "未找到可解析的 scene.yaml",
+    },
+    {
+      key: "targets",
+      label: "靶标声明",
+      passed: Boolean(manifest?.targets.length),
+      detail: manifest ? `${manifest.targets.length} 个靶标` : "未声明靶标",
+    },
+    {
+      key: "objectives",
+      label: "关卡声明",
+      passed: Boolean(manifest?.objectives.length),
+      detail: manifest ? `${manifest.objectives.length} 个关卡` : "未声明关卡",
+    },
+    { key: "semver", label: "语义化版本", passed: true, detail: `v${nextSemver(scene)}` },
+    { key: "sha256", label: "包校验和", passed: true, detail: `${sha256.slice(0, 16)}…` },
+  ];
+  const passed = checks.every((item) => item.passed);
+  const validation: PackageValidation = {
+    sceneKey,
+    name: scene?.name ?? sceneKey,
+    semver: nextSemver(scene),
+    sha256,
+    size: file.size,
+    targets: manifest?.targets.length ?? 0,
+    objectives: manifest?.objectives.length ?? 0,
+    status: passed ? "uploaded" : "invalid",
+    passed,
+    checks,
+    warnings,
+  };
+  return { validation };
+});
+
+route("POST", /^\/api\/v1\/scenes\/packages$/, ({ form }) => {
+  const file = form?.get("package");
+  const filename = file instanceof File ? file.name : "";
+  const sceneKey = sceneKeyFromFilename(filename) || "demo-web-rce";
+  const scene = MOCK_SCENES.find((item) => item.key === sceneKey);
+  const manifest = MOCK_MANIFESTS[sceneKey];
+  const sha256 = mockSha256(`${filename}:${file instanceof File ? file.size : 0}`);
+  return {
+    sceneKey,
+    versionId: `${sceneKey}-${Date.now()}`,
+    semver: nextSemver(scene),
+    sha256,
+    size: file instanceof File ? file.size : 0,
+    state: "uploaded",
+    objectives: manifest?.objectives.length ?? 0,
+    targets: manifest?.targets.length ?? 0,
+  };
+});
+
+route("POST", /^\/api\/v1\/scenes\/versions\/([^/]+)\/(trial|gray|publish|deprecate|rollback)$/, ({ path }) => {
   const segments = path.split("/");
   const versionId = segments[5];
   const action = segments[6];
@@ -600,6 +837,43 @@ route("POST", /^\/api\/v1\/scenes\/([^/]+)\/offline$/, ({ path }) => ({
   sceneKey: decodeURIComponent(path.split("/")[4] ?? ""),
   status: "offline",
 }));
+
+// GET /api/v1/scenes/targets?sceneKey= → 靶标构建状态（必须声明在 scenes/{key} 之前）
+route("GET", /^\/api\/v1\/scenes\/targets$/, ({ query }) => {
+  if (!can("scene:read")) throw new MockError("HYSL-AUTH-2004", "当前角色无场景阅读权限", 403);
+  const sceneKey = query.get("sceneKey") ?? "";
+  const scene = MOCK_SCENES.find((item) => item.key === sceneKey);
+  if (!scene) throw new MockError("HYSL-SCENE-4001", `场景 ${sceneKey} 不存在`, 404);
+  const manifest = MOCK_MANIFESTS[sceneKey];
+  const generatedAt = new Date();
+  const targets: SceneTargetBuild[] = (manifest?.targets ?? []).map((target, index) => {
+    let status: SceneTargetBuild["status"] = "pending";
+    let message = "等待构建调度";
+    if (scene.status === "published") {
+      status = "built";
+      message = "镜像已构建并推送至靶场节点";
+    } else if (scene.status === "gray") {
+      status = index === 0 ? "built" : "building";
+      message = index === 0 ? "灰度版本镜像已就绪" : "灰度镜像构建中（约 40%）";
+    } else {
+      status = index === 0 ? "building" : "pending";
+      message = index === 0 ? "首个靶标构建中" : "等待构建调度";
+    }
+    return {
+      sceneKey,
+      key: target.key,
+      name: target.name,
+      image: target.image,
+      status,
+      build: {
+        state: status,
+        message,
+        updatedAt: new Date(generatedAt.getTime() - (index + 1) * 6 * 60_000).toISOString(),
+      },
+    };
+  });
+  return { targets, total: targets.length, generatedAt: generatedAt.toISOString() };
+});
 
 route("GET", /^\/api\/v1\/scenes\/([^/]+)$/, ({ path }) => {
   const key = decodeURIComponent(path.split("/").pop() ?? "");
@@ -885,6 +1159,30 @@ route("GET", /^\/api\/v1\/instances\/([^/]+)\/process$/, ({ path }) => {
   return { events, total: events.length };
 });
 
+// GET /api/v1/instances/{id}/recording → 时间轴回放所需的录制事件流与关卡节点
+route("GET", /^\/api\/v1\/instances\/([^/]+)\/recording$/, ({ path }) => {
+  const id = path.split("/")[4];
+  return { recording: mockRecording(id) };
+});
+
+// GET /api/v1/instances/{id}/participants → 实例参与人明细（含负责人与授权书参与人）
+route("GET", /^\/api\/v1\/instances\/([^/]+)\/participants$/, ({ path }) => {
+  if (!can("exercise:read")) throw new MockError("HYSL-AUTH-2004", "当前角色无演练查看权限", 403);
+  const id = path.split("/")[4];
+  const instance = state.instances.find((item) => item.id === id);
+  if (!instance) throw new MockError("HYSL-INST-5001", "实例不存在", 404);
+  const exercise = state.exercises.find((item) => item.id === instance.exerciseId);
+  const authz = exercise ? state.authorizations.find((item) => item.id === exercise.authorizationId) : undefined;
+  const owner = instance.ownerId ? state.users.find((item) => item.id === instance.ownerId)?.username : undefined;
+  const usernames = [owner, ...(authz?.participants ?? [])].filter(
+    (value, index, list): value is string => Boolean(value) && list.indexOf(value) === index,
+  );
+  const participants = usernames
+    .map((username) => participantView(username, username === owner))
+    .filter((item): item is InstanceParticipant => Boolean(item));
+  return { participants, total: participants.length, exerciseId: instance.exerciseId, authorizationCode: authz?.code ?? null };
+});
+
 route("GET", /^\/api\/v1\/exercises\/([^/]+)\/preflight$/, ({ path, query }) => {
   const id = path.split("/")[4];
   const exercise = state.exercises.find((entry) => entry.id === id);
@@ -1106,6 +1404,103 @@ route("POST", /^\/api\/v1\/instances\/([^/]+)\/report\/review$/, ({ path, body }
   return { report };
 });
 
+// ---------------------------------------------------------------------------
+// 归档检索
+// GET /api/v1/archives?from&to&sceneKey&participant&archiveNo&page&pageSize
+// ---------------------------------------------------------------------------
+
+route("GET", /^\/api\/v1\/archives$/, ({ query }) => {
+  if (!can("archive:read")) throw new MockError("HYSL-AUTH-2004", "当前角色无归档检索权限", 403);
+  const from = (query.get("from") ?? "").trim();
+  const to = (query.get("to") ?? "").trim();
+  const sceneKey = (query.get("sceneKey") ?? "").trim();
+  const participant = (query.get("participant") ?? "").trim().toLowerCase();
+  const archiveNo = (query.get("archiveNo") ?? "").trim().toUpperCase();
+  const page = Math.max(1, Number(query.get("page") ?? "1") || 1);
+  const pageSize = Math.min(50, Math.max(1, Number(query.get("pageSize") ?? "10") || 10));
+
+  const filtered = allArchives().filter((entry) => {
+    const day = entry.archivedAt.slice(0, 10);
+    if (from && day < from) return false;
+    if (to && day > to) return false;
+    if (sceneKey && entry.sceneKey !== sceneKey) return false;
+    if (archiveNo && !entry.archiveNo.toUpperCase().includes(archiveNo)) return false;
+    if (participant) {
+      const hit = entry.participants.some(
+        (item) =>
+          item.username.toLowerCase().includes(participant) || item.displayName.toLowerCase().includes(participant),
+      );
+      if (!hit) return false;
+    }
+    return true;
+  });
+
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const current = Math.min(page, totalPages);
+  const start = (current - 1) * pageSize;
+  return {
+    items: filtered.slice(start, start + pageSize),
+    total,
+    page: current,
+    pageSize,
+    totalPages,
+  };
+});
+
+// GET /api/v1/archives/{archiveNo}/export?format=html|pdf
+route("GET", /^\/api\/v1\/archives\/([^/]+)\/export$/, ({ path, query }) => {
+  if (!can("archive:read")) throw new MockError("HYSL-AUTH-2004", "当前角色无归档导出权限", 403);
+  const archiveNo = decodeURIComponent(path.split("/")[4] ?? "");
+  const format = (query.get("format") ?? "html").toLowerCase();
+  if (format !== "html" && format !== "pdf") {
+    throw new MockError("HYSL-VAL-1002", "导出格式仅支持 html / pdf", 400);
+  }
+  const entry = allArchives().find((item) => item.archiveNo === archiveNo);
+  if (!entry) throw new MockError("HYSL-ARCH-7001", `归档 ${archiveNo} 不存在`, 404);
+  const doc = archiveDoc(entry);
+  return {
+    export: {
+      archiveNo: entry.archiveNo,
+      format,
+      filename: `${entry.archiveNo}.${format}`,
+      downloadUrl:
+        format === "html"
+          ? dataUrl("text/html;charset=utf-8", archiveHtml(doc))
+          : dataUrl("application/pdf", archivePdf(doc)),
+      generatedAt: new Date().toISOString(),
+    },
+  };
+});
+
+// POST /api/v1/archives/export { archiveNos } → 批量打包 zip
+route("POST", /^\/api\/v1\/archives\/export$/, ({ body }) => {
+  if (!can("archive:read")) throw new MockError("HYSL-AUTH-2004", "当前角色无归档导出权限", 403);
+  const raw = Array.isArray(body?.archiveNos) ? (body?.archiveNos as unknown[]) : [];
+  const archiveNos = [...new Set(raw.map((item) => String(item).trim()).filter(Boolean))];
+  if (archiveNos.length === 0) throw new MockError("HYSL-VAL-1002", "请至少选择一个归档", 400);
+  if (archiveNos.length > 200) throw new MockError("HYSL-VAL-1002", "单次最多导出 200 份归档", 400);
+
+  const all = allArchives();
+  const missing = archiveNos.filter((no) => !all.some((item) => item.archiveNo === no));
+  if (missing.length > 0) throw new MockError("HYSL-ARCH-7001", `归档不存在：${missing.join("、")}`, 404);
+
+  const files = archiveNos.map((no) => {
+    const entry = all.find((item) => item.archiveNo === no) as ArchiveEntry;
+    return { name: `${no}.html`, data: utf8(archiveHtml(archiveDoc(entry))) };
+  });
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  return {
+    export: {
+      archiveNos,
+      count: archiveNos.length,
+      filename: `HYSL-ARCHIVES-${stamp}-${archiveNos.length}.zip`,
+      downloadUrl: dataUrl("application/zip", zipStore(files)),
+      expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+    },
+  };
+});
+
 route("POST", /^\/api\/v1\/instances\/([^/]+)\/terminal-ticket$/, ({ path }) => {
   const id = path.split("/")[4];
   const instance = state.instances.find((entry) => entry.id === id);
@@ -1201,14 +1596,14 @@ export function hasMockRoute(method: string, rawPath: string): boolean {
   return routes.some((item) => item.method === method && item.pattern.test(url.pathname));
 }
 
-export function resolveMock(method: string, rawPath: string, body: unknown): MockResult | null {
+export function resolveMock(method: string, rawPath: string, body: unknown, form?: FormData): MockResult | null {
   const url = new URL(rawPath, "http://mock.local");
   for (const item of routes) {
     if (item.method !== method) continue;
     if (!item.pattern.test(url.pathname)) continue;
     let payload: Body;
     if (body && typeof body === "object" && !(body instanceof FormData)) payload = body as Body;
-    const data = item.handler({ method, path: url.pathname, query: url.searchParams, body: payload });
+    const data = item.handler({ method, path: url.pathname, query: url.searchParams, body: payload, form });
     return { data };
   }
   return null;

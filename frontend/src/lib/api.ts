@@ -90,9 +90,9 @@ export function useApiMode(): ApiMode {
   );
 }
 
-function fromMock<T>(method: string, path: string, body: unknown): T {
+function fromMock<T>(method: string, path: string, body: unknown, form?: FormData): T {
   try {
-    const result = resolveMock(method, path, body);
+    const result = resolveMock(method, path, body, form);
     if (!result) throw new ApiError("HYSL-SYS-9002", `接口尚未就绪：${method} ${path}`, 501);
     setMode("mock");
     return result.data as T;
@@ -151,7 +151,7 @@ type RequestOptions = {
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? "GET";
 
-  if (mode === "mock") return fromMock<T>(method, path, options.body);
+  if (mode === "mock") return fromMock<T>(method, path, options.body, options.form);
 
   const headers: Record<string, string> = {};
   if (!options.form && options.body !== undefined) {
@@ -172,7 +172,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     });
   } catch (error) {
     if (options.signal?.aborted) throw error;
-    if (canFallback(method, path)) return fromMock<T>(method, path, options.body);
+    if (canFallback(method, path)) return fromMock<T>(method, path, options.body, options.form);
     throw new ApiError("HYSL-SYS-9002", "无法连接平台服务，请确认后端已启动", 0);
   }
 

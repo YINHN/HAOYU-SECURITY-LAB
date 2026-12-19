@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, api, downloadFile, errorMessage, useApiMode } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -9,7 +9,7 @@ import { formatDateTime, instanceStatusLabels, statusTone } from "../lib/format"
 import { ScoreRing, RingLegend } from "../components/ScoreRing";
 import { DomainMatrix } from "../components/DomainMatrix";
 import { Badge, Button, ErrorNote, Field, Input, Panel, PanelHeader, Stat, cn } from "../components/ui";
-import type { Instance, ProcessEvent, ReportContent, SceneDetail, ScoreSheet } from "../lib/types";
+import type { Instance, InstanceRecording, ProcessEvent, RecordingEvent, ReportContent, SceneDetail, ScoreSheet } from "../lib/types";
 
 // 服务端报告视图：报告内容与归档编号均以接口返回为准。
 type ServerReport = {
@@ -45,9 +45,15 @@ export default function ReviewPage() {
   const [report, setReport] = useState<ReportContent>(emptyReport());
   const [serverReport, setServerReport] = useState<ServerReport | null>(null);
   const [archiveNo, setArchiveNo] = useState("");
-  const [cursor, setCursor] = useState(0);
+  // 操作回放：录制事件流、时间轴位置与播放状态；仅持有 recording:read 的角色加载。
+  const [recording, setRecording] = useState<InstanceRecording | null>(null);
+  const [recordingError, setRecordingError] = useState<string | null>(null);
+  const [recordingLoading, setRecordingLoading] = useState(false);
+  const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(2);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const terminalRef = useRef<HTMLDivElement | null>(null);
+  const canRecording = can("recording:read");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -82,11 +88,27 @@ export default function ReviewPage() {
       const data = await api.get<{ events: ProcessEvent[] }>(`/api/v1/instances/${instanceId}/process`);
       const list = (data.events ?? []).slice().sort((a, b) => a.id - b.id);
       setEvents(list);
-      setCursor(list.length > 0 ? list.length - 1 : 0);
     } catch {
       setEvents([]);
     }
   }, [instanceId]);
+
+  // 录制接口未就绪或录像缺失时只降级回放面板，不影响评分与报告展示。
+  const loadRecording = useCallback(async () => {
+    if (!canRecording) return;
+    setRecordingLoading(true);
+    try {
+      const data = await api.get<{ recording: InstanceRecording }>(`/api/v1/instances/${instanceId}/recording`);
+      setRecording(data.recording);
+      setPosition(data.recording.durationMs);
+      setRecordingError(null);
+    } catch (loadError) {
+      setRecording(null);
+      setRecordingError(errorMessage(loadError));
+    } finally {
+      setRecordingLoading(false);
+    }
+  }, [canRecording, instanceId]);
 
   // 报告正文与归档编号从服务端读取；404 表示尚未提交，不是错误。
   const loadRemoteReport = useCallback(async () => {
@@ -125,25 +147,34 @@ export default function ReviewPage() {
     });
     loadScore();
     loadProcess();
+    loadRecording();
     loadRemoteReport();
     return () => {
       cancelled = true;
     };
-  }, [instanceId, loadInstance, loadScore, loadProcess, loadRemoteReport]);
+  }, [instanceId, loadInstance, loadScore, loadProcess, loadRecording, loadRemoteReport]);
 
+  // 回放按时间推进：100ms 步进 × 倍速，走到末尾自动暂停。
   useEffect(() => {
-    if (!playing || events.length === 0) return;
+    if (!playing || !recording || recording.durationMs <= 0) return;
     const timer = window.setInterval(() => {
-      setCursor((current) => {
-        if (current >= events.length - 1) {
+      setPosition((current) => {
+        const next = current + 100 * playbackRate;
+        if (next >= recording.durationMs) {
           setPlaying(false);
-          return events.length - 1;
+          return recording.durationMs;
         }
-        return current + 1;
+        return next;
       });
-    }, Math.max(180, 1100 / speed));
+    }, 100);
     return () => window.clearInterval(timer);
-  }, [playing, events.length, speed]);
+  }, [playing, playbackRate, recording]);
+
+  // 终端画面跟随回放位置滚动到最新输出。
+  useEffect(() => {
+    const element = terminalRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [position, recording]);
 
   const manifest = scene?.manifest ?? null;
   // 提示扣分与使用次数取服务端评分明细，前端不再叠加本地记录。
@@ -164,7 +195,12 @@ export default function ReviewPage() {
     return values;
   }, [score, manifest, scene]);
 
-  const currentEvent = events[cursor];
+  const visibleEvents = useMemo(
+    () => (recording ? recording.events.filter((event) => event.offsetMs <= position) : []),
+    [recording, position],
+  );
+  const currentRecordingEvent = visibleEvents[visibleEvents.length - 1] ?? null;
+  const terminalLines = useMemo(() => buildTerminalLines(visibleEvents), [visibleEvents]);
   const elapsed = instance ? elapsedSeconds(instance.startedAt, instance.stoppedAt) : 0;
   const reportReady = REPORT_SECTIONS.every((section) => String(report[section.key] ?? "").trim().length >= 10);
 

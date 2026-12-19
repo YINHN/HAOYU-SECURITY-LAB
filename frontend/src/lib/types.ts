@@ -333,3 +333,127 @@ export type JumpboxCredentials = {
   channel: string;
   expiresAt: string;
 };
+
+// ---------------------------------------------------------------------------
+// V1.1 录制回放、归档检索与实例参与人
+// 契约以 mock 适配层与页面共用，后端就绪后按同一字段对齐。
+// ---------------------------------------------------------------------------
+
+export type RecordingEvent = {
+  seq: number;
+  at: string;
+  offsetMs: number;
+  channel: ProcessEvent["channel"];
+  kind: string;
+  payload: Record<string, unknown>;
+  objective?: string | null;
+};
+
+export type RecordingMarker = {
+  seq: number;
+  at: string;
+  offsetMs: number;
+  objective: string;
+  name: string;
+};
+
+// GET /api/v1/instances/{id}/recording → { recording }
+export type InstanceRecording = {
+  instanceId: string;
+  startedAt: string;
+  endedAt: string;
+  durationMs: number;
+  events: RecordingEvent[];
+  markers: RecordingMarker[];
+};
+
+// GET /api/v1/instances/{id}/participants → { participants, total }
+export type InstanceParticipant = {
+  id: string;
+  username: string;
+  displayName: string;
+  role: Role;
+  roleLabel: string;
+  owner: boolean;
+  joinedAt?: string;
+};
+
+// GET /api/v1/archives?from&to&sceneKey&participant&archiveNo&page&pageSize
+export type ArchiveEntry = {
+  archiveNo: string;
+  instanceId: string;
+  sceneKey: string;
+  sceneName: string;
+  exerciseCode: string;
+  participants: Array<{ username: string; displayName: string }>;
+  actorName: string;
+  score: number | null;
+  reviewScore: number | null;
+  submittedAt: string;
+  archivedAt: string;
+  exportedAt?: string | null;
+};
+
+export type ArchivePage = {
+  items: ArchiveEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+};
+
+// GET /api/v1/archives/{archiveNo}/export?format=html|pdf → { export }
+export type ArchiveFile = {
+  archiveNo: string;
+  format: "html" | "pdf";
+  filename: string;
+  downloadUrl: string;
+  generatedAt: string;
+};
+
+// POST /api/v1/archives/export { archiveNos } → { export }
+export type ArchiveBundle = {
+  archiveNos: string[];
+  count: number;
+  filename: string;
+  downloadUrl: string;
+  expiresAt: string;
+};
+
+// GET /api/v1/scenes/targets?sceneKey= → { targets, total }
+export type TargetBuildState = "built" | "building" | "failed" | "pending";
+
+export type SceneTargetBuild = {
+  sceneKey: string;
+  key: string;
+  name: string;
+  image: string;
+  status: TargetBuildState;
+  build: {
+    state: TargetBuildState;
+    message: string;
+    updatedAt: string;
+  };
+};
+
+// POST /api/v1/scenes/packages/validate（multipart）→ { validation }
+export type PackageCheck = {
+  key: string;
+  label: string;
+  passed: boolean;
+  detail: string;
+};
+
+export type PackageValidation = {
+  sceneKey: string;
+  name: string;
+  semver: string;
+  sha256: string;
+  size: number;
+  targets: number;
+  objectives: number;
+  status: string;
+  passed: boolean;
+  checks: PackageCheck[];
+  warnings: string[];
+};

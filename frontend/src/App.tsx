@@ -19,6 +19,7 @@ const WorkbenchPage = lazy(() => import("./pages/Workbench"));
 const ReviewPage = lazy(() => import("./pages/Review"));
 const UsersPage = lazy(() => import("./pages/Users"));
 const RangePage = lazy(() => import("./pages/Range"));
+const ArchivesPage = lazy(() => import("./pages/Archives"));
 
 function PageFallback() {
   return (
@@ -211,6 +212,16 @@ export default function App() {
               <Permit anyOf={["scene:publish"]}>
                 <Suspense fallback={<PageFallback />}>
                   <RangePage />
+                </Suspense>
+              </Permit>
+            }
+          />
+          <Route
+            path="/archives"
+            element={
+              <Permit anyOf={["archive:read"]}>
+                <Suspense fallback={<PageFallback />}>
+                  <ArchivesPage />
                 </Suspense>
               </Permit>
             }

@@ -1,4 +1,5 @@
 import type {
+  ArchiveEntry,
   AuditLog,
   Authorization,
   Exercise,
@@ -676,32 +677,96 @@ const ev = (
 export const MOCK_PROCESS_EVENTS: Record<string, ProcessEvent[]> = {
   [RUNNING_INSTANCE_ID]: [
     ev(1, RUNNING_INSTANCE_ID, "browser_terminal", "terminal.open", -32, { cols: 120, rows: 34 }),
-    ev(2, RUNNING_INSTANCE_ID, "browser_terminal", "command", -31, { command: "id && uname -a", summary: "确认容器用户与内核版本" }),
-    ev(3, RUNNING_INSTANCE_ID, "browser_terminal", "command", -29, { command: "curl -s http://10.60.10.11:8080/healthz", summary: "入口服务探活" }),
-    ev(4, RUNNING_INSTANCE_ID, "browser_terminal", "command", -26, { command: "ffuf -u http://10.60.10.11:8080/FUZZ -w routes.txt", summary: "路由与参数探测" }),
-    ev(5, RUNNING_INSTANCE_ID, "browser_terminal", "command", -22, { command: "curl -s 'http://10.60.10.11:8080/ping?host=127.0.0.1;id'", summary: "构造注入载荷验证命令执行" }),
+    ev(2, RUNNING_INSTANCE_ID, "browser_terminal", "command", -31, {
+      command: "id && uname -a",
+      summary: "确认容器用户与内核版本",
+      output: "uid=1000(hysl) gid=1000(hysl)\nLinux edge-web 6.1.0-hysl #1 SMP x86_64 GNU/Linux",
+    }),
+    ev(3, RUNNING_INSTANCE_ID, "browser_terminal", "command", -29, {
+      command: "curl -s http://10.60.10.11:8080/healthz",
+      summary: "入口服务探活",
+      output: "{\"status\":\"ok\",\"service\":\"edge-web\",\"build\":\"1.0.0\"}",
+    }),
+    ev(4, RUNNING_INSTANCE_ID, "browser_terminal", "command", -26, {
+      command: "ffuf -u http://10.60.10.11:8080/FUZZ -w routes.txt",
+      summary: "路由与参数探测",
+      output: "/ping  [200]  /healthz [200]  /admin [403]  /api/debug [401]",
+    }),
+    ev(5, RUNNING_INSTANCE_ID, "browser_terminal", "command", -22, {
+      command: "curl -s 'http://10.60.10.11:8080/ping?host=127.0.0.1;id'",
+      summary: "构造注入载荷验证命令执行",
+      output: "PING 127.0.0.1 (127.0.0.1): 56 data bytes\nuid=1000(hysl) gid=1000(hysl) groups=1000(hysl)",
+    }),
     ev(6, RUNNING_INSTANCE_ID, "browser_terminal", "flag.submit", -20, { objective: "flag-rce", correct: true }),
     ev(7, RUNNING_INSTANCE_ID, "jumpbox", "jumpbox.open", -16, { host: "10.60.10.12", port: "2222", username: "hysl" }),
-    ev(8, RUNNING_INSTANCE_ID, "jumpbox", "command", -14, { command: "ssh hysl@10.60.10.12 -p 2222", summary: "跳板机通道建立" }),
-    ev(9, RUNNING_INSTANCE_ID, "browser_terminal", "command", -9, { command: "cat /etc/hostname && cat /proc/1/cgroup", summary: "主机标识收集" }),
+    ev(8, RUNNING_INSTANCE_ID, "jumpbox", "command", -14, {
+      command: "ssh hysl@10.60.10.12 -p 2222",
+      summary: "跳板机通道建立",
+      output: "Warning: Permanently added '[10.60.10.12]:2222' to the list of known hosts.\nhysl@jumpbox:~$",
+    }),
+    ev(9, RUNNING_INSTANCE_ID, "browser_terminal", "command", -9, {
+      command: "cat /etc/hostname && cat /proc/1/cgroup",
+      summary: "主机标识收集",
+      output: "edge-web-7d9f4c\n0::/docker/7b21a4c9f0e2",
+    }),
     ev(10, RUNNING_INSTANCE_ID, "browser_terminal", "hint", -7, { hint: "主机标识通常在容器根目录或环境变量中", penalty: 2 }),
-    ev(11, RUNNING_INSTANCE_ID, "browser_terminal", "command", -3, { command: "ls -la /opt/app && env | sort", summary: "环境变量与目录枚举" }),
+    ev(11, RUNNING_INSTANCE_ID, "browser_terminal", "command", -3, {
+      command: "ls -la /opt/app && env | sort",
+      summary: "环境变量与目录枚举",
+      output: "total 24\ndrwxr-xr-x 1 hysl hysl 4096 app\ndrwxr-xr-x 1 root root 4096 conf\nAPP_ENV=range\nHOST_FLAG_PATH=/opt/app/.host_id",
+    }),
   ],
   [REVIEW_INSTANCE_ID]: [
     ev(21, REVIEW_INSTANCE_ID, "browser_terminal", "terminal.open", -60 * 29, { cols: 132, rows: 36 }),
-    ev(22, REVIEW_INSTANCE_ID, "browser_terminal", "command", -60 * 29 + 1, { command: "curl -s http://10.60.10.21:8080/api/images/fetch?url=http://example.com", summary: "确认图片抓取接口" }),
-    ev(23, REVIEW_INSTANCE_ID, "browser_terminal", "command", -60 * 29 + 4, { command: "curl -s 'http://10.60.10.21:8080/api/images/fetch?url=http://127.0.0.1:80/'", summary: "SSRF 探测本机端口" }),
-    ev(24, REVIEW_INSTANCE_ID, "browser_terminal", "command", -60 * 29 + 7, { command: "curl -s 'http://10.60.10.21:8080/api/images/fetch?url=http://169.254.169.254/latest/meta-data/'", summary: "访问云元数据服务" }),
+    ev(22, REVIEW_INSTANCE_ID, "browser_terminal", "command", -60 * 29 + 1, {
+      command: "curl -s http://10.60.10.21:8080/api/images/fetch?url=http://example.com",
+      summary: "确认图片抓取接口",
+      output: "{\"cached\":false,\"bytes\":1256,\"contentType\":\"text/html\"}",
+    }),
+    ev(23, REVIEW_INSTANCE_ID, "browser_terminal", "command", -60 * 29 + 4, {
+      command: "curl -s 'http://10.60.10.21:8080/api/images/fetch?url=http://127.0.0.1:80/'",
+      summary: "SSRF 探测本机端口",
+      output: "HTTP/1.1 200 OK\nServer: nginx/1.25.3\nX-Upstream: 127.0.0.1:80",
+    }),
+    ev(24, REVIEW_INSTANCE_ID, "browser_terminal", "command", -60 * 29 + 7, {
+      command: "curl -s 'http://10.60.10.21:8080/api/images/fetch?url=http://169.254.169.254/latest/meta-data/'",
+      summary: "访问云元数据服务",
+      output: "iam/\nhostname\ninstance-id\nplacement/",
+    }),
     ev(25, REVIEW_INSTANCE_ID, "browser_terminal", "flag.submit", -60 * 29 + 9, { objective: "flag-ssrf", correct: true }),
-    ev(26, REVIEW_INSTANCE_ID, "browser_terminal", "command", -60 * 28, { command: "curl -s http://169.254.169.254/latest/meta-data/iam/security-credentials/", summary: "枚举实例角色" }),
+    ev(26, REVIEW_INSTANCE_ID, "browser_terminal", "command", -60 * 28, {
+      command: "curl -s http://169.254.169.254/latest/meta-data/iam/security-credentials/",
+      summary: "枚举实例角色",
+      output: "portal-api-role",
+    }),
     ev(27, REVIEW_INSTANCE_ID, "browser_terminal", "flag.submit", -60 * 28 + 2, { objective: "flag-metadata", correct: true }),
     ev(28, REVIEW_INSTANCE_ID, "jumpbox", "jumpbox.open", -60 * 27, { host: "10.60.30.10", port: "2222", username: "hysl" }),
-    ev(29, REVIEW_INSTANCE_ID, "jumpbox", "command", -60 * 26, { command: "aws sts get-caller-identity", summary: "验证临时凭据身份" }),
-    ev(30, REVIEW_INSTANCE_ID, "jumpbox", "command", -60 * 26 + 3, { command: "aws iam list-attached-role-policies", summary: "查看角色策略" }),
+    ev(29, REVIEW_INSTANCE_ID, "jumpbox", "command", -60 * 26, {
+      command: "aws sts get-caller-identity",
+      summary: "验证临时凭据身份",
+      output: "{\"UserId\":\"AROAEXAMPLE:portal-api\",\"Account\":\"123456789012\",\"Arn\":\"arn:aws:sts::123456789012:assumed-role/portal-api-role/i-0a1b2c3d\"}",
+    }),
+    ev(30, REVIEW_INSTANCE_ID, "jumpbox", "command", -60 * 26 + 3, {
+      command: "aws iam list-attached-role-policies --role-name portal-api-role",
+      summary: "查看角色策略",
+      output: "{\"AttachedPolicies\":[{\"PolicyName\":\"portal-api-readonly\",\"PolicyArn\":\"arn:aws:iam::123456789012:policy/portal-api-readonly\"}]}",
+    }),
     ev(31, REVIEW_INSTANCE_ID, "jumpbox", "flag.submit", -60 * 26 + 5, { objective: "flag-iam", correct: true }),
-    ev(32, REVIEW_INSTANCE_ID, "browser_terminal", "command", -60 * 25, { command: "curl -s http://10.60.30.20/healthz", summary: "确认控制面可达" }),
-    ev(33, REVIEW_INSTANCE_ID, "jumpbox", "command", -60 * 25 + 4, { command: "history | tail -40", summary: "整理操作记录用于报告" }),
-    ev(34, REVIEW_INSTANCE_ID, "browser_terminal", "command", -60 * 24 - 40, { command: "tar czf /tmp/evidence.tgz /var/log/app", summary: "固定关键日志证据" }),
+    ev(32, REVIEW_INSTANCE_ID, "browser_terminal", "command", -60 * 25, {
+      command: "curl -s http://10.60.30.20/healthz",
+      summary: "确认控制面可达",
+      output: "{\"status\":\"ok\",\"service\":\"cloud-iam\"}",
+    }),
+    ev(33, REVIEW_INSTANCE_ID, "jumpbox", "command", -60 * 25 + 4, {
+      command: "history | tail -40",
+      summary: "整理操作记录用于报告",
+      output: "  1  aws sts get-caller-identity\n  2  aws iam list-attached-role-policies --role-name portal-api-role\n  3  exit",
+    }),
+    ev(34, REVIEW_INSTANCE_ID, "browser_terminal", "command", -60 * 24 - 40, {
+      command: "tar czf /tmp/evidence.tgz /var/log/app",
+      summary: "固定关键日志证据",
+      output: "tar: removing leading '/' from member names",
+    }),
     ev(35, REVIEW_INSTANCE_ID, "browser_terminal", "report.submit", -60 * 24 - 20, { sections: 4 }),
     ev(36, REVIEW_INSTANCE_ID, "browser_terminal", "report.review", -60 * 23, { score: 85, reviewer: "commander1" }),
     ev(37, REVIEW_INSTANCE_ID, "browser_terminal", "terminal.close", -60 * 22, { reason: "演练结束" }),
@@ -731,6 +796,65 @@ export const MOCK_REPORTS: Record<string, Report> = {
     },
   },
 };
+
+// 归档索引的 mock 数据：覆盖多场景、多参与人与分页所需的样本。
+// 真实归档由服务端按 reports 表生成，此处仅用于本地 mock 适配层联调。
+const ARCHIVE_USERS: Record<string, string> = {
+  trainee1: "演练队员·周野",
+  trainee2: "演练队员·陈默",
+  commander1: "演练负责人·林岚",
+  auditor1: "合规审计员·顾清",
+  admin: "平台管理员·唐宁",
+};
+
+const ARCHIVE_SEEDS: Array<{
+  daysAgo: number;
+  sceneKey: string;
+  exerciseCode: string;
+  participants: string[];
+  actor: string;
+  score: number;
+  reviewScore: number;
+}> = [
+  { daysAgo: 1, sceneKey: "demo-web-rce", exerciseCode: "EX-DEMO-001", participants: ["trainee1", "commander1"], actor: "trainee1", score: 134.17, reviewScore: 88 },
+  { daysAgo: 2, sceneKey: "web-ssrf-cloudmeta", exerciseCode: "EX-DEMO-001", participants: ["trainee1", "trainee2"], actor: "trainee1", score: 356.1, reviewScore: 85 },
+  { daysAgo: 3, sceneKey: "api-bola-order", exerciseCode: "EX-Q3-014", participants: ["trainee2", "commander1"], actor: "trainee2", score: 201.4, reviewScore: 79 },
+  { daysAgo: 4, sceneKey: "oauth-token-confusion", exerciseCode: "EX-Q3-014", participants: ["trainee1", "trainee2", "commander1"], actor: "trainee2", score: 288.6, reviewScore: 92 },
+  { daysAgo: 5, sceneKey: "linux-suid-escape", exerciseCode: "EX-Q3-013", participants: ["trainee1"], actor: "trainee1", score: 168.2, reviewScore: 81 },
+  { daysAgo: 6, sceneKey: "ad-dcsync-shadow", exerciseCode: "EX-Q3-013", participants: ["trainee2", "commander1"], actor: "trainee2", score: 312.75, reviewScore: 90 },
+  { daysAgo: 7, sceneKey: "k8s-rbac-pivot", exerciseCode: "EX-Q3-012", participants: ["trainee1", "commander1"], actor: "trainee1", score: 274.3, reviewScore: 84 },
+  { daysAgo: 8, sceneKey: "vault-leak-recovery", exerciseCode: "EX-Q3-012", participants: ["trainee2"], actor: "trainee2", score: 190.9, reviewScore: 76 },
+  { daysAgo: 9, sceneKey: "npm-dependency-backdoor", exerciseCode: "EX-Q3-011", participants: ["trainee1", "auditor1"], actor: "trainee1", score: 246.5, reviewScore: 87 },
+  { daysAgo: 10, sceneKey: "log-tamper-hunt", exerciseCode: "EX-Q3-011", participants: ["trainee2", "auditor1"], actor: "trainee2", score: 178.4, reviewScore: 82 },
+  { daysAgo: 11, sceneKey: "ransomware-triage", exerciseCode: "EX-Q3-010", participants: ["trainee1", "commander1", "auditor1"], actor: "trainee1", score: 342.8, reviewScore: 95 },
+  { daysAgo: 12, sceneKey: "ci-runner-poison", exerciseCode: "EX-Q3-010", participants: ["trainee2", "admin"], actor: "trainee2", score: 211.6, reviewScore: 80 },
+  { daysAgo: 13, sceneKey: "demo-web-rce", exerciseCode: "EX-Q3-009", participants: ["trainee1", "trainee2"], actor: "trainee1", score: 158.3, reviewScore: 83 },
+];
+
+export const MOCK_ARCHIVES: ArchiveEntry[] = ARCHIVE_SEEDS.map((seed, index) => {
+  const archivedAt = new Date(Date.now() - seed.daysAgo * 86400_000);
+  archivedAt.setHours(9 + (index % 8), 10 + (index % 40), 0, 0);
+  const day = [
+    archivedAt.getFullYear(),
+    String(archivedAt.getMonth() + 1).padStart(2, "0"),
+    String(archivedAt.getDate()).padStart(2, "0"),
+  ].join("");
+  const scene = MOCK_SCENES.find((item) => item.key === seed.sceneKey);
+  return {
+    archiveNo: `HYSL-AR-${day}-${String(101 + index)}`,
+    instanceId: `33333333-3333-4333-8333-${String(index + 1).padStart(12, "0")}`,
+    sceneKey: seed.sceneKey,
+    sceneName: scene?.name ?? seed.sceneKey,
+    exerciseCode: seed.exerciseCode,
+    participants: seed.participants.map((username) => ({ username, displayName: ARCHIVE_USERS[username] ?? username })),
+    actorName: ARCHIVE_USERS[seed.actor] ?? seed.actor,
+    score: seed.score,
+    reviewScore: seed.reviewScore,
+    submittedAt: new Date(archivedAt.getTime() - 45 * 60_000).toISOString(),
+    archivedAt: archivedAt.toISOString(),
+    exportedAt: index % 3 === 0 ? archivedAt.toISOString() : null,
+  };
+});
 
 const actions: Array<[string, string, string, AuditLog["result"], Record<string, unknown>]> = [
   ["auth.login", "user", "trainee1", "success", { role: "trainee" }],
