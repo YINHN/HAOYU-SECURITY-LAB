@@ -60,9 +60,9 @@ export default function LoginPage() {
   return (
     <div className="page-enter relative min-h-screen overflow-hidden">
       <div className="pointer-events-none absolute inset-0 z-0">
-        <div className="absolute inset-0 bg-[radial-gradient(1200px_800px_at_0%_0%,rgba(212,0,28,0.18),transparent_58%),radial-gradient(900px_700px_at_100%_100%,rgba(255,80,0,0.16),transparent_60%)]" />
-        <div className="absolute inset-0 bg-[linear-gradient(rgba(255,43,61,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,43,61,0.04)_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:radial-gradient(900px_700px_at_40%_45%,#000_30%,transparent_80%)]" />
-        <div className="absolute left-[-18%] top-[30%] h-[22rem] w-[80rem] -rotate-[16deg] bg-[linear-gradient(90deg,transparent,rgba(255,43,61,0.06),rgba(255,255,255,0.1),rgba(255,43,61,0.05),transparent)] blur-3xl" />
+        <div className="absolute inset-0 bg-[radial-gradient(1200px_800px_at_0%_0%,rgba(125,21,34,0.1),transparent_58%),radial-gradient(900px_700px_at_100%_100%,rgba(125,21,34,0.06),transparent_60%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:radial-gradient(900px_700px_at_40%_45%,#000_30%,transparent_80%)]" />
+        <div className="absolute left-[-18%] top-[30%] h-[22rem] w-[80rem] -rotate-[16deg] bg-[linear-gradient(90deg,transparent,rgba(176,37,54,0.04),rgba(255,255,255,0.05),rgba(176,37,54,0.03),transparent)] blur-3xl" />
       </div>
 
       <header className="relative z-20 flex items-center justify-between px-5 py-4 lg:px-8">
@@ -99,8 +99,8 @@ export default function LoginPage() {
       />
 
       <div className="relative z-10 mx-auto grid min-h-[calc(100vh-96px)] max-w-[1500px] items-stretch gap-0 px-4 pb-6 lg:grid-cols-[1.12fr_0.88fr] lg:px-8">
-        <section className="relative flex flex-col justify-between overflow-hidden border border-cyber-400/15 bg-[#080405]/55 px-6 py-10 lg:px-12 lg:py-14">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_500px_at_18%_20%,rgba(212,0,28,0.12),transparent_65%)]" />
+        <section className="relative flex flex-col justify-between overflow-hidden border border-cyber-400/15 bg-[#0a0a0c]/55 px-6 py-10 lg:px-12 lg:py-14">
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_500px_at_18%_20%,rgba(125,21,34,0.07),transparent_65%)]" />
           <div className="relative">
             <div className="flex items-center gap-3 font-mono text-[9px] uppercase tracking-[0.3em] text-cyber-400/55">
               <span className="h-px w-10 bg-cyber-400/60" />
@@ -126,10 +126,10 @@ export default function LoginPage() {
               <div className="absolute inset-[20%] rounded-full border border-cyber-400/15" />
               <div className="radar-grid absolute inset-0 rounded-full opacity-60" />
               <div className="radar-sweep" />
-              <span className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-jade-400 shadow-[0_0_18px_rgba(93,255,178,1)]" />
-              <span className="absolute left-[70%] top-[32%] h-1.5 w-1.5 rounded-full bg-cyber-300 shadow-[0_0_12px_rgba(255,43,61,1)]" />
+              <span className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-jade-400 shadow-[0_0_18px_rgba(216,169,42,1)]" />
+              <span className="absolute left-[70%] top-[32%] h-1.5 w-1.5 rounded-full bg-cyber-300 shadow-[0_0_12px_rgba(176,37,54,0.45)]" />
             </div>
-            <div className="border border-cyber-400/10 bg-[#0f0709]/70 p-4 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-600">
+            <div className="border border-cyber-400/10 bg-[#0e0e11]/70 p-4 font-mono text-[9px] uppercase tracking-[0.14em] text-mist-600">
               <div className="grid grid-cols-2 gap-3">
                 {[
                   ["knowledge", "K1–K10"],
@@ -157,7 +157,7 @@ export default function LoginPage() {
           </div>
         </section>
 
-        <section className="relative flex flex-col border border-cyber-400/20 border-l-0 bg-[#0a0507]/85 p-6 lg:p-8">
+        <section className="relative flex flex-col border border-cyber-400/20 border-l-0 bg-[#0b0b0d]/85 p-6 lg:p-8">
           <div className="scanline-strip pointer-events-none absolute inset-x-0 top-0 h-16 opacity-30" />
           <div className="relative flex items-start justify-between">
             <div>
@@ -194,7 +194,7 @@ export default function LoginPage() {
                     "group relative flex items-center gap-3 border px-3 py-2 text-left transition-all",
                     role === item
                       ? "border-cyber-400/45 bg-cyber-500/[0.09] shadow-[inset_2px_0_0_0_var(--color-cyber-400)]"
-                      : "border-line bg-[#080405]/60 hover:border-line-strong hover:bg-[#10070a]",
+                      : "border-line bg-[#0a0a0c]/60 hover:border-line-strong hover:bg-[#101013]",
                   )}
                 >
                   <span className={cn("font-mono text-[9px]", role === item ? "text-cyber-300" : "text-mist-600")}>
@@ -209,7 +209,7 @@ export default function LoginPage() {
                     </span>
                     <span className="mt-0.5 block truncate text-[9px] text-mist-600">{ROLE_DUTIES[item]}</span>
                   </span>
-                  <span className={cn("h-1.5 w-1.5 shrink-0", role === item ? "bg-cyber-400 shadow-[0_0_10px_rgba(255,43,61,0.9)]" : "bg-line-strong")} />
+                  <span className={cn("h-1.5 w-1.5 shrink-0", role === item ? "bg-cyber-400 shadow-[0_0_10px_rgba(176,37,54,0.4)]" : "bg-line-strong")} />
                 </button>
               ))}
             </div>
@@ -241,14 +241,14 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <div className="relative mt-4 border border-cyber-400/10 bg-[#080405]/60 p-3">
+          <div className="relative mt-4 border border-cyber-400/10 bg-[#0a0a0c]/60 p-3">
             <div className="flex items-center justify-between">
               <p className="hud-kicker text-cyber-400/40">granted permissions</p>
               <span className="font-mono text-[8px] text-mist-600">{ROLE_GRANTS[role].length} SCOPES</span>
             </div>
             <div className="mt-2 flex flex-wrap gap-1">
               {ROLE_GRANTS[role].map((permission) => (
-                <span key={permission} className="border border-line-strong bg-[#10070a] px-1.5 py-0.5 font-mono text-[8px] text-mist-400">
+                <span key={permission} className="border border-line-strong bg-[#101013] px-1.5 py-0.5 font-mono text-[8px] text-mist-400">
                   {PERMISSION_LABELS[permission] ?? permission}
                 </span>
               ))}

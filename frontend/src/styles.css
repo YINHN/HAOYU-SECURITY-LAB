@@ -2,27 +2,27 @@
 
 /* ==========================================================================
    浩宇攻防实验室 · 红队作战视觉系统
-   黑 / 炭黑底 · 血红主色 · 警示黄辅色 · 扫描、脉冲、故障与数据滚动
+   黑 / 炭黑为主体，暗红与绯红只用于强调，警示黄仅用于告警
    ========================================================================== */
 @theme {
-  --color-ink-950: #050203;
-  --color-ink-900: #0a0507;
-  --color-ink-850: #10080a;
-  --color-ink-800: #160d0f;
-  --color-ink-700: #211315;
-  --color-line: #2a1417;
-  --color-line-strong: #4a1f25;
-  --color-mist-100: #fff4f2;
-  --color-mist-300: #e3b9b5;
-  --color-mist-500: #b07c7a;
-  --color-mist-600: #7d5a5b;
-  --color-cyber-300: #ffb4ad;
-  --color-cyber-400: #ff2b3d;
-  --color-cyber-500: #d4001c;
-  --color-cyber-600: #8e0012;
-  --color-jade-400: #ffd000;
-  --color-amber-400: #ffb020;
-  --color-rose-400: #ff3b30;
+  --color-ink-950: #060607;
+  --color-ink-900: #0a0a0c;
+  --color-ink-850: #0f0f12;
+  --color-ink-800: #141417;
+  --color-ink-700: #1c1c20;
+  --color-line: #232327;
+  --color-line-strong: #333338;
+  --color-mist-100: #f2f2f4;
+  --color-mist-300: #bdbdc5;
+  --color-mist-500: #86868f;
+  --color-mist-600: #616168;
+  --color-cyber-300: #cf9a9e;
+  --color-cyber-400: #b02536;
+  --color-cyber-500: #7d1522;
+  --color-cyber-600: #4a0d15;
+  --color-jade-400: #d8a92a;
+  --color-amber-400: #c98b27;
+  --color-rose-400: #c0392b;
   --font-mono: "JetBrains Mono", "SFMono-Regular", "Cascadia Code", Consolas, ui-monospace, monospace;
   --font-sans: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
 }
@@ -43,7 +43,7 @@
     text-rendering: optimizeLegibility;
   }
 
-  /* 全站红队作战底：血红径向光 + 细网格 + 炭黑扫描线 */
+  /* 全站作战底：炭黑为主，仅保留极弱的暗红氛围与中性网格 */
   body::before {
     content: "";
     position: fixed;
@@ -51,12 +51,11 @@
     z-index: 0;
     pointer-events: none;
     background:
-      radial-gradient(1100px 760px at 8% -12%, rgba(212, 0, 28, 0.18), transparent 62%),
-      radial-gradient(900px 640px at 96% 4%, rgba(255, 72, 0, 0.11), transparent 64%),
-      radial-gradient(1000px 700px at 50% 118%, rgba(142, 0, 18, 0.12), transparent 62%),
-      linear-gradient(rgba(255, 43, 61, 0.05) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255, 43, 61, 0.05) 1px, transparent 1px);
-    background-size: auto, auto, auto, 64px 64px, 64px 64px;
+      radial-gradient(1100px 760px at 6% -14%, rgba(125, 21, 34, 0.16), transparent 62%),
+      radial-gradient(900px 640px at 96% 2%, rgba(125, 21, 34, 0.08), transparent 64%),
+      linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+    background-size: auto, auto, 64px 64px, 64px 64px;
   }
 
   body::after {
@@ -65,7 +64,7 @@
     inset: 0;
     z-index: 0;
     pointer-events: none;
-    opacity: 0.55;
+    opacity: 0.5;
     background:
       repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.26) 0px, rgba(0, 0, 0, 0.26) 1px, transparent 1px, transparent 4px),
       radial-gradient(ellipse at 50% 40%, transparent 44%, rgba(0, 0, 0, 0.62) 100%);
@@ -91,10 +90,10 @@
     background: linear-gradient(
       180deg,
       transparent 0%,
-      rgba(255, 43, 61, 0.035) 35%,
-      rgba(255, 43, 61, 0.16) 49%,
-      rgba(255, 180, 173, 0.12) 50%,
-      rgba(255, 43, 61, 0.05) 56%,
+      rgba(176, 37, 54, 0.02) 35%,
+      rgba(176, 37, 54, 0.07) 49%,
+      rgba(207, 154, 158, 0.05) 50%,
+      rgba(176, 37, 54, 0.025) 56%,
       transparent 100%
     );
     mix-blend-mode: screen;
@@ -102,8 +101,8 @@
   }
 
   ::selection {
-    background: color-mix(in oklab, var(--color-cyber-400) 45%, transparent);
-    color: #180203;
+    background: color-mix(in oklab, var(--color-cyber-400) 55%, transparent);
+    color: #f7f7f9;
   }
 
   ::-webkit-scrollbar {
@@ -111,24 +110,23 @@
     height: 8px;
   }
   ::-webkit-scrollbar-track {
-    background: #0a0507;
+    background: #0a0a0c;
   }
   ::-webkit-scrollbar-thumb {
-    background: linear-gradient(180deg, #5b1d24, #2a0b10);
-    border: 1px solid rgba(255, 43, 61, 0.25);
+    background: linear-gradient(180deg, #3a3a41, #1c1c20);
+    border: 1px solid rgba(255, 255, 255, 0.08);
   }
 }
 
 @layer utilities {
-  /* —— 面板：切角、内发光、顶部刻度线 —— */
+  /* —— 面板：炭黑底、中性描边，红色只留顶部一条强调线 —— */
   .hud-panel {
     position: relative;
-    border: 1px solid rgba(255, 43, 61, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.075);
     background:
-      linear-gradient(180deg, rgba(24, 13, 15, 0.9) 0%, rgba(8, 4, 5, 0.94) 100%);
+      linear-gradient(180deg, rgba(20, 20, 23, 0.92) 0%, rgba(9, 9, 11, 0.95) 100%);
     box-shadow:
-      inset 0 1px 0 rgba(255, 180, 173, 0.08),
-      inset 0 0 46px rgba(212, 0, 28, 0.06),
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
       0 30px 70px -50px rgba(0, 0, 0, 0.98);
     clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
   }
@@ -140,16 +138,16 @@
     right: 0;
     top: 0;
     height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(255, 43, 61, 0.72), transparent);
-    opacity: 0.7;
+    background: linear-gradient(90deg, transparent, rgba(176, 37, 54, 0.6), transparent);
+    opacity: 0.5;
     pointer-events: none;
-    animation: edge-breathe 4.2s ease-in-out infinite;
+    animation: edge-breathe 5.6s ease-in-out infinite;
   }
 
   .hud-panel-soft {
-    border: 1px solid rgba(255, 43, 61, 0.14);
-    background: linear-gradient(180deg, rgba(24, 13, 15, 0.7), rgba(8, 4, 5, 0.84));
-    box-shadow: inset 0 1px 0 rgba(255, 180, 173, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: linear-gradient(180deg, rgba(20, 20, 23, 0.72), rgba(9, 9, 11, 0.88));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
   }
 
   /* —— 四角准星 —— */
@@ -165,16 +163,16 @@
   .hud-corners::before {
     top: -1px;
     left: -1px;
-    border-top: 1px solid rgba(255, 43, 61, 0.95);
-    border-left: 1px solid rgba(255, 43, 61, 0.95);
-    animation: corner-pulse 3.6s ease-in-out infinite;
+    border-top: 1px solid rgba(176, 37, 54, 0.7);
+    border-left: 1px solid rgba(176, 37, 54, 0.7);
+    animation: corner-pulse 4.4s ease-in-out infinite;
   }
   .hud-corners::after {
     right: -1px;
     bottom: -1px;
-    border-right: 1px solid rgba(255, 43, 61, 0.65);
-    border-bottom: 1px solid rgba(255, 43, 61, 0.65);
-    animation: corner-pulse 3.6s ease-in-out infinite reverse;
+    border-right: 1px solid rgba(176, 37, 54, 0.4);
+    border-bottom: 1px solid rgba(176, 37, 54, 0.4);
+    animation: corner-pulse 4.4s ease-in-out infinite reverse;
   }
 
   /* —— 标签与读数 —— */
@@ -184,30 +182,30 @@
     line-height: 1;
     letter-spacing: 0.32em;
     text-transform: uppercase;
-    color: rgba(255, 43, 61, 0.72);
+    color: rgba(207, 154, 158, 0.62);
   }
 
   .hud-readout {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
-    text-shadow: 0 0 22px rgba(255, 43, 61, 0.38);
+    text-shadow: none;
   }
 
   .hud-rule {
     height: 1px;
-    background: linear-gradient(90deg, rgba(255, 43, 61, 0.58), rgba(255, 43, 61, 0.1) 55%, transparent);
+    background: linear-gradient(90deg, rgba(176, 37, 54, 0.45), rgba(176, 37, 54, 0.08) 55%, transparent);
   }
 
   .hud-divider {
-    border-top: 1px solid rgba(255, 43, 61, 0.13);
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
   }
 
   /* —— 数据刻度条 —— */
   .tick-bar {
     height: 3px;
-    background-image: repeating-linear-gradient(90deg, rgba(255, 43, 61, 0.65) 0 2px, transparent 2px 6px);
-    opacity: 0.52;
+    background-image: repeating-linear-gradient(90deg, rgba(176, 37, 54, 0.5) 0 2px, transparent 2px 6px);
+    opacity: 0.34;
   }
 
   /* —— 扫描线 / 光扫 —— */
@@ -220,14 +218,14 @@
     position: absolute;
     inset: 0;
     pointer-events: none;
-    background: linear-gradient(180deg, transparent 0%, rgba(255, 43, 61, 0.07) 47%, rgba(255, 80, 60, 0.2) 50%, transparent 54%);
+    background: linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.02) 47%, rgba(176, 37, 54, 0.1) 50%, transparent 54%);
     background-size: 100% 220%;
-    animation: scan-sweep 4.6s linear infinite;
-    opacity: 0.8;
+    animation: scan-sweep 5.6s linear infinite;
+    opacity: 0.65;
   }
 
   .scanline-strip {
-    background: repeating-linear-gradient(180deg, rgba(255, 43, 61, 0.12) 0 1px, transparent 1px 5px);
+    background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 5px);
   }
 
   /* —— 雷达与光斑 —— */
@@ -235,8 +233,8 @@
     position: absolute;
     inset: 0;
     border-radius: 9999px;
-    background: conic-gradient(from 0deg, rgba(255, 43, 61, 0.42), transparent 24%, transparent 100%);
-    animation: radar-rotate 5.5s linear infinite;
+    background: conic-gradient(from 0deg, rgba(176, 37, 54, 0.26), transparent 24%, transparent 100%);
+    animation: radar-rotate 6.5s linear infinite;
     mask-image: radial-gradient(circle, transparent 18%, #000 19%, #000 70%, transparent 71%);
     -webkit-mask-image: radial-gradient(circle, transparent 18%, #000 19%, #000 70%, transparent 71%);
     pointer-events: none;
@@ -244,23 +242,23 @@
 
   .radar-grid {
     background-image:
-      radial-gradient(circle, transparent 0 31%, rgba(255, 43, 61, 0.2) 31.5% 32%, transparent 32.5% 63%, rgba(255, 43, 61, 0.15) 63.5% 64%, transparent 64.5%),
-      linear-gradient(rgba(255, 43, 61, 0.13) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255, 43, 61, 0.13) 1px, transparent 1px);
+      radial-gradient(circle, transparent 0 31%, rgba(176, 37, 54, 0.18) 31.5% 32%, transparent 32.5% 63%, rgba(255, 255, 255, 0.07) 63.5% 64%, transparent 64.5%),
+      linear-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
     background-size: 100% 100%, 100% 25%, 25% 100%;
     background-position: center;
   }
 
   .glow-cyan {
-    box-shadow: 0 0 30px -8px rgba(255, 43, 61, 0.65), inset 0 0 20px rgba(255, 43, 61, 0.1);
+    box-shadow: 0 0 22px -12px rgba(176, 37, 54, 0.45);
   }
 
   .text-glow {
-    text-shadow: 0 0 18px rgba(255, 43, 61, 0.62), 0 0 42px rgba(255, 43, 61, 0.26);
+    text-shadow: none;
   }
 
   .title-gradient {
-    background: linear-gradient(100deg, #fff7f4 0%, #ffd0c9 26%, #ff2b3d 64%, #ff9a00 100%);
+    background: linear-gradient(100deg, #f6f6f8 0%, #ece9ea 52%, #cbb0b3 82%, #a95c65 100%);
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
@@ -270,7 +268,7 @@
   /* —— 故障闪烁 / 红队标题 —— */
   .glitch-text {
     position: relative;
-    animation: glitch-flicker 6.5s steps(1, end) infinite;
+    animation: glitch-flicker 7.5s steps(1, end) infinite;
   }
 
   .glitch-text::after {
@@ -280,8 +278,8 @@
     right: 0;
     bottom: -4px;
     height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(255, 43, 61, 0.85), rgba(255, 176, 32, 0.65), transparent);
-    animation: glitch-bar 4.8s steps(1, end) infinite;
+    background: linear-gradient(90deg, transparent, rgba(176, 37, 54, 0.6), rgba(216, 169, 42, 0.35), transparent);
+    animation: glitch-bar 6.4s steps(1, end) infinite;
   }
 
   /* —— 状态与动效 —— */
@@ -310,7 +308,7 @@
     inset: 0;
     z-index: 55;
     pointer-events: none;
-    background: linear-gradient(90deg, transparent 0%, rgba(255, 43, 61, 0.1) 44%, rgba(255, 43, 61, 0.44) 50%, rgba(255, 176, 32, 0.16) 56%, transparent 100%);
+    background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.03) 44%, rgba(176, 37, 54, 0.18) 50%, rgba(216, 169, 42, 0.07) 56%, transparent 100%);
     animation: route-sweep 0.58s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
 
@@ -318,9 +316,9 @@
   .ticker {
     position: relative;
     overflow: hidden;
-    border-top: 1px solid rgba(255, 43, 61, 0.16);
-    border-bottom: 1px solid rgba(255, 43, 61, 0.16);
-    background: rgba(10, 5, 7, 0.72);
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(10, 10, 12, 0.78);
   }
   .ticker::before,
   .ticker::after {
@@ -359,14 +357,14 @@
     font-size: 9px;
     letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: rgba(227, 185, 181, 0.72);
+    color: rgba(189, 189, 197, 0.62);
     white-space: nowrap;
   }
   .ticker-dot {
     width: 4px;
     height: 4px;
     background: var(--color-cyber-400);
-    box-shadow: 0 0 8px rgba(255, 43, 61, 0.9);
+    box-shadow: 0 0 6px rgba(176, 37, 54, 0.6);
     animation: pulse-live 1.6s ease-in-out infinite;
   }
 
@@ -391,16 +389,16 @@
 
   /* —— 作战终端外壳 —— */
   .ops-terminal {
-    border: 1px solid rgba(255, 43, 61, 0.28);
-    background: #060203;
-    box-shadow: inset 0 0 60px rgba(212, 0, 28, 0.08), 0 0 38px -18px rgba(255, 43, 61, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #08080a;
+    box-shadow: inset 0 0 60px rgba(125, 21, 34, 0.05);
   }
 
   /* —— 印章 —— */
   .stamp {
-    border: 1px solid rgba(255, 43, 61, 0.55);
-    color: rgba(255, 180, 173, 0.92);
-    box-shadow: inset 0 0 22px rgba(255, 43, 61, 0.14);
+    border: 1px solid rgba(176, 37, 54, 0.45);
+    color: rgba(207, 154, 158, 0.82);
+    box-shadow: inset 0 0 18px rgba(176, 37, 54, 0.08);
     transform: rotate(-2deg);
   }
 }
@@ -479,11 +477,11 @@
   0%,
   100% {
     opacity: 1;
-    box-shadow: 0 0 0 0 rgba(255, 43, 61, 0.55);
+    box-shadow: 0 0 0 0 rgba(176, 37, 54, 0.4);
   }
   50% {
-    opacity: 0.72;
-    box-shadow: 0 0 0 5px rgba(255, 43, 61, 0);
+    opacity: 0.78;
+    box-shadow: 0 0 0 5px rgba(176, 37, 54, 0);
   }
 }
 
@@ -530,21 +528,21 @@
   100% {
     transform: none;
     opacity: 1;
-    text-shadow: 0 0 14px rgba(255, 43, 61, 0.32);
+    text-shadow: none;
   }
   87% {
-    transform: translate(-2px, 1px);
-    opacity: 0.9;
-    text-shadow: 3px 0 rgba(255, 43, 61, 0.75), -3px 0 rgba(255, 176, 32, 0.5);
+    transform: translate(-1px, 1px);
+    opacity: 0.92;
+    text-shadow: 2px 0 rgba(176, 37, 54, 0.45), -2px 0 rgba(216, 169, 42, 0.22);
   }
   88% {
-    transform: translate(2px, -1px);
+    transform: translate(1px, -1px);
     opacity: 1;
-    text-shadow: -4px 0 rgba(255, 43, 61, 0.6), 3px 0 rgba(255, 176, 32, 0.45);
+    text-shadow: -2px 0 rgba(176, 37, 54, 0.35), 2px 0 rgba(216, 169, 42, 0.2);
   }
   89% {
     transform: none;
-    text-shadow: 0 0 14px rgba(255, 43, 61, 0.32);
+    text-shadow: none;
   }
 }
 
@@ -634,7 +632,7 @@
 
 /* xterm 容器适配红队主题 */
 .xterm .xterm-viewport {
-  background-color: #060203 !important;
+  background-color: #08080a !important;
 }
 
 /* 打印：隐藏控制台框架，保留复盘正文 */

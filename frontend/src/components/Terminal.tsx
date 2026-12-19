@@ -13,26 +13,26 @@ type Props = {
 };
 
 const THEME = {
-  background: "#070304",
-  foreground: "#ffd9d5",
-  cursor: "#ff2b3d",
-  selectionBackground: "rgba(255,43,61,0.3)",
-  black: "#140a0c",
-  red: "#ff2b3d",
-  green: "#ffd000",
-  yellow: "#ffb020",
-  blue: "#ff6b00",
-  magenta: "#ff4d6d",
-  cyan: "#ff5a5f",
-  white: "#fff4f2",
-  brightBlack: "#6b4a4c",
-  brightRed: "#ff6b78",
-  brightGreen: "#ffe45c",
-  brightYellow: "#ffd166",
-  brightBlue: "#ff8a3d",
-  brightMagenta: "#ff7a92",
-  brightCyan: "#ff8f92",
-  brightWhite: "#ffffff",
+  background: "#08080a",
+  foreground: "#d6d6db",
+  cursor: "#b02536",
+  selectionBackground: "rgba(176,37,54,0.28)",
+  black: "#141417",
+  red: "#b02536",
+  green: "#c9a227",
+  yellow: "#c98b27",
+  blue: "#8f3a44",
+  magenta: "#a6515f",
+  cyan: "#a35a5a",
+  white: "#d9d9de",
+  brightBlack: "#616168",
+  brightRed: "#c94b56",
+  brightGreen: "#d8a92a",
+  brightYellow: "#d9a94a",
+  brightBlue: "#a8515a",
+  brightMagenta: "#b9616e",
+  brightCyan: "#b87070",
+  brightWhite: "#f2f2f4",
 } as const;
 
 function createTerminal(): Terminal {
@@ -86,14 +86,14 @@ export function TerminalView({ instanceId, sceneKey, className }: Props) {
       if (!mounted) return;
       const term = mounted.instance;
       termRef = term;
-      term.writeln("\x1b[31m浩宇攻防实验室 · HYSL\x1b[0m  模拟终端");
+      term.writeln("\x1b[97m浩宇攻防实验室 · HYSL\x1b[0m  模拟终端");
       term.writeln(`\x1b[90m场景 ${sceneKey} · 实例 ${instanceId.slice(0, 8)}\x1b[0m`);
       term.writeln("\x1b[33m后端未连接，命令在本地模拟执行，仅用于界面演示。输入 help 查看可用命令。\x1b[0m");
       term.writeln("");
 
       let line = "";
       const flagValues = Object.values(MOCK_FLAGS[sceneKey] ?? {});
-      const prompt = () => term.write("\r\n\x1b[31mtrainee@hysl\x1b[0m:\x1b[33m~\x1b[0m$ ");
+      const prompt = () => term.write("\r\n\x1b[97mtrainee@hysl\x1b[0m:\x1b[33m~\x1b[0m$ ");
       const run = (raw: string) => {
         const command = raw.trim();
         term.write("\r\n");

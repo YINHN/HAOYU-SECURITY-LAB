@@ -51,7 +51,7 @@ function Forbidden() {
   const { user, landing } = useAuth();
   return (
     <div className="relative mx-auto max-w-2xl px-4 py-16 text-center">
-      <div className="pointer-events-none absolute inset-x-10 top-8 h-40 bg-[radial-gradient(ellipse,rgba(255,93,115,0.12),transparent_65%)]" />
+      <div className="pointer-events-none absolute inset-x-10 top-8 h-40 bg-[radial-gradient(ellipse,rgba(192,57,43,0.12),transparent_65%)]" />
       <div className="relative">
         <p className="hud-kicker text-rose-400/60">access denied / 403</p>
         <p className="hud-readout mt-3 text-[clamp(3.5rem,9vw,6rem)] font-bold leading-none text-rose-400/80">403</p>
@@ -63,7 +63,7 @@ function Forbidden() {
         <div className="mt-7 flex justify-center gap-3">
           <Link
             to={landing}
-            className="border border-cyber-400/50 bg-cyber-500/15 px-5 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-cyber-300 transition-colors hover:bg-cyber-500 hover:text-[#1a0204]"
+            className="border border-cyber-400/45 bg-cyber-500/10 px-5 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-cyber-300 transition-colors hover:border-cyber-400 hover:bg-cyber-500/20 hover:text-mist-100"
           >
             返回我的工作区
           </Link>

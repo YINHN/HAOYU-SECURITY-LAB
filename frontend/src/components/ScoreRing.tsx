@@ -2,9 +2,9 @@ import { cn } from "./ui";
 import type { RingSegment } from "../lib/analysis";
 
 const SEGMENT_COLORS: Record<string, { stroke: string; glow: string }> = {
-  level: { stroke: "#ff2b3d", glow: "rgba(255,43,61,0.8)" },
-  process: { stroke: "#ff7300", glow: "rgba(255,115,0,0.7)" },
-  report: { stroke: "#ffd000", glow: "rgba(255,208,0,0.65)" },
+  level: { stroke: "#b02536", glow: "rgba(176,37,54,0.45)" },
+  process: { stroke: "#9c5a33", glow: "rgba(156,90,51,0.4)" },
+  report: { stroke: "#b8912b", glow: "rgba(184,145,43,0.4)" },
 };
 
 export function ScoreRing({
@@ -38,9 +38,9 @@ export function ScoreRing({
   return (
     <div className={cn("relative inline-flex items-center justify-center", className)} style={{ width: size, height: size }}>
       <div className="absolute inset-2 rounded-full border border-dashed border-cyber-400/15" />
-      <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle,rgba(255,43,61,0.09),transparent_66%)]" />
+      <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle,rgba(176,37,54,0.09),transparent_66%)]" />
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={radius + 10} fill="none" stroke="rgba(255,43,61,0.14)" strokeWidth={1} strokeDasharray="1 7" />
+        <circle cx={size / 2} cy={size / 2} r={radius + 10} fill="none" stroke="rgba(176,37,54,0.14)" strokeWidth={1} strokeDasharray="1 7" />
         <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--color-line)" strokeWidth={stroke} opacity={0.55} />
         {arcs.map(({ segment, share, filled, offset: start }) => (
           <g key={segment.key}>
@@ -66,7 +66,7 @@ export function ScoreRing({
               strokeDasharray={`${filled} ${circumference}`}
               strokeDashoffset={-start}
               style={{
-                filter: `drop-shadow(0 0 6px ${SEGMENT_COLORS[segment.key]?.glow ?? "rgba(255,43,61,0.5)"})`,
+                filter: `drop-shadow(0 0 6px ${SEGMENT_COLORS[segment.key]?.glow ?? "rgba(176,37,54,0.5)"})`,
                 transition: "stroke-dasharray 900ms cubic-bezier(0.2,0.7,0.2,1)",
               }}
             />
@@ -77,7 +77,7 @@ export function ScoreRing({
         <span className="hud-kicker text-cyber-400/50">weighted</span>
         <span className="hud-readout mt-1 text-5xl font-semibold text-mist-100 text-glow">{weighted.toFixed(1)}</span>
         <span className="mt-1 font-mono text-[9px] uppercase tracking-[0.12em] text-mist-500">加权达成度 / 100</span>
-        <span className="mt-2 border border-cyber-400/25 bg-[#080405]/80 px-2 py-0.5 font-mono text-[9px] text-cyber-300">
+        <span className="mt-2 border border-cyber-400/25 bg-[#0a0a0c]/80 px-2 py-0.5 font-mono text-[9px] text-cyber-300">
           原始总分 {total.toFixed(2)}
         </span>
       </div>
@@ -104,13 +104,13 @@ export function RingLegend({ segments }: { segments: RingSegment[] }) {
               <span className="text-mist-600"> / {segment.max.toFixed(0)}</span>
             </span>
           </div>
-          <div className="mt-1.5 h-[3px] overflow-hidden bg-[#1a0c0e]">
+          <div className="mt-1.5 h-[3px] overflow-hidden bg-[#1a1a1e]">
             <div
               className="h-full transition-[width] duration-700"
               style={{
                 width: `${Math.min(100, segment.ratio * 100)}%`,
                 background: SEGMENT_COLORS[segment.key]?.stroke ?? "var(--color-cyber-400)",
-                boxShadow: `0 0 12px ${SEGMENT_COLORS[segment.key]?.glow ?? "rgba(255,43,61,0.6)"}`,
+                boxShadow: `0 0 12px ${SEGMENT_COLORS[segment.key]?.glow ?? "rgba(176,37,54,0.6)"}`,
               }}
             />
           </div>

@@ -255,7 +255,7 @@ export default function WorkbenchPage() {
       <div className="grid gap-4 xl:grid-cols-[1.55fr_0.95fr]">
         <div className="space-y-4">
           <Panel className="flex h-[600px] flex-col overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cyber-400/15 bg-[#080405]/70 px-4 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cyber-400/15 bg-[#0a0a0c]/70 px-4 py-2.5">
               <div className="flex items-center gap-2">
                 <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-cyber-400/50">channel</span>
                 <div className="flex gap-1">
@@ -383,7 +383,7 @@ export default function WorkbenchPage() {
                 {objectives.map((item) => {
                   const done = achieved.has(item.key);
                   return (
-                    <li key={item.key} className={cn("flex items-center justify-between gap-2 border px-3 py-2", done ? "border-jade-400/30 bg-jade-400/5" : "border-line bg-[#080405]/60")}>
+                    <li key={item.key} className={cn("flex items-center justify-between gap-2 border px-3 py-2", done ? "border-jade-400/30 bg-jade-400/5" : "border-line bg-[#0a0a0c]/60")}>
                       <span className="flex items-center gap-2 text-[11px] text-mist-300">
                         <span className={cn("grid h-4 w-4 place-items-center border font-mono text-[8px]", done ? "border-jade-400/50 text-jade-400" : "border-line-strong text-mist-600")}>
                           {done ? "✓" : ""}
@@ -413,16 +413,16 @@ export default function WorkbenchPage() {
                 return (
                   <li key={`${stage.stage}-${index}`} className="relative flex gap-3 pb-4 last:pb-0">
                     {index < (manifest?.attackPath.length ?? 0) - 1 ? (
-                      <span className={cn("absolute left-[13px] top-7 h-full w-px", state === "done" ? "bg-cyber-400/60 shadow-[0_0_8px_rgba(255,43,61,0.5)]" : "bg-line-strong")} />
+                      <span className={cn("absolute left-[13px] top-7 h-full w-px", state === "done" ? "bg-cyber-400/60 shadow-[0_0_8px_rgba(176,37,54,0.5)]" : "bg-line-strong")} />
                     ) : null}
                     <span
                       className={cn(
                         "relative z-10 grid h-7 w-7 shrink-0 place-items-center border font-mono text-[9px] transition-all",
                         state === "done"
-                          ? "border-cyber-400/60 bg-cyber-500/20 text-cyber-300 shadow-[0_0_18px_-2px_rgba(255,43,61,0.8)]"
+                          ? "border-cyber-400/60 bg-cyber-500/20 text-cyber-300 shadow-[0_0_18px_-2px_rgba(176,37,54,0.38)]"
                           : state === "active"
                             ? "animate-pulse border-amber-400/50 bg-amber-400/10 text-amber-400"
-                            : "border-line-strong bg-[#080405] text-mist-600",
+                            : "border-line-strong bg-[#0a0a0c] text-mist-600",
                       )}
                     >
                       {state === "done" ? "✓" : index + 1}
@@ -452,7 +452,7 @@ export default function WorkbenchPage() {
               {HINTS.map((hint, index) => {
                 const used = hints.some((item) => item.text === hint.text);
                 return (
-                  <div key={hint.title} className={cn("border px-3 py-2", used ? "border-amber-400/30 bg-amber-400/[0.04]" : "border-line bg-[#080405]/60")}>
+                  <div key={hint.title} className={cn("border px-3 py-2", used ? "border-amber-400/30 bg-amber-400/[0.04]" : "border-line bg-[#0a0a0c]/60")}>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] text-mist-300">{used ? hint.title : `INTEL 0${index + 1}`}</span>
                       {used ? (
@@ -481,7 +481,7 @@ export default function WorkbenchPage() {
               {feed.map((item) => (
                 <div key={item.key} className="flex items-start justify-between gap-3 px-5 py-2.5 transition-colors hover:bg-cyber-500/[0.03]">
                   <div className="flex min-w-0 items-start gap-2.5">
-                    <span className="mt-1.5 h-1 w-1 shrink-0 bg-cyber-400/70 shadow-[0_0_6px_rgba(255,43,61,0.8)]" />
+                    <span className="mt-1.5 h-1 w-1 shrink-0 bg-cyber-400/70 shadow-[0_0_6px_rgba(176,37,54,0.38)]" />
                     <div className="min-w-0">
                       <p className="truncate text-[11px] text-mist-200">{item.title}</p>
                       <p className="truncate font-mono text-[9px] text-mist-600">{item.detail}</p>
@@ -509,7 +509,7 @@ export default function WorkbenchPage() {
                   ["过程分", score.processScore],
                   ["报告分", score.reportScore],
                 ].map(([label, value]) => (
-                  <div key={String(label)} className="border border-line bg-[#080405]/60 px-3 py-2">
+                  <div key={String(label)} className="border border-line bg-[#0a0a0c]/60 px-3 py-2">
                     <dt className="text-mist-600">{label}</dt>
                     <dd className="mt-0.5 text-sm text-mist-100">{String(value)}</dd>
                   </div>
@@ -525,7 +525,7 @@ export default function WorkbenchPage() {
           ) : null}
 
           {!canOperate ? (
-            <p className="border border-line bg-[#080405]/50 px-3 py-2 font-mono text-[9px] text-mist-600">
+            <p className="border border-line bg-[#0a0a0c]/50 px-3 py-2 font-mono text-[9px] text-mist-600">
               当前角色为观察/审计视角：可查看战况与评分，不可操作终端与关卡。
             </p>
           ) : null}
