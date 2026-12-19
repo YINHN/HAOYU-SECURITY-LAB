@@ -150,6 +150,9 @@ func (a *API) Router() http.Handler {
 		r.With(auth.Require(auth.PermMetricsRead)).Get("/api/v1/metrics/overview", a.handleOverview)
 		r.With(auth.Require(auth.PermUserManage)).Get("/api/v1/users", a.handleListUsers)
 		r.With(auth.Require(auth.PermUserManage)).Post("/api/v1/users", a.handleCreateUser)
+		r.With(auth.Require(auth.PermUserManage)).Patch("/api/v1/users/{id}/role", a.handleUpdateUserRole)
+		r.With(auth.Require(auth.PermUserManage)).Post("/api/v1/users/{id}/password", a.handleResetUserPassword)
+		r.With(auth.Require(auth.PermUserManage)).Patch("/api/v1/users/{id}/status", a.handleUpdateUserStatus)
 	})
 
 	return router

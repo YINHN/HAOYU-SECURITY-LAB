@@ -40,6 +40,8 @@ func userView(user *store.User) map[string]any {
 		"roleLabel":   auth.Role(user.Role).Label(),
 		"status":      user.Status,
 		"lastLoginAt": user.LastLoginAt,
+		"createdAt":   user.CreatedAt,
+		"updatedAt":   user.UpdatedAt,
 	}
 }
 
@@ -152,7 +154,21 @@ func (a *API) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.New(httpx.CodeValidation, map[string]string{"field": "displayName"}))
 		return
 	}
-	hash, err := auth.HashPassword(req.Password)
+	// 未提供初始口令时随机生成，仅在创建响应中返回一次；管理员也可显式指定口令。
+	generated := strings.TrimSpace(req.Password) == ""
+	password := req.Password
+	var err error
+	if generated {
+		password, err = auth.NewOpaqueToken(12)
+		if err != nil {
+			httpx.WriteError(w, r, httpx.Wrap(httpx.CodeInternal, err, nil))
+			return
+		}
+	} else if len(password) > 128 {
+		httpx.WriteError(w, r, httpx.New(httpx.CodeValidation, map[string]string{"field": "password"}))
+		return
+	}
+	hash, err := auth.HashPassword(password)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Wrap(httpx.CodeValidation, err, map[string]string{"field": "password"}))
 		return
@@ -177,9 +193,14 @@ func (a *API) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	principal := a.principal(r)
 	a.audit(r, &principal, "user.create", "user", user.ID.String(), "success", map[string]any{
-		"username": user.Username, "role": user.Role,
+		"username": user.Username, "role": user.Role, "generated": generated,
 	})
-	httpx.Write(w, r, http.StatusCreated, userView(user))
+	response := userView(user)
+	response["generated"] = generated
+	if generated {
+		response["password"] = password
+	}
+	httpx.Write(w, r, http.StatusCreated, response)
 }
 
 // handleChangePassword 当前登录用户修改自己的口令；改密后撤销其它刷新令牌。
@@ -217,25 +238,12 @@ func (a *API) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	httpx.Write(w, r, http.StatusOK, map[string]any{"message": "口令已更新，请重新登录"})
 }
 
-func (a *API) handleListUsers(w http.ResponseWriter, r *http.Request) {
-	users, err := a.db.ListUsers(r.Context())
-	if err != nil {
-		httpx.WriteError(w, r, err)
-		return
-	}
-	items := make([]map[string]any, 0, len(users))
-	for i := range users {
-		items = append(items, userView(&users[i]))
-	}
-	httpx.Write(w, r, http.StatusOK, map[string]any{"users": items, "total": len(items), "roleLabels": roleLabels()})
-}
-
 func (a *API) handleSceneDict(w http.ResponseWriter, r *http.Request) {
 	httpx.Write(w, r, http.StatusOK, map[string]any{
-		"domains":      authSceneDomains(),
-		"depths":       authSceneDepths(),
-		"types":        map[string]string{"REPRO": "漏洞复现", "CHAIN": "攻击链", "IR": "应急响应"},
-		"roleLabels":   roleLabels(),
+		"domains":        authSceneDomains(),
+		"depths":         authSceneDepths(),
+		"types":          map[string]string{"REPRO": "漏洞复现", "CHAIN": "攻击链", "IR": "应急响应"},
+		"roleLabels":     roleLabels(),
 		"authorizations": map[string]string{"draft": "草稿", "signed": "已签署", "expired": "已过期", "revoked": "已撤销", "destroyed": "已销毁"},
 		"exerciseStates": map[string]string{"draft": "草稿", "ready": "待开局", "active": "进行中", "closed": "已关闭", "destroyed": "已销毁"},
 	})

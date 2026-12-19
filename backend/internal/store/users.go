@@ -3,11 +3,15 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
+
+// userAdminLock 串行化管理员角色/状态变更，避免并发操作把启用管理员降为零。
+const userAdminLock int64 = 732_302
 
 const userColumns = `id, username, display_name, role, password_hash, status, created_at, updated_at, last_login_at`
 
@@ -61,6 +65,48 @@ func (db *DB) ListUsers(ctx context.Context) ([]User, error) {
 	return users, rows.Err()
 }
 
+// UserFilter 是用户列表查询条件。
+type UserFilter struct {
+	Search   string
+	Role     string
+	Page     int
+	PageSize int
+}
+
+// ListUsersPage 按搜索词、角色分页查询用户。
+func (db *DB) ListUsersPage(ctx context.Context, filter UserFilter) ([]User, int, error) {
+	search := strings.TrimSpace(filter.Search)
+	role := strings.TrimSpace(filter.Role)
+	if filter.Page < 1 {
+		filter.Page = 1
+	}
+	if filter.PageSize < 1 || filter.PageSize > 100 {
+		filter.PageSize = 20
+	}
+	const where = `WHERE ($1 = '' OR username ILIKE '%' || $1 || '%' OR display_name ILIKE '%' || $1 || '%')
+		AND ($2 = '' OR role = $2)`
+	var total int
+	if err := db.pool.QueryRow(ctx, `SELECT count(*) FROM users `+where, search, role).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := db.pool.Query(ctx, `SELECT `+userColumns+` FROM users `+where+`
+		ORDER BY created_at DESC, username LIMIT $3 OFFSET $4`,
+		search, role, filter.PageSize, (filter.Page-1)*filter.PageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	users := make([]User, 0, filter.PageSize)
+	for rows.Next() {
+		user, err := scanUser(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		users = append(users, *user)
+	}
+	return users, total, rows.Err()
+}
+
 // CountUsers 返回用户总数，用于首次启动引导管理员。
 func (db *DB) CountUsers(ctx context.Context) (int, error) {
 	var count int
@@ -93,6 +139,90 @@ func (db *DB) UsersByIDs(ctx context.Context, ids []uuid.UUID) ([]User, error) {
 func (db *DB) TouchLogin(ctx context.Context, id uuid.UUID) error {
 	_, err := db.pool.Exec(ctx, `UPDATE users SET last_login_at = now(), updated_at = now() WHERE id = $1`, id)
 	return err
+}
+
+// UpdateUserRole 修改角色；降级最后一名启用管理员会被拒绝，变更后撤销该用户刷新令牌。
+func (db *DB) UpdateUserRole(ctx context.Context, id uuid.UUID, role string) (*User, error) {
+	var updated *User
+	err := db.InTx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, userAdminLock); err != nil {
+			return err
+		}
+		current, err := scanUser(tx.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1 FOR UPDATE`, id))
+		if err != nil {
+			return err
+		}
+		if current.Role == role {
+			updated = current
+			return nil
+		}
+		if current.Role == "admin" && current.Status == "active" && role != "admin" {
+			var others int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM users
+				WHERE role = 'admin' AND status = 'active' AND id <> $1`, id).Scan(&others); err != nil {
+				return err
+			}
+			if others == 0 {
+				return ErrConflict
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE users SET role = $2, updated_at = now() WHERE id = $1`, id, role); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = now()
+			WHERE user_id = $1 AND revoked_at IS NULL`, id); err != nil {
+			return err
+		}
+		updated, err = scanUser(tx.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1`, id))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// UpdateUserStatus 启用/禁用账户；禁用最后一名启用管理员会被拒绝，禁用后撤销刷新令牌。
+func (db *DB) UpdateUserStatus(ctx context.Context, id uuid.UUID, status string) (*User, error) {
+	var updated *User
+	err := db.InTx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, userAdminLock); err != nil {
+			return err
+		}
+		current, err := scanUser(tx.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1 FOR UPDATE`, id))
+		if err != nil {
+			return err
+		}
+		if current.Status == status {
+			updated = current
+			return nil
+		}
+		if status == "disabled" && current.Role == "admin" && current.Status == "active" {
+			var others int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM users
+				WHERE role = 'admin' AND status = 'active' AND id <> $1`, id).Scan(&others); err != nil {
+				return err
+			}
+			if others == 0 {
+				return ErrConflict
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE users SET status = $2, updated_at = now() WHERE id = $1`, id, status); err != nil {
+			return err
+		}
+		if status == "disabled" {
+			if _, err := tx.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = now()
+				WHERE user_id = $1 AND revoked_at IS NULL`, id); err != nil {
+				return err
+			}
+		}
+		updated, err = scanUser(tx.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1`, id))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
 }
 
 // CreateRefreshToken 保存刷新令牌哈希。
