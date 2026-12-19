@@ -83,6 +83,7 @@ func (a *API) Router() http.Handler {
 		r.Use(a.auth.Authenticate)
 
 		r.Post("/api/v1/auth/logout", a.handleLogout)
+		r.Post("/api/v1/auth/password", a.handleChangePassword)
 		r.Get("/api/v1/auth/me", a.handleMe)
 		r.Get("/api/v1/dict/scenes", a.handleSceneDict)
 
@@ -148,6 +149,7 @@ func (a *API) Router() http.Handler {
 		// 指标与用户管理
 		r.With(auth.Require(auth.PermMetricsRead)).Get("/api/v1/metrics/overview", a.handleOverview)
 		r.With(auth.Require(auth.PermUserManage)).Get("/api/v1/users", a.handleListUsers)
+		r.With(auth.Require(auth.PermUserManage)).Post("/api/v1/users", a.handleCreateUser)
 	})
 
 	return router

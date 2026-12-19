@@ -130,6 +130,25 @@ func (db *DB) RotateRefreshToken(ctx context.Context, tokenHash string) (*User, 
 	return user, nil
 }
 
+// UpdatePassword 更新用户口令哈希。
+func (db *DB) UpdatePassword(ctx context.Context, id uuid.UUID, passwordHash string) error {
+	tag, err := db.pool.Exec(ctx, `UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1`, id, passwordHash)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// RevokeUserRefreshTokens 撤销某用户全部未撤销的刷新令牌（改密后其它会话需重新登录）。
+func (db *DB) RevokeUserRefreshTokens(ctx context.Context, userID uuid.UUID) error {
+	_, err := db.pool.Exec(ctx,
+		`UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, userID)
+	return err
+}
+
 // RevokeRefreshToken 撤销刷新令牌（登出）。
 func (db *DB) RevokeRefreshToken(ctx context.Context, tokenHash string) error {
 	tag, err := db.pool.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL`, tokenHash)

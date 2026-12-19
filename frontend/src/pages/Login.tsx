@@ -29,15 +29,18 @@ export default function LoginPage() {
   const location = useLocation();
   const mode = useApiMode();
   const [role, setRole] = useState<Role>("trainee");
-  const [username, setUsername] = useState("trainee1");
-  const [password, setPassword] = useState("Hysl@Dev2026");
+  // 真实环境不预填演示口令；只有 mock 模式才自动带出演示账号。
+  const [username, setUsername] = useState(mode === "mock" ? "trainee1" : "");
+  const [password, setPassword] = useState(mode === "mock" ? "Hysl@Dev2026" : "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   function selectRole(next: Role) {
     setRole(next);
-    setUsername(accounts[next].username);
-    setPassword(accounts[next].password);
+    if (mode === "mock") {
+      setUsername(accounts[next].username);
+      setPassword(accounts[next].password);
+    }
     setError(null);
   }
 
@@ -221,7 +224,7 @@ export default function LoginPage() {
                 autoComplete="username"
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
-                placeholder="如 trainee1"
+                placeholder="如 admin"
                 required
               />
             </Field>
