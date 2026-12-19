@@ -1,7 +1,10 @@
 package httpx
 
 import (
+	"bufio"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"runtime/debug"
 	"time"
@@ -13,6 +16,8 @@ type statusRecorder struct {
 	status int
 	bytes  int
 }
+
+var _ http.Hijacker = (*statusRecorder)(nil)
 
 func (s *statusRecorder) WriteHeader(code int) {
 	s.status = code
@@ -33,6 +38,17 @@ func (s *statusRecorder) Flush() {
 	if flusher, ok := s.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()
 	}
+}
+
+// Hijack 透传连接劫持，WebSocket 升级依赖该接口。
+// 访问日志包装层若未实现 Hijacker，gorilla/websocket 会报
+// "response does not implement http.Hijacker"。
+func (s *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	hijacker, ok := s.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, fmt.Errorf("底层 ResponseWriter 不支持连接劫持")
+	}
+	return hijacker.Hijack()
 }
 
 // Recoverer 捕获 panic，保证服务不因单个请求崩溃。

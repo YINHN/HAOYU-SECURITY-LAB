@@ -401,6 +401,9 @@ func instanceView(item *store.Instance) map[string]any {
 	if item.Status == store.InstanceRunning {
 		view["terminalPath"] = "/ws/v1/terminal/" + item.ID.String()
 	}
+	if item.Status == store.InstanceFailed && item.DestroyReason != nil {
+		view["failureReason"] = *item.DestroyReason
+	}
 	return view
 }
 

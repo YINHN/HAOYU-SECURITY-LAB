@@ -95,3 +95,28 @@ func TestDockerImageStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestDockerCreateErrorIncludesImageAndBody(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message":"No such image: hysl/target-web:9.9.9"}`))
+	}))
+	defer server.Close()
+
+	docker, err := NewDocker(server.URL, "127.0.0.1", "127.0.0.1", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = docker.Create(context.Background(), Spec{
+		Name: "hysl-test", Image: "hysl/target-web:9.9.9", InternalPort: 80,
+	})
+	if err == nil {
+		t.Fatal("创建容器应返回错误")
+	}
+	for _, want := range []string{"hysl/target-web:9.9.9", "404", "No such image"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("创建错误缺少 %q: %s", want, err)
+		}
+	}
+}

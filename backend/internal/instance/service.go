@@ -195,6 +195,12 @@ func (s *Service) provision(instanceID uuid.UUID, version *scene.Version, target
 	}
 	s.hub.Broadcast("instances", "instance.provisioning", map[string]any{"instanceId": instanceID})
 
+	// 先确认靶标镜像已导入本机运行时，避免 Docker 直接返回难以定位的 404。
+	if err := s.ensureTargetImage(ctx, version, target); err != nil {
+		s.fail(ctx, instanceID, err)
+		return
+	}
+
 	jumpboxPassword := ""
 	if target.Channel == "jumpbox" || target.Channel == "both" {
 		if pwd, err := auth.NewOpaqueToken(12); err == nil {
@@ -251,12 +257,39 @@ func (s *Service) provision(instanceID uuid.UUID, version *scene.Version, target
 	})
 }
 
+// ensureTargetImage 在创建容器前校验镜像构建产物是否已就绪。
+func (s *Service) ensureTargetImage(ctx context.Context, version *scene.Version, target scene.Target) error {
+	status, err := s.rt.ImageStatus(ctx, target.Image)
+	if err != nil {
+		return fmt.Errorf("校验靶标镜像 %s 失败（场景 %s %s，靶标 %s）: %w",
+			target.Image, version.SceneKey, version.Semver, target.Key, err)
+	}
+	if status.Present && status.State == "ready" {
+		return nil
+	}
+	if status.State == "unavailable" {
+		return fmt.Errorf("容器运行时不可用，无法校验靶标镜像 %s（场景 %s %s，靶标 %s）: %s",
+			target.Image, version.SceneKey, version.Semver, target.Key, status.Message)
+	}
+	return targetImageError(version, target, status)
+}
+
+// targetImageError 生成可直接定位的镜像未就绪错误，供实例失败原因与管理端展示。
+func targetImageError(version *scene.Version, target scene.Target, status runtime.ImageStatus) error {
+	detail := strings.TrimSpace(status.Message)
+	if detail == "" {
+		detail = "镜像未在本机运行时中导入"
+	}
+	return fmt.Errorf("靶标镜像 %s 未就绪（场景 %s %s，靶标 %s）：%s；请先执行 scenes/images/build-all.sh 构建并导入镜像，或通过离线镜像包导入",
+		target.Image, version.SceneKey, version.Semver, target.Key, detail)
+}
+
 func (s *Service) fail(ctx context.Context, instanceID uuid.UUID, err error) {
 	s.log.Error("instance provision failed", "instance", instanceID, "error", err)
-	_ = s.db.MarkFailed(ctx, instanceID, truncate(err.Error(), 200))
+	_ = s.db.MarkFailed(ctx, instanceID, truncate(err.Error(), 500))
 	if item, loadErr := s.db.InstanceByID(ctx, instanceID); loadErr == nil {
 		s.recordSystemAudit(ctx, "instance.provision_failed", "instance", instanceID.String(), map[string]any{
-			"reason": truncate(err.Error(), 200), "snapshot": SnapshotInstance(item),
+			"reason": truncate(err.Error(), 500), "snapshot": SnapshotInstance(item),
 		})
 	}
 	s.hub.Broadcast("instances", "instance.failed", map[string]any{"instanceId": instanceID, "reason": truncate(err.Error(), 120)})

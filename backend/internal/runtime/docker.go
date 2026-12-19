@@ -150,7 +150,12 @@ func (d *Docker) Create(ctx context.Context, spec Spec) (*Handle, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("创建容器失败: HTTP %d", resp.StatusCode)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		message := strings.TrimSpace(string(body))
+		if message == "" {
+			message = resp.Status
+		}
+		return nil, fmt.Errorf("创建容器失败（镜像 %s）: HTTP %d: %s", spec.Image, resp.StatusCode, message)
 	}
 	return &Handle{ID: created.ID}, nil
 }
