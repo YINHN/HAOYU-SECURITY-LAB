@@ -1,12 +1,15 @@
 package runtime
 
 import (
+	"archive/tar"
 	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -118,5 +121,80 @@ func TestDockerCreateErrorIncludesImageAndBody(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("创建错误缺少 %q: %s", want, err)
 		}
+	}
+}
+
+func TestDockerBuildImageStreamsContextAndLogs(t *testing.T) {
+	contextDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(contextDir, "Dockerfile"), []byte("FROM scratch\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(contextDir, "app.txt"), []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	var image string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/build" {
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+		image = r.URL.Query().Get("t")
+		reader := tar.NewReader(r.Body)
+		for {
+			header, err := reader.Next()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				t.Fatalf("读取构建上下文失败: %v", err)
+			}
+			found[header.Name] = true
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"stream":"Step 1/2 : FROM scratch\n"}` + "\n" + `{"stream":"Successfully built abc123\n"}` + "\n"))
+	}))
+	defer server.Close()
+
+	docker, err := NewDocker(server.URL, "127.0.0.1", "127.0.0.1", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logs []string
+	if err := docker.BuildImage(context.Background(), "hysl/target-a:1.0.0", contextDir, func(line string) {
+		logs = append(logs, line)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if image != "hysl/target-a:1.0.0" {
+		t.Fatalf("构建镜像参数 = %q", image)
+	}
+	if !found["Dockerfile"] || !found["app.txt"] {
+		t.Fatalf("构建上下文缺少文件: %v", found)
+	}
+	if len(logs) < 2 || !strings.Contains(strings.Join(logs, "\n"), "Successfully built") {
+		t.Fatalf("构建日志未透出: %v", logs)
+	}
+}
+
+func TestDockerLoadImageParsesLoadedRefs(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/images/load" {
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"stream":"Loaded image: hysl/target-a:1.0.0\n"}` + "\n" + `{"stream":"Loaded image: hysl/target-b:1.0.0\n"}` + "\n"))
+	}))
+	defer server.Close()
+
+	docker, err := NewDocker(server.URL, "127.0.0.1", "127.0.0.1", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs, err := docker.LoadImage(context.Background(), strings.NewReader("tar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(refs) != 2 || refs[0] != "hysl/target-a:1.0.0" || refs[1] != "hysl/target-b:1.0.0" {
+		t.Fatalf("导入镜像解析异常: %v", refs)
 	}
 }

@@ -98,6 +98,20 @@ func TestValidateRejectsRelativeStoragePath(t *testing.T) {
 	}
 }
 
+func TestDefaultTargetImageSourceIsAbsolute(t *testing.T) {
+	cfg := Default()
+	if !filepath.IsAbs(cfg.TargetImage.SourceDir) {
+		t.Fatalf("默认镜像源码目录必须是绝对路径，实际 %q", cfg.TargetImage.SourceDir)
+	}
+	cfg.TargetImage.SourceDir = ""
+	if err := cfg.ResolvePaths(); err != nil {
+		t.Fatal(err)
+	}
+	if !filepath.IsAbs(cfg.TargetImage.SourceDir) {
+		t.Fatalf("空源码目录应回退为绝对路径，实际 %q", cfg.TargetImage.SourceDir)
+	}
+}
+
 func TestLoadResolvesRelativePaths(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "config.yaml")

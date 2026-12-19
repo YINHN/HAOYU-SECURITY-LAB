@@ -37,6 +37,12 @@ storage:
 recording:
   retention: 720h
 
+target_image:
+  source_dir: "/opt/hysl/src"
+  build_timeout: 30m
+  max_import_bytes: 4294967296
+  log_tail_lines: 200
+
 auth:
   issuer: hysl
   jwt_secret: ""          # 必须由 HYSL_AUTH_JWT_SECRET 注入，≥32 字节

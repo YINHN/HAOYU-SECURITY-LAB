@@ -29,6 +29,12 @@ storage:
 recording:
   retention: 720h
 
+target_image:
+  source_dir: "."
+  build_timeout: 30m
+  max_import_bytes: 4294967296
+  log_tail_lines: 200
+
 auth:
   issuer: hysl
   jwt_secret: "dev-only-change-me-0123456789abcdef"

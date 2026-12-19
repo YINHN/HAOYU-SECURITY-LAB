@@ -262,6 +262,7 @@ ensure_secrets() {
     ensure_role_secret "${env_file}" "OBSERVER" "observer1"
     ensure_env_default "${env_file}" "HYSL_STORAGE_RECORDING_DIR" "${HYSL_DATA}/recordings"
     ensure_env_default "${env_file}" "HYSL_RECORDING_RETENTION" "720h"
+    ensure_env_default "${env_file}" "HYSL_TARGET_IMAGE_SOURCE_DIR" "${HYSL_SRC_DIR}"
   else
     step "生成运行密钥与配置"
     local backup_suffix
@@ -312,6 +313,7 @@ HYSL_STORAGE_PACKAGE_DIR=${HYSL_DATA}/packages
 HYSL_STORAGE_REPORT_DIR=${HYSL_DATA}/reports
 HYSL_STORAGE_RECORDING_DIR=${HYSL_DATA}/recordings
 HYSL_RECORDING_RETENTION=720h
+HYSL_TARGET_IMAGE_SOURCE_DIR=${HYSL_SRC_DIR}
 HYSL_RUNTIME_DRIVER=docker
 HYSL_RUNTIME_DOCKER_HOST=unix:///var/run/docker.sock
 HYSL_RUNTIME_NETWORK=${HYSL_NETWORK}

@@ -73,4 +73,8 @@ type Runtime interface {
 	Exec(ctx context.Context, id string, opts ExecOptions) (Session, error)
 	// ImageStatus 查询镜像是否已在本机就绪（构建产物状态）。
 	ImageStatus(ctx context.Context, image string) (ImageStatus, error)
+	// BuildImage 使用本地构建上下文构建镜像，日志通过 logf 逐行回调。
+	BuildImage(ctx context.Context, image, contextDir string, logf func(string)) error
+	// LoadImage 流式导入 docker save 产物（tar 或 tar.gz），返回载入的镜像引用。
+	LoadImage(ctx context.Context, body io.Reader) ([]string, error)
 }

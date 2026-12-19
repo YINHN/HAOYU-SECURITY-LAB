@@ -21,12 +21,12 @@ const (
 	CodeRateLimited      Code = "HYSL-VAL-1005" // 触发限流
 	CodeUnsupportedMedia Code = "HYSL-VAL-1006" // 不支持的媒体类型
 
-	CodeAuthRequired       Code = "HYSL-AUTH-2001" // 未认证
-	CodeAuthInvalid        Code = "HYSL-AUTH-2002" // 凭证无效
-	CodeAuthExpired        Code = "HYSL-AUTH-2003" // 凭证过期
-	CodeAuthForbidden      Code = "HYSL-AUTH-2004" // 无权限
-	CodeAuthUserDisabled   Code = "HYSL-AUTH-2005" // 账号已停用
-	CodeAuthTicketInvalid  Code = "HYSL-AUTH-2006" // 终端/实时票据无效或已使用
+	CodeAuthRequired      Code = "HYSL-AUTH-2001" // 未认证
+	CodeAuthInvalid       Code = "HYSL-AUTH-2002" // 凭证无效
+	CodeAuthExpired       Code = "HYSL-AUTH-2003" // 凭证过期
+	CodeAuthForbidden     Code = "HYSL-AUTH-2004" // 无权限
+	CodeAuthUserDisabled  Code = "HYSL-AUTH-2005" // 账号已停用
+	CodeAuthTicketInvalid Code = "HYSL-AUTH-2006" // 终端/实时票据无效或已使用
 
 	CodeAuthzMissing    Code = "HYSL-AUTHZ-3001" // 缺少已签署授权书
 	CodeAuthzExpired    Code = "HYSL-AUTHZ-3002" // 授权已过期，不可续期
@@ -38,15 +38,19 @@ const (
 	CodeSceneState         Code = "HYSL-SCENE-4003" // 场景/版本状态不允许该操作
 	CodeScenePackageBroken Code = "HYSL-SCENE-4004" // 场景包校验和不匹配或已损坏
 
-	CodeInstanceState    Code = "HYSL-INST-5001" // 实例状态不允许该操作
-	CodeInstanceQuota    Code = "HYSL-INST-5002" // 实例配额超限
-	CodeRuntimeUnavail   Code = "HYSL-INST-5003" // 容器运行时不可用
-	CodeProvisionFailed  Code = "HYSL-INST-5004" // 实例编排失败
+	CodeInstanceState   Code = "HYSL-INST-5001" // 实例状态不允许该操作
+	CodeInstanceQuota   Code = "HYSL-INST-5002" // 实例配额超限
+	CodeRuntimeUnavail  Code = "HYSL-INST-5003" // 容器运行时不可用
+	CodeProvisionFailed Code = "HYSL-INST-5004" // 实例编排失败
 
 	CodeExerciseState Code = "HYSL-EXER-6001" // 演练状态不允许该操作
 	CodeExerciseGate  Code = "HYSL-EXER-6002" // 开局前置条件未满足
 
 	CodeScoringLocked Code = "HYSL-SCORE-7001" // 评分已封存
+
+	CodeImageInvalid Code = "HYSL-IMG-8001" // 镜像参数或构建上下文不合法
+	CodeImageBusy    Code = "HYSL-IMG-8002" // 镜像正在构建中
+	CodeImageFailed  Code = "HYSL-IMG-8003" // 镜像构建或导入失败
 
 	CodeInternal Code = "HYSL-SYS-9001" // 内部错误
 	CodeUnready  Code = "HYSL-SYS-9002" // 依赖未就绪
@@ -86,6 +90,9 @@ var catalog = map[Code]spec{
 	CodeExerciseState:      {http.StatusConflict, "演练当前状态不允许该操作"},
 	CodeExerciseGate:       {http.StatusForbidden, "开局前置条件未满足"},
 	CodeScoringLocked:      {http.StatusConflict, "评分已封存，不可修改"},
+	CodeImageInvalid:       {http.StatusBadRequest, "镜像参数或构建上下文不合法"},
+	CodeImageBusy:          {http.StatusConflict, "镜像正在构建中"},
+	CodeImageFailed:        {http.StatusBadGateway, "镜像构建或导入失败"},
 	CodeInternal:           {http.StatusInternalServerError, "内部错误"},
 	CodeUnready:            {http.StatusServiceUnavailable, "依赖未就绪"},
 }

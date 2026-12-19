@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"io"
 	"time"
 )
 
@@ -42,4 +43,14 @@ func (Disabled) ImageStatus(_ context.Context, image string) (ImageStatus, error
 		Ref: image, State: "unavailable", Present: false,
 		Message: ErrDisabled.Error(), CheckedAt: time.Now().UTC(),
 	}, nil
+}
+
+// BuildImage 返回不可用错误。
+func (Disabled) BuildImage(context.Context, string, string, func(string)) error {
+	return ErrDisabled
+}
+
+// LoadImage 返回不可用错误。
+func (Disabled) LoadImage(context.Context, io.Reader) ([]string, error) {
+	return nil, ErrDisabled
 }

@@ -65,6 +65,7 @@ main() {
   ensure_data_dirs
   ensure_env_default "${HYSL_ETC}/hysl.env" "HYSL_STORAGE_RECORDING_DIR" "${HYSL_DATA}/recordings"
   ensure_env_default "${HYSL_ETC}/hysl.env" "HYSL_RECORDING_RETENTION" "720h"
+  ensure_env_default "${HYSL_ETC}/hysl.env" "HYSL_TARGET_IMAGE_SOURCE_DIR" "${HYSL_SRC_DIR}"
   log "数据目录：${HYSL_DATA}（含 recordings）"
 
   PREV_DIR="$(readlink -f "${HYSL_CURRENT}")"

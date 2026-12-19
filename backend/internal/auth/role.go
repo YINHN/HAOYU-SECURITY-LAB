@@ -74,6 +74,7 @@ const (
 	PermRecordingRead  Permission = "recording:read"
 	PermAuditRead      Permission = "audit:read"
 	PermUserManage     Permission = "user:manage"
+	PermImageManage    Permission = "image:manage"
 	PermMetricsRead    Permission = "metrics:read"
 	PermStudioUse      Permission = "studio:use"
 )
@@ -138,6 +139,7 @@ var rolePermissions = map[Role]map[Permission]struct{}{
 		PermRecordingRead:  {},
 		PermAuditRead:      {},
 		PermUserManage:     {},
+		PermImageManage:    {},
 		PermMetricsRead:    {},
 		PermStudioUse:      {},
 	},

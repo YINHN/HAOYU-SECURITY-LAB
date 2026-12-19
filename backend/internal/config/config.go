@@ -44,17 +44,18 @@ func (d Duration) String() string { return time.Duration(d).String() }
 
 // Config 是平台完整配置。
 type Config struct {
-	Env       string          `yaml:"env" env:"HYSL_ENV"`
-	HTTP      HTTPConfig      `yaml:"http"`
-	Log       LogConfig       `yaml:"log"`
-	Postgres  PostgresConfig  `yaml:"postgres"`
-	Redis     RedisConfig     `yaml:"redis"`
-	Storage   StorageConfig   `yaml:"storage"`
-	Auth      AuthConfig      `yaml:"auth"`
-	Runtime   RuntimeConfig   `yaml:"runtime"`
-	Scoring   ScoringConfig   `yaml:"scoring"`
-	Recording RecordingConfig `yaml:"recording"`
-	Bootstrap BootstrapConfig `yaml:"bootstrap"`
+	Env         string            `yaml:"env" env:"HYSL_ENV"`
+	HTTP        HTTPConfig        `yaml:"http"`
+	Log         LogConfig         `yaml:"log"`
+	Postgres    PostgresConfig    `yaml:"postgres"`
+	Redis       RedisConfig       `yaml:"redis"`
+	Storage     StorageConfig     `yaml:"storage"`
+	Auth        AuthConfig        `yaml:"auth"`
+	Runtime     RuntimeConfig     `yaml:"runtime"`
+	Scoring     ScoringConfig     `yaml:"scoring"`
+	Recording   RecordingConfig   `yaml:"recording"`
+	TargetImage TargetImageConfig `yaml:"target_image"`
+	Bootstrap   BootstrapConfig   `yaml:"bootstrap"`
 }
 
 // HTTPConfig 是 HTTP 服务配置。
@@ -104,6 +105,16 @@ type StorageConfig struct {
 // 录制原始字节按实例落盘，留存周期从实例归档（销毁）时间起算。
 type RecordingConfig struct {
 	Retention Duration `yaml:"retention" env:"HYSL_RECORDING_RETENTION"`
+}
+
+// TargetImageConfig 是靶标镜像管理配置。
+// SourceDir 指向部署源码目录（含 scenes/images/images.txt 与各场景构建上下文），
+// 管理端构建任务只允许在该目录内解析上下文。
+type TargetImageConfig struct {
+	SourceDir      string   `yaml:"source_dir" env:"HYSL_TARGET_IMAGE_SOURCE_DIR"`
+	BuildTimeout   Duration `yaml:"build_timeout" env:"HYSL_TARGET_IMAGE_BUILD_TIMEOUT"`
+	MaxImportBytes int64    `yaml:"max_import_bytes" env:"HYSL_TARGET_IMAGE_MAX_IMPORT_BYTES"`
+	LogTailLines   int      `yaml:"log_tail_lines" env:"HYSL_TARGET_IMAGE_LOG_TAIL_LINES"`
 }
 
 // AuthConfig 是鉴权配置。
@@ -216,6 +227,12 @@ func Default() *Config {
 			DepthCoefficients:   map[string]float64{"L1": 1.0, "L2": 1.2, "L3": 1.5, "L4": 2.0},
 		},
 		Recording: RecordingConfig{Retention: Duration(720 * time.Hour)},
+		TargetImage: TargetImageConfig{
+			SourceDir:      "/opt/hysl/src",
+			BuildTimeout:   Duration(30 * time.Minute),
+			MaxImportBytes: 4 << 30,
+			LogTailLines:   200,
+		},
 		Bootstrap: BootstrapConfig{
 			AdminUsername:     "admin",
 			CommanderUsername: "commander1",
@@ -262,6 +279,16 @@ func (c *Config) ResolvePaths() error {
 		return fmt.Errorf("解析 storage.root 失败: %w", err)
 	}
 	c.Storage.Root = filepath.Clean(root)
+
+	sourceDir := strings.TrimSpace(c.TargetImage.SourceDir)
+	if sourceDir == "" {
+		sourceDir = "/opt/hysl/src"
+	}
+	sourceAbs, err := filepath.Abs(sourceDir)
+	if err != nil {
+		return fmt.Errorf("解析 target_image.source_dir 失败: %w", err)
+	}
+	c.TargetImage.SourceDir = filepath.Clean(sourceAbs)
 
 	dirs := []struct {
 		name  string
@@ -391,6 +418,18 @@ func (c *Config) Validate() error {
 	}
 	if c.Recording.Retention.Std() <= 0 {
 		return fmt.Errorf("recording.retention 必须大于 0")
+	}
+	if c.TargetImage.SourceDir == "" || !filepath.IsAbs(c.TargetImage.SourceDir) {
+		return fmt.Errorf("target_image.source_dir 必须是绝对路径（当前 %q），默认 /opt/hysl/src", c.TargetImage.SourceDir)
+	}
+	if c.TargetImage.BuildTimeout.Std() <= 0 {
+		return fmt.Errorf("target_image.build_timeout 必须大于 0")
+	}
+	if c.TargetImage.MaxImportBytes <= 0 {
+		return fmt.Errorf("target_image.max_import_bytes 必须大于 0")
+	}
+	if c.TargetImage.LogTailLines < 10 || c.TargetImage.LogTailLines > 2000 {
+		return fmt.Errorf("target_image.log_tail_lines 必须在 10–2000 之间")
 	}
 	if c.Runtime.Driver != "docker" && c.Runtime.Driver != "disabled" {
 		return fmt.Errorf("runtime.driver 仅支持 docker / disabled，当前 %q", c.Runtime.Driver)

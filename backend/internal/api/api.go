@@ -16,37 +16,40 @@ import (
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/runtime"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/scene"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/store"
+	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/targetimage"
 )
 
 // Deps 是接口层依赖集合。
 type Deps struct {
-	Config    *config.Config
-	Logger    *slog.Logger
-	DB        *store.DB
-	Auth      *auth.Service
-	Registry  *scene.Registry
-	Publisher *scene.Publisher
-	Instances *instance.Service
-	Hub       *realtime.Hub
-	Tickets   *realtime.Tickets
-	Runtime   runtime.Runtime
-	Version   string
+	Config       *config.Config
+	Logger       *slog.Logger
+	DB           *store.DB
+	Auth         *auth.Service
+	Registry     *scene.Registry
+	Publisher    *scene.Publisher
+	Instances    *instance.Service
+	TargetImages *targetimage.Service
+	Hub          *realtime.Hub
+	Tickets      *realtime.Tickets
+	Runtime      runtime.Runtime
+	Version      string
 }
 
 // API 聚合所有处理器。
 type API struct {
-	cfg       *config.Config
-	log       *slog.Logger
-	db        *store.DB
-	auth      *auth.Service
-	registry  *scene.Registry
-	publisher *scene.Publisher
-	instances *instance.Service
-	hub       *realtime.Hub
-	tickets   *realtime.Tickets
-	rt        runtime.Runtime
-	version   string
-	startedAt time.Time
+	cfg          *config.Config
+	log          *slog.Logger
+	db           *store.DB
+	auth         *auth.Service
+	registry     *scene.Registry
+	publisher    *scene.Publisher
+	instances    *instance.Service
+	targetImages *targetimage.Service
+	hub          *realtime.Hub
+	tickets      *realtime.Tickets
+	rt           runtime.Runtime
+	version      string
+	startedAt    time.Time
 }
 
 // New 构造接口层。
@@ -54,7 +57,8 @@ func New(deps Deps) *API {
 	return &API{
 		cfg: deps.Config, log: deps.Logger, db: deps.DB, auth: deps.Auth,
 		registry: deps.Registry, publisher: deps.Publisher, instances: deps.Instances,
-		hub: deps.Hub, tickets: deps.Tickets, rt: deps.Runtime, version: deps.Version,
+		targetImages: deps.TargetImages,
+		hub:          deps.Hub, tickets: deps.Tickets, rt: deps.Runtime, version: deps.Version,
 		startedAt: time.Now(),
 	}
 }
@@ -149,6 +153,12 @@ func (a *API) Router() http.Handler {
 		// 报告归档检索与批量导出（负责人/审计员/管理员）
 		r.With(auth.Require(auth.PermReportArchive)).Get("/api/v1/reports/archives", a.handleListReportArchives)
 		r.With(auth.Require(auth.PermReportArchive)).Post("/api/v1/reports/archives/export", a.handleExportReportArchives)
+
+		// 靶标镜像管理（仅管理员）
+		r.With(auth.Require(auth.PermImageManage)).Get("/api/v1/target-images", a.handleListTargetImages)
+		r.With(auth.Require(auth.PermImageManage)).Post("/api/v1/target-images/build", a.handleBuildTargetImages)
+		r.With(auth.Require(auth.PermImageManage)).Post("/api/v1/target-images/import", a.handleImportTargetImages)
+		r.With(auth.Require(auth.PermImageManage)).Get("/api/v1/target-images/jobs/{id}", a.handleTargetImageJob)
 
 		// 实时事件票据
 		r.With(auth.Require(auth.PermMetricsRead)).Post("/api/v1/realtime/ticket", a.handleRealtimeTicket)

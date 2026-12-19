@@ -22,6 +22,7 @@ import (
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/runtime"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/scene"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/store"
+	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/targetimage"
 )
 
 // App 是平台运行实例。
@@ -125,9 +126,26 @@ func New(ctx context.Context, cfg *config.Config, version string) (*App, error) 
 		cfg.Storage.ReportDir, cfg.Storage.RecordingDir, cfg.Recording.Retention.Std(), logger)
 	instances.StartSweeper(runCtx)
 
+	targetImages := targetimage.New(rt, targetimage.Options{
+		SourceDir:    cfg.TargetImage.SourceDir,
+		BuildTimeout: cfg.TargetImage.BuildTimeout.Std(),
+		LogTailLines: cfg.TargetImage.LogTailLines,
+		Logger:       logger,
+		Audit: func(ctx context.Context, action, resourceID, result string, detail map[string]any) {
+			if _, err := db.AppendAudit(ctx, store.AuditInput{
+				ActorName: "system", ActorRole: "system", Action: action,
+				ResourceType: "target_image", ResourceID: resourceID, Result: result, Detail: detail,
+			}); err != nil {
+				logger.Error("audit write failed", "action", action, "error", err)
+			}
+		},
+	})
+	targetImages.Start(runCtx)
+
 	handler := api.New(api.Deps{
 		Config: cfg, Logger: logger, DB: db, Auth: authService, Registry: registry,
-		Publisher: publisher, Instances: instances, Hub: hub, Tickets: tickets,
+		Publisher: publisher, Instances: instances, TargetImages: targetImages,
+		Hub: hub, Tickets: tickets,
 		Runtime: rt, Version: version,
 	}).Router()
 

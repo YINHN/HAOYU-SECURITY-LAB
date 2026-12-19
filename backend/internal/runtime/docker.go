@@ -1,15 +1,20 @@
 package runtime
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -374,6 +379,222 @@ func (d *Docker) request(ctx context.Context, method, path string, payload any, 
 		}
 	}
 	return resp, nil
+}
+
+// BuildImage 通过 Docker Engine /build 接口构建镜像。
+// 上下文目录会被打包为 tar 流式发送，避免在宿主机依赖 docker CLI。
+func (d *Docker) BuildImage(ctx context.Context, image, contextDir string, logf func(string)) error {
+	if strings.TrimSpace(image) == "" {
+		return fmt.Errorf("镜像名为空")
+	}
+	if strings.TrimSpace(contextDir) == "" {
+		return fmt.Errorf("构建上下文为空")
+	}
+	if info, err := os.Stat(filepath.Join(contextDir, "Dockerfile")); err != nil || info.IsDir() {
+		return fmt.Errorf("构建上下文缺少 Dockerfile: %s", contextDir)
+	}
+	body, err := tarDirectory(ctx, contextDir)
+	if err != nil {
+		return fmt.Errorf("打包构建上下文失败: %w", err)
+	}
+	defer func() { _ = body.Close() }()
+
+	query := url.Values{}
+	query.Set("t", image)
+	query.Set("dockerfile", "Dockerfile")
+	query.Set("rm", "1")
+	query.Set("forcerm", "1")
+	query.Set("pull", "0")
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.base+"/build?"+query.Encode(), body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-tar")
+	resp, err := d.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode >= 300 {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return fmt.Errorf("构建镜像 %s 失败: HTTP %d: %s", image, resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+
+	var failure string
+	decoder := json.NewDecoder(resp.Body)
+	for {
+		var event struct {
+			Stream      string `json:"stream"`
+			Error       string `json:"error"`
+			ErrorDetail *struct {
+				Message string `json:"message"`
+			} `json:"errorDetail"`
+		}
+		if err := decoder.Decode(&event); err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return fmt.Errorf("解析镜像构建输出失败: %w", err)
+		}
+		emitImageLog(logf, event.Stream)
+		if event.Error != "" {
+			failure = event.Error
+		} else if event.ErrorDetail != nil && event.ErrorDetail.Message != "" {
+			failure = event.ErrorDetail.Message
+		}
+	}
+	if failure != "" {
+		return fmt.Errorf("构建镜像 %s 失败: %s", image, failure)
+	}
+	return nil
+}
+
+// LoadImage 通过 Docker Engine /images/load 流式导入镜像 tar（支持 gzip）。
+func (d *Docker) LoadImage(ctx context.Context, body io.Reader) ([]string, error) {
+	if body == nil {
+		return nil, fmt.Errorf("镜像文件为空")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.base+"/images/load", body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-tar")
+	resp, err := d.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode >= 300 {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return nil, fmt.Errorf("导入镜像失败: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+
+	var failure string
+	refs := make([]string, 0, 4)
+	seen := map[string]struct{}{}
+	decoder := json.NewDecoder(resp.Body)
+	for {
+		var event struct {
+			Stream      string `json:"stream"`
+			Error       string `json:"error"`
+			ErrorDetail *struct {
+				Message string `json:"message"`
+			} `json:"errorDetail"`
+		}
+		if err := decoder.Decode(&event); err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, fmt.Errorf("解析镜像导入输出失败: %w", err)
+		}
+		if event.Error != "" {
+			failure = event.Error
+		} else if event.ErrorDetail != nil && event.ErrorDetail.Message != "" {
+			failure = event.ErrorDetail.Message
+		}
+		for _, line := range strings.Split(event.Stream, "\n") {
+			line = strings.TrimSpace(line)
+			ref := ""
+			switch {
+			case strings.HasPrefix(line, "Loaded image: "):
+				ref = strings.TrimSpace(strings.TrimPrefix(line, "Loaded image: "))
+			case strings.HasPrefix(line, "Loaded image ID: "):
+				ref = strings.TrimSpace(strings.TrimPrefix(line, "Loaded image ID: "))
+			}
+			if ref == "" {
+				continue
+			}
+			if _, ok := seen[ref]; ok {
+				continue
+			}
+			seen[ref] = struct{}{}
+			refs = append(refs, ref)
+		}
+	}
+	if failure != "" {
+		return nil, fmt.Errorf("导入镜像失败: %s", failure)
+	}
+	return refs, nil
+}
+
+// tarDirectory 将目录打包为 tar 流，供 Docker /build 使用。
+func tarDirectory(ctx context.Context, root string) (io.ReadCloser, error) {
+	reader, writer := io.Pipe()
+	go func() {
+		archive := tar.NewWriter(writer)
+		walkErr := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return ctxErr
+			}
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			if rel == "." {
+				return nil
+			}
+			info, err := entry.Info()
+			if err != nil {
+				return err
+			}
+			link := ""
+			if info.Mode()&os.ModeSymlink != 0 {
+				link, err = os.Readlink(path)
+				if err != nil {
+					return err
+				}
+			}
+			header, err := tar.FileInfoHeader(info, link)
+			if err != nil {
+				return err
+			}
+			header.Name = filepath.ToSlash(rel)
+			if entry.IsDir() {
+				header.Name += "/"
+			}
+			if err := archive.WriteHeader(header); err != nil {
+				return err
+			}
+			if !entry.Type().IsRegular() {
+				return nil
+			}
+			file, err := os.Open(path)
+			if err != nil {
+				return err
+			}
+			_, copyErr := io.Copy(archive, file)
+			closeErr := file.Close()
+			if copyErr != nil {
+				return copyErr
+			}
+			return closeErr
+		})
+		if walkErr != nil {
+			_ = writer.CloseWithError(walkErr)
+			return
+		}
+		if err := archive.Close(); err != nil {
+			_ = writer.CloseWithError(err)
+			return
+		}
+		_ = writer.Close()
+	}()
+	return reader, nil
+}
+
+func emitImageLog(logf func(string), chunk string) {
+	if logf == nil || chunk == "" {
+		return
+	}
+	for _, line := range strings.Split(strings.TrimRight(chunk, "\n"), "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" {
+			logf(line)
+		}
+	}
 }
 
 // dockerSession 是 hijack 后的双向流。

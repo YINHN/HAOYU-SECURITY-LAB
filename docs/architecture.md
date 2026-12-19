@@ -95,6 +95,7 @@ HAOYU-SECURITY-LAB/
 │       ├── runtime/               # 容器运行时抽象 + Docker 实现 + 禁用实现
 │       ├── scene/                 # 场景清单、打包、注册表、发布器
 │       ├── scoring/               # 评分公式与单元测试
+│       ├── targetimage/           # 靶标镜像目录、串行构建队列与导入
 │       └── store/                 # pgx 连接池、内嵌迁移、各领域仓储
 ├── frontend/                      # React + TS + Vite + Tailwind
 │   └── src/{components,lib,pages}
@@ -216,6 +217,10 @@ HAOYU-SECURITY-LAB/
 | GET | `/api/v1/instances/{id}/replay` | `recording:read` | 实例级合并回放（时间窗 + 通道） |
 | POST | `/api/v1/scenes/packages/validate` | `scene:publish` | 只校验场景包，不落盘不入库 |
 | GET | `/api/v1/scenes/versions/{id}/images` | `scene:read` | 靶标镜像构建产物就绪状态 |
+| GET | `/api/v1/target-images` | `image:manage` | 按场景列出镜像、固定标签、就绪状态、大小与镜像 ID |
+| POST | `/api/v1/target-images/build` | `image:manage` | 构建缺失镜像（串行队列，重复请求 409） |
+| POST | `/api/v1/target-images/import` | `image:manage` | 流式导入镜像 tar/tar.gz（大小受限） |
+| GET | `/api/v1/target-images/jobs/{id}` | `image:manage` | 构建任务进度与尾部日志 |
 | POST | `/api/v1/instances/{id}/report/review` | `report:review` | 复核报告给分 |
 | POST | `/api/v1/instances/{id}/violations` | `exercise:manage` | 记录禁止行为违规并重算扣分 |
 | GET | `/api/v1/instances/{id}/violations` | 本人 / `instance:manage:all` | 违规记录列表 |
@@ -248,7 +253,7 @@ HAOYU-SECURITY-LAB/
 | `report:archive:read` / `recording:read` | | ✓ | ✓ | ✓ | |
 | `audit:read` | | | ✓ | ✓ | |
 | `metrics:read` | | ✓ | ✓ | ✓ | ✓ |
-| `user:manage` / `studio:use` | | | | ✓ | |
+| `user:manage` / `studio:use` / `image:manage` | | | | ✓ | |
 
 > 审计日志**没有任何写权限**：写入只发生在服务端内部，管理员同样只读。管理员不具备授权签署与演练指挥权限，保证「办赛/执裁/平台运维」职责分离。
 
@@ -357,7 +362,7 @@ make web-dev                    # http://127.0.0.1:5173（代理 /api、/ws）
 
 ## 11. V1.1 会话录制、归档检索与小缺口补齐
 
-> 本节对应迁移 `0006_session_recordings.sql`。接口沿用统一信封与角色权限矩阵，新增权限点 `recording:read`、`report:archive:read`，仅授予演练负责人、审计员与管理员。
+> 本节对应迁移 `0006_session_recordings.sql`。接口沿用统一信封与角色权限矩阵，新增权限点 `recording:read`、`report:archive:read`、`image:manage`；前两者授予演练负责人、审计员与管理员，`image:manage` 仅授予管理员。
 
 ### 11.1 会话录制与回放
 
@@ -390,7 +395,21 @@ make web-dev                    # http://127.0.0.1:5173（代理 /api、/ws）
 
 ### 11.3 其他后端缺口
 
-- **靶标镜像构建状态**：`GET /api/v1/scenes/versions/{id}/images` 逐个靶标查询本机运行时镜像（`GET /images/{name}/json`），返回 `ready / missing / unavailable / error` 与镜像 ID、大小；构建仍由离线脚本 `scenes/images/build-all.sh` 完成，接口反映构建产物的就绪状态。
+- **靶标镜像构建状态**：`GET /api/v1/scenes/versions/{id}/images` 逐个靶标查询本机运行时镜像（`GET /images/{name}/json`），返回 `ready / missing / unavailable / error` 与镜像 ID、大小；`GET /api/v1/target-images` 进一步按场景汇总全部镜像，供管理端直接部署。
 - **实例详情参与人**：`GET /api/v1/instances/{id}` 增加 `participants[]`，合并 owner、过程记录、关卡提交、提示使用与报告归属人，返回角色、首次/最近活动时间、过程事件数、提交/正确数、提示次数与报告归档编号。
 - **场景包只校验**：`POST /api/v1/scenes/packages/validate` 流式接收 multipart `package`，在系统临时目录完成校验后立即删除，响应 `stored:false` 与 manifest 摘要，不写包目录、不建场景版本。
 - **生命周期审计快照**：演练创建/激活/关闭/销毁、实例创建/停止/启动/销毁、编排失败与清扫器强制回收，均写完整 `before/after` 快照（演练含授权书关键字段；实例排除跳板机口令），系统动作以 `system` 主体写入。
+
+### 11.4 靶标镜像管理（管理端部署）
+
+**权限**：四个接口均要求 `image:manage`，仅管理员；列表与任务查询为只读，构建入队、构建完成、导入与拒绝请求均写审计。
+
+**镜像目录**：`target_image.source_dir`（默认 `/opt/hysl/src`，部署脚本写入 `HYSL_TARGET_IMAGE_SOURCE_DIR`）下的 `scenes/images/images.txt` 是镜像名、固定标签与构建上下文的唯一来源。读取时校验每行格式、上下文相对路径不得越界；`scenes/images` 或清单不存在时返回 `HYSL-IMG-8001` 并带出实际路径。构建前再校验对应上下文目录与 `Dockerfile`，缺失时明确报错。
+
+**列表 `GET /api/v1/target-images`**：返回扁平 `images[]`（`id` 即镜像引用）、`total` 与 `summary`（`ready/missing/building/failed`），支持 `sceneKey`、`status` 查询过滤。每项含 `sceneKey/sceneName/sceneVersion/targetKey/targetName`、`image/name/tag/reference`、`status`、`sizeBytes`、`imageId`、`updatedAt`、`buildable` 与 `message`。目录合并 `images.txt` 与各场景 `scene.yaml`：仅场景声明、没有构建上下文的镜像也会展示，但 `buildable=false`。
+
+**构建 `POST /api/v1/target-images/build`**：请求体 `{ "sceneKeys": ["web-sqli"], "imageIds": ["hysl/target-shop-sqli:1.0.0"] }`（同时兼容 `sceneKey`/`image`/`images`），两者均可省略（省略即全部缺失镜像）。只入队当前未就绪的镜像；全部就绪返回 `200` 与一个 `succeeded` 空任务（`skipped:true`，`imageIds:[]`）；相同镜像已有排队/执行中的任务返回 `409 HYSL-IMG-8002` 并带出任务。单 worker 串行执行，镜像上下文打包为 tar 经 Docker Engine `/build` 构建，不依赖宿主机 `docker` CLI；单镜像超时 `target_image.build_timeout`（默认 30 分钟），任一失败继续构建其余镜像，最终任务退出码为 1。
+
+**导入 `POST /api/v1/target-images/import`**：支持 multipart 字段 `package`（兼容 `file`/`image`），也支持 `Content-Type: application/x-tar` 直接上传；请求体先经 `target_image.max_import_bytes`（默认 4 GiB）限制，再流式转发至 Docker `/images/load`（tar/gzip 均可），不落临时文件。响应 `{import:{filename,sha256,sizeBytes,imported,skipped,images,message}}`；超限返回 `HYSL-VAL-1004`。
+
+**任务 `GET /api/v1/target-images/jobs/{id}`**：返回 `status(queued/running/succeeded/failed)`、`progress(0–100)`、`sceneKeys`、`imageIds`、`submittedAt`、`startedAt/finishedAt`、`elapsedMs`、`logs` 与 `message`，另带 `total/completed/current/exitCode/error`；日志保留尾部 `target_image.log_tail_lines`（默认 200）行，内存最多 2000 行。任务队列为进程内单机队列，服务重启后未完成任务不恢复，需重新发起；构建入队、开始、完成/失败、导入与拒绝请求均写审计。
