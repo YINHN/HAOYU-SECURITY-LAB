@@ -226,6 +226,54 @@
     background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 5px);
   }
 
+  /* —— 门户 hero「授权态势」面板：3D 左倾 + 缓慢浮动 —— */
+  .hero-tilt-stage {
+    perspective: 1500px;
+    perspective-origin: 58% 42%;
+    animation: hero-float 7s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  .hero-tilt {
+    position: relative;
+    transform: rotateY(9deg) rotateX(1.6deg) rotateZ(-0.4deg);
+    transform-origin: 50% 50%;
+    transition: transform 600ms var(--ease-soft);
+    /* 左近右远的立体投影 + 左上高光，强化厚度感 */
+    background:
+      linear-gradient(116deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.018) 24%, transparent 46%, rgba(0, 0, 0, 0.22) 100%),
+      linear-gradient(180deg, rgba(20, 20, 23, 0.93) 0%, rgba(9, 9, 11, 0.96) 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.075),
+      -26px 34px 70px -34px rgba(0, 0, 0, 0.92),
+      -10px 4px 42px -26px rgba(176, 37, 54, 0.3);
+  }
+
+  .hero-tilt-stage:hover .hero-tilt {
+    transform: rotateY(4deg) rotateX(0.8deg) rotateZ(0deg);
+  }
+
+  @keyframes hero-float {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0);
+    }
+    50% {
+      transform: translate3d(0, -6px, 0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-tilt-stage {
+      animation: none;
+    }
+    .hero-tilt,
+    .hero-tilt-stage:hover .hero-tilt {
+      transform: none;
+      transition: none;
+    }
+  }
+
   /* —— 雷达与光斑 —— */
   .radar-sweep {
     position: absolute;

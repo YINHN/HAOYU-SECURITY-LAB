@@ -426,7 +426,8 @@ export default function PortalPage() {
         </div>
 
         <div className="animate-rise relative" style={{ animationDelay: "120ms" }}>
-          <div className="hud-panel hud-corners scan-overlay relative overflow-hidden p-5">
+          <div className="hero-tilt-stage">
+            <div className="hero-tilt hud-panel hud-corners scan-overlay relative overflow-hidden p-5">
             <div className="flex items-center justify-between">
               <div>
                 <p className="hud-kicker">authorization posture</p>
@@ -499,6 +500,7 @@ export default function PortalPage() {
             <p className="mt-4 border-t border-line pt-3 font-mono text-[11px] leading-8 tracking-wide text-mist-600">
               未签署不开局 · 到期强制销毁 · 审计只读 · 授权不可续期
             </p>
+            </div>
           </div>
         </div>
       </section>
