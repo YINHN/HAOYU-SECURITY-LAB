@@ -270,11 +270,19 @@ sudo deploy/scripts/backup.sh
 
 ### 9. 靶标镜像
 
-平台自身启动不依赖靶标镜像；创建实例前需将场景对应的靶标镜像构建或离线导入到本机 Docker：
+平台自身启动不依赖靶标镜像，但创建实例时运行时会按 `scene.yaml` 的 `targets[].image` 启动容器；**目标机缺少镜像时，实例一定「编排失败」**。
 
 ```bash
-deploy/scripts/load-images.sh deploy/dist/offline
+# 在目标机构建（默认 PULL=never，需先导入基础镜像）
+sudo deploy/build-targets.sh
+sudo deploy/build-targets.sh --scene web-sqli
+sudo deploy/build-targets.sh --list
+
+# 离线导入（联网机先执行 scenes/images/export-images.sh）
+sudo deploy/build-targets.sh --load /root/offline-targets
 ```
+
+脚本按 `scenes/images/images.txt` 构建场景声明的镜像名与固定标签，并用 `docker image inspect` 校验、输出成功/失败清单与镜像 ID。镜像缺失、`hysl-targets` 网络、Docker socket 权限、端口占用的完整排查见 [deploy/DEPLOY.md](deploy/DEPLOY.md)。
 
 靶标容器只会加入 `hysl-targets` 桥接网络，与平台进程隔离。
 
