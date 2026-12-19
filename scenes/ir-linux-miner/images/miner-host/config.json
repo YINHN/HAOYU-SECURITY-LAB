@@ -1,0 +1,6 @@
+{
+  "pool": "pool-sim:3333",
+  "wallet": "HYSL{miner_pool_wallet_address}",
+  "worker": "hysl-lab",
+  "log": "/var/log/sysupdate.log"
+}

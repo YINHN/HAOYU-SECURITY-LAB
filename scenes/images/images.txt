@@ -1,0 +1,27 @@
+# hysl 靶标镜像清单：镜像名<TAB>构建上下文（相对仓库根目录）
+# 镜像名必须与 scenes/*/scene.yaml 中 targets[].image 完全一致
+hysl/target-redis-unauth:1.0.0	scenes/intra-redis-unauth/images/ops-cache
+hysl/target-ops-host:1.0.0	scenes/intra-redis-unauth/images/ops-host
+hysl/target-php-deserial:1.0.0	scenes/intra-php-deserial/images/expense-app
+hysl/target-mysql-report:1.0.0	scenes/intra-php-deserial/images/report-mysql
+hysl/target-ops-portal:1.0.0	scenes/intra-ssh-key-reuse/images/ops-portal
+hysl/target-jumpbox-ops:1.0.0	scenes/intra-ssh-key-reuse/images/jump-ssh
+hysl/target-mysql-core:1.0.0	scenes/intra-ssh-key-reuse/images/core-db
+hysl/target-ticket-api:1.0.0	scenes/intra-api-idor/images/ticket-api
+hysl/target-ops-console:1.0.0	scenes/intra-api-idor/images/ops-console
+hysl/target-shop-sqli:1.0.0	scenes/web-sqli/images/shop-web
+hysl/target-mysql-shop:1.0.0	scenes/web-sqli/images/shop-db
+hysl/target-upload-portal:1.0.0	scenes/web-upload/images/upload-portal
+hysl/target-img-proxy:1.0.0	scenes/web-ssrf/images/img-proxy
+hysl/target-imds:1.0.0	scenes/web-ssrf/images/imds
+hysl/target-objstore:1.0.0	scenes/web-ssrf/images/objstore
+hysl/target-cms-compromised:1.0.0	scenes/ir-webshell/images/cms-web
+hysl/target-ir-host:1.0.0	scenes/ir-webshell/images/cms-host
+hysl/target-linux-miner:1.0.0	scenes/ir-linux-miner/images/miner-host
+hysl/target-mining-pool:1.0.0	scenes/ir-linux-miner/images/pool-sim
+hysl/target-mysql-audit:1.0.0	scenes/ir-db-exfil/images/audit-db
+hysl/target-db-host:1.0.0	scenes/ir-db-exfil/images/db-host
+hysl/target-dns-sensor:1.0.0	scenes/traffic-dns-tunnel/images/sensor
+hysl/target-dns-resolver:1.0.0	scenes/traffic-dns-tunnel/images/dns-resolver
+hysl/target-log-vault:1.0.0	scenes/log-http-c2/images/log-vault
+hysl/target-c2-beacon:1.0.0	scenes/log-http-c2/images/beacon-sim

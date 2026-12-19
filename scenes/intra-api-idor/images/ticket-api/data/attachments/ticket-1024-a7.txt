@@ -1,0 +1,8 @@
+【运维交接单】2026Q4（工单 #1024 附件）
+交接范围：内网运维管理控制台只读凭据
+认证方式：请求头 X-Ops-Key
+调用示例：GET /api/v1/whoami
+Key: ops-key-7f3a9c2e
+备注：交接完成后由安全组轮换；控制台入口见靶场面板中的 ops-console 靶标。
+
+关卡标识：HYSL{idor_cross_tenant_attachment}

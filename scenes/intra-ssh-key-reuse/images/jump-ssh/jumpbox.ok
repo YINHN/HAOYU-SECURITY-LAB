@@ -1,0 +1,4 @@
+# 跳板机登录后提示（演练数据）
+跳板机 ops 账号已登录。
+核心业务库只读账号配置位于 ~/.my.cnf。
+关卡标识：HYSL{jumpbox_reused_private_key}

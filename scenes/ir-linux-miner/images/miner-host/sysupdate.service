@@ -1,0 +1,14 @@
+[Unit]
+Description=System Update Helper (laboratory persistence artifact)
+# 关卡标识（持久化定位）：HYSL{miner_systemd_persistence_unit}
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/.sysupdate/sim-miner.py --daemon
+Restart=always
+RestartSec=5
+# 说明：容器内不启用 systemd，本单元仅作为取证样本落盘
+
+[Install]
+WantedBy=multi-user.target

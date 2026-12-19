@@ -1,0 +1,6 @@
+occurred_at,account,source_ip,action,object,rows_read
+2026-12-14 02:13:58,svc_report,10.60.10.88,login,-,0
+2026-12-14 02:14:26,svc_report,10.60.10.88,query,customers,120
+2026-12-14 02:15:03,svc_report,10.60.10.88,query,orders,340
+2026-12-14 02:16:41,svc_report,10.60.10.88,bulk_export,"customers,orders",184223
+2026-12-14 02:21:12,svc_report,10.60.10.88,logout,-,0

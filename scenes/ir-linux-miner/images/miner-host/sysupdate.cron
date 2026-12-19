@@ -1,0 +1,2 @@
+# 演练持久化样本：定时拉起（无害模拟器，不执行任何真实挖矿程序）
+*/2 * * * * root /usr/bin/python3 /opt/.sysupdate/sim-miner.py --once >/dev/null 2>&1

@@ -1,0 +1,17 @@
+Port 22
+HostKey /etc/ssh/ssh_host_rsa_key
+HostKey /etc/ssh/ssh_host_ed25519_key
+
+PermitRootLogin no
+PasswordAuthentication yes
+KbdInteractiveAuthentication no
+UsePAM no
+StrictModes no
+AllowUsers hysl deploy
+
+# 演练模拟：公钥由缓存服务统一下发（真实环境中常见于自动化运维平台）
+AuthorizedKeysCommand /usr/local/bin/keyfetch.sh %u
+AuthorizedKeysCommandUser nobody
+
+LogLevel VERBOSE
+Subsystem sftp /usr/lib/ssh/sftp-server

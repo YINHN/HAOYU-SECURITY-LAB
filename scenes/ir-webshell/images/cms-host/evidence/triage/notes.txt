@@ -1,0 +1,8 @@
+应急取证说明（演练现场）
+1. 现场已保留：nginx 访问日志、站点目录、系统进程快照；
+2. 取证前禁止重启服务或删除文件；
+3. 处置完成后需满足：
+   - 可疑脚本文件已移除；
+   - 上传目录已禁止脚本解析（upload 目录下存在 .htaccess 且包含 Require all denied 或 php_flag engine off）；
+   - 已在 ~/cleanup-report.txt 记录样本哈希与处置时间。
+4. 完成后执行 /opt/ir/bin/verify-cleanup.sh 复核。
