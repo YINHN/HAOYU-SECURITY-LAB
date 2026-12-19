@@ -169,6 +169,7 @@ type Exercise struct {
 	ID              uuid.UUID  `json:"id"`
 	Code            string     `json:"code"`
 	Name            string     `json:"name"`
+	SceneKey        string     `json:"sceneKey"`
 	AuthorizationID uuid.UUID  `json:"authorizationId"`
 	Status          string     `json:"status"`
 	StartAt         time.Time  `json:"startAt"`

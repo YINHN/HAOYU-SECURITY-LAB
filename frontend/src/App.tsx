@@ -10,6 +10,8 @@ import TutorialPage from "./pages/Tutorial";
 // 大屏（ECharts）、工作台（xterm）等按需加载，保证门户首屏轻量。
 const ScreenPage = lazy(() => import("./pages/Screen"));
 const ConsolePage = lazy(() => import("./pages/Console"));
+const NewExercisePage = lazy(() => import("./pages/NewExercise"));
+const ExerciseDetailPage = lazy(() => import("./pages/ExerciseDetail"));
 const StudioPage = lazy(() => import("./pages/Studio"));
 const AuditPage = lazy(() => import("./pages/Audit"));
 const SceneDetailPage = lazy(() => import("./pages/SceneDetail"));
@@ -102,6 +104,26 @@ export default function App() {
               <Permit anyOf={["exercise:read"]}>
                 <Suspense fallback={<PageFallback />}>
                   <ConsolePage />
+                </Suspense>
+              </Permit>
+            }
+          />
+          <Route
+            path="/console/new"
+            element={
+              <Permit anyOf={["exercise:manage"]}>
+                <Suspense fallback={<PageFallback />}>
+                  <NewExercisePage />
+                </Suspense>
+              </Permit>
+            }
+          />
+          <Route
+            path="/exercises/:id"
+            element={
+              <Permit anyOf={["exercise:read"]}>
+                <Suspense fallback={<PageFallback />}>
+                  <ExerciseDetailPage />
                 </Suspense>
               </Permit>
             }

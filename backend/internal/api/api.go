@@ -86,6 +86,7 @@ func (a *API) Router() http.Handler {
 		r.Post("/api/v1/auth/password", a.handleChangePassword)
 		r.Get("/api/v1/auth/me", a.handleMe)
 		r.Get("/api/v1/dict/scenes", a.handleSceneDict)
+		r.With(auth.Require(auth.PermExerciseManage)).Get("/api/v1/dict/participants", a.handleParticipantDirectory)
 
 		// 场景阅读与管理
 		r.With(auth.Require(auth.PermSceneRead)).Get("/api/v1/scenes", a.handleListScenes)

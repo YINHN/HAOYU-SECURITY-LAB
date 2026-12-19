@@ -457,6 +457,20 @@ route("GET", /^\/api\/v1\/dict\/scenes$/, () => ({
   roleLabels: Object.fromEntries(ROLE_ORDER.map((role) => [role, ROLE_LABELS[role]])),
 }));
 
+route("GET", /^\/api\/v1\/dict\/participants$/, () => {
+  if (!can("exercise:manage")) throw new MockError("HYSL-AUTH-2004", "当前角色无演练管理权限", 403);
+  const users = state.users
+    .filter((user) => user.status === "active" && ["trainee", "commander", "observer"].includes(user.role))
+    .map((user) => ({
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      role: user.role,
+      roleLabel: ROLE_LABELS[user.role],
+    }));
+  return { users, total: users.length };
+});
+
 route("GET", /^\/api\/v1\/users$/, () => {
   requireUserManage();
   return {
@@ -609,6 +623,9 @@ route("GET", /^\/api\/v1\/authorizations\/([^/]+)$/, ({ path }) => {
 
 route("POST", /^\/api\/v1\/authorizations$/, ({ body }) => {
   if (!can("authz:create")) throw new MockError("HYSL-AUTH-2004", "当前角色无授权书创建权限", 403);
+  const creator = currentUser();
+  const participants = (body?.participants as string[]) ?? [];
+  if (creator?.username && !participants.includes(creator.username)) participants.push(creator.username);
   const item: Authorization = {
     id: `authz-${Date.now()}`,
     code: `AUTHZ-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${String(state.authorizations.length + 1).padStart(4, "0")}`,
@@ -616,7 +633,7 @@ route("POST", /^\/api\/v1\/authorizations$/, ({ body }) => {
     targetCidrs: (body?.targetCidrs as string[]) ?? [],
     windowStart: String(body?.windowStart ?? new Date().toISOString()),
     windowEnd: String(body?.windowEnd ?? new Date().toISOString()),
-    participants: (body?.participants as string[]) ?? [],
+    participants,
     prohibitedActions: (body?.prohibitedActions as string[]) ?? [],
     status: "draft",
     effective: false,
@@ -651,25 +668,53 @@ route("POST", /^\/api\/v1\/authorizations\/([^/]+)\/revoke$/, ({ path }) => {
   return { authorizationId: item.id, status: "revoked" };
 });
 
-route("GET", /^\/api\/v1\/exercises$/, () => ({ exercises: state.exercises, total: state.exercises.length }));
+route("GET", /^\/api\/v1\/exercises$/, () => ({
+  exercises: state.exercises.map((item) => ({
+    ...item,
+    instanceCount: state.instances.filter((instance) => instance.exerciseId === item.id).length,
+  })),
+  total: state.exercises.length,
+}));
 
 route("GET", /^\/api\/v1\/exercises\/([^/]+)$/, ({ path }) => {
   const id = path.split("/").pop();
   const item = state.exercises.find((entry) => entry.id === id);
   if (!item) throw new MockError("HYSL-EXER-6001", "演练不存在", 404);
-  return { exercise: item, authorization: state.authorizations.find((entry) => entry.id === item.authorizationId) };
+  return {
+    exercise: {
+      ...item,
+      instanceCount: state.instances.filter((instance) => instance.exerciseId === item.id).length,
+    },
+    authorization: state.authorizations.find((entry) => entry.id === item.authorizationId),
+  };
 });
 
 route("POST", /^\/api\/v1\/exercises$/, ({ body }) => {
   if (!can("exercise:manage")) throw new MockError("HYSL-AUTH-2004", "当前角色无演练管理权限", 403);
+  const sceneKey = String(body?.sceneKey ?? "");
+  if (!sceneKey || !MOCK_MANIFESTS[sceneKey]) {
+    throw new MockError("HYSL-VAL-1002", "必须选择一个已上架场景", 400);
+  }
+  const authorizationId = String(body?.authorizationId ?? "");
+  const authz = state.authorizations.find((entry) => entry.id === authorizationId);
+  if (!authz || authz.status !== "signed") {
+    throw new MockError("HYSL-AUTHZ-3001", "授权书未签署，无法创建演练", 403);
+  }
+  const startAt = String(body?.startAt ?? "");
+  const endAt = String(body?.endAt ?? "");
+  if (new Date(startAt) < new Date(authz.windowStart) || new Date(endAt) > new Date(authz.windowEnd)) {
+    throw new MockError("HYSL-AUTHZ-3002", "演练时间窗必须落在授权时间窗内", 400);
+  }
   const item: Exercise = {
     id: `exercise-${Date.now()}`,
     code: String(body?.code ?? "EX-NEW"),
     name: String(body?.name ?? "新建演练"),
+    sceneKey,
     status: "draft",
-    startAt: String(body?.startAt ?? new Date().toISOString()),
-    endAt: String(body?.endAt ?? new Date().toISOString()),
-    authorizationId: String(body?.authorizationId ?? ""),
+    startAt,
+    endAt,
+    authorizationId,
+    instanceCount: 0,
   };
   state.exercises.unshift(item);
   return { exercise: item };

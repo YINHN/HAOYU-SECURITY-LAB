@@ -24,6 +24,25 @@ type resetUserPasswordRequest struct {
 	Password string `json:"password"`
 }
 
+// handleParticipantDirectory 返回可加入演练的启用账户，供负责人配置授权参与人。
+// 仅持有演练管理权限的角色可读取，避免暴露完整用户管理列表。
+func (a *API) handleParticipantDirectory(w http.ResponseWriter, r *http.Request) {
+	users, err := a.db.ListParticipants(r.Context())
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	items := make([]map[string]any, 0, len(users))
+	for i := range users {
+		view := userView(&users[i])
+		items = append(items, map[string]any{
+			"id": view["id"], "username": view["username"], "displayName": view["displayName"],
+			"role": view["role"], "roleLabel": view["roleLabel"],
+		})
+	}
+	httpx.Write(w, r, http.StatusOK, map[string]any{"users": items, "total": len(items)})
+}
+
 // handleListUsers 管理员分页查询用户，支持用户名/姓名搜索与角色筛选。
 func (a *API) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	principal := a.principal(r)

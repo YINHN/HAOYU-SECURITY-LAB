@@ -16,10 +16,12 @@ type Exercise = {
   id: string;
   code: string;
   name: string;
+  sceneKey?: string;
   status: string;
   startAt: string;
   endAt: string;
   authorizationId: string;
+  instanceCount?: number;
 };
 
 type SceneRow = {
@@ -38,6 +40,7 @@ type InstanceRow = {
   exerciseId: string;
   sceneKey: string;
   targetKey: string;
+  ownerId?: string;
   status: string;
   accessUrl?: string | null;
   expiresAt: string;
@@ -110,6 +113,7 @@ export default function ConsolePage() {
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [scenes, setScenes] = useState<SceneRow[]>([]);
   const [instances, setInstances] = useState<InstanceRow[]>([]);
+  const [allInstances, setAllInstances] = useState<InstanceRow[]>([]);
   const [authorizations, setAuthorizations] = useState<AuthorizationRow[]>([]);
   const [exerciseId, setExerciseId] = useState("");
   const [sceneKey, setSceneKey] = useState("");
@@ -145,13 +149,14 @@ export default function ConsolePage() {
       ]);
       setExercises(exerciseData.exercises ?? []);
       setScenes(sceneData.scenes ?? []);
+      let nextScene = sceneKey;
       if (!exerciseId && exerciseData.exercises?.length) {
         const active = exerciseData.exercises.find((item) => item.status === "active") ?? exerciseData.exercises[0];
         setExerciseId(active.id);
+        if (active.sceneKey) nextScene = active.sceneKey;
       }
-      if (!sceneKey && sceneData.scenes?.length) {
-        setSceneKey(sceneData.scenes[0].key);
-      }
+      if (!nextScene && sceneData.scenes?.length) nextScene = sceneData.scenes[0].key;
+      if (nextScene !== sceneKey) setSceneKey(nextScene);
     } catch (loadError) {
       setError(errorMessage(loadError));
     }
@@ -162,10 +167,21 @@ export default function ConsolePage() {
       const query = exerciseId ? `?exerciseId=${exerciseId}` : "";
       const data = await api.get<{ instances: InstanceRow[] }>(`/api/v1/instances${query}`);
       setInstances(data.instances ?? []);
+      if (!exerciseId) setAllInstances(data.instances ?? []);
     } catch (loadError) {
       setError(errorMessage(loadError));
     }
   }, [exerciseId]);
+
+  const loadAllInstances = useCallback(async () => {
+    try {
+      const data = await api.get<{ instances: InstanceRow[] }>("/api/v1/instances");
+      setAllInstances(data.instances ?? []);
+    } catch {
+      // 列表统计失败不阻塞开局流程，实例数回退为 0。
+      setAllInstances([]);
+    }
+  }, []);
 
   const loadAuthorizations = useCallback(async () => {
     if (!can("authz:read")) return;
@@ -186,10 +202,27 @@ export default function ConsolePage() {
   }, [loadInstances]);
 
   useEffect(() => {
+    loadAllInstances();
+  }, [loadAllInstances]);
+
+  useEffect(() => {
     loadAuthorizations();
   }, [loadAuthorizations]);
 
   const currentExercise = useMemo(() => exercises.find((item) => item.id === exerciseId), [exercises, exerciseId]);
+  const sceneMap = useMemo(() => new Map(scenes.map((item) => [item.key, item])), [scenes]);
+  const authorizationMap = useMemo(
+    () => new Map(authorizations.map((item) => [item.id, item])),
+    [authorizations],
+  );
+  const reviewInstanceFor = useCallback(
+    (targetExerciseId: string) => {
+      const candidates = allInstances.filter((item) => item.exerciseId === targetExerciseId);
+      if (can("score:read:all")) return candidates[0] ?? null;
+      return candidates.find((item) => item.ownerId === user?.id) ?? null;
+    },
+    [allInstances, can, user],
+  );
   const runningCount = instances.filter((item) => item.status === "running").length;
   const objectiveOptions = useMemo(() => {
     if (!flagTarget) return [];
@@ -204,7 +237,7 @@ export default function ConsolePage() {
     try {
       const message = await action();
       if (message) setNotice(message);
-      await Promise.all([loadInstances(), loadBase(), loadAuthorizations()]);
+      await Promise.all([loadInstances(), loadAllInstances(), loadBase(), loadAuthorizations()]);
     } catch (actionError) {
       setError(errorMessage(actionError));
     } finally {
@@ -279,24 +312,34 @@ export default function ConsolePage() {
             {user?.displayName} · {user?.roleLabel} · 开局与操作均受授权书约束并全量留痕
           </p>
         </div>
-        <div className="flex gap-1.5">
-          {[
-            { key: "range" as const, label: "演练与实例" },
-            { key: "authz" as const, label: "授权书" },
-          ].map((item) => (
-            <button
-              key={item.key}
-              onClick={() => setTab(item.key)}
-              className={cn(
-                "border px-3.5 py-2 font-mono text-[12px] uppercase tracking-[0.1em] transition-colors",
-                tab === item.key
-                  ? "border-cyber-400/40 bg-cyber-500/10 text-cyber-300"
-                  : "border-line text-mist-500 hover:border-line-strong hover:text-mist-100",
-              )}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {can("exercise:manage") ? (
+            <Link
+              to="/console/new"
+              className="border border-cyber-400/50 bg-cyber-500/10 px-3.5 py-2 font-mono text-[12px] uppercase tracking-[0.1em] text-cyber-300 transition-colors hover:border-cyber-400 hover:bg-cyber-500/20 hover:text-mist-100"
             >
-              {item.label}
-            </button>
-          ))}
+              + 新建演练
+            </Link>
+          ) : null}
+          <div className="flex gap-1.5">
+            {[
+              { key: "range" as const, label: "演练与实例" },
+              { key: "authz" as const, label: "授权书" },
+            ].map((item) => (
+              <button
+                key={item.key}
+                onClick={() => setTab(item.key)}
+                className={cn(
+                  "border px-3.5 py-2 font-mono text-[12px] uppercase tracking-[0.1em] transition-colors",
+                  tab === item.key
+                    ? "border-cyber-400/40 bg-cyber-500/10 text-cyber-300"
+                    : "border-line text-mist-500 hover:border-line-strong hover:text-mist-100",
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
@@ -314,10 +357,124 @@ export default function ConsolePage() {
           </div>
 
           <Panel>
+            <PanelHeader
+              title="演练列表"
+              description="演练与场景、授权时间窗、参与人绑定；点击详情查看授权边界与实例，可进入复盘。"
+              actions={
+                <div className="flex gap-2">
+                  <Button variant="ghost" size="sm" onClick={() => { loadBase(); loadAllInstances(); loadAuthorizations(); }}>
+                    刷新
+                  </Button>
+                  {can("exercise:manage") ? (
+                    <Link
+                      to="/console/new"
+                      className="inline-flex items-center border border-cyber-400/40 bg-cyber-500/10 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.1em] text-cyber-300 transition-colors hover:border-cyber-400 hover:text-mist-100"
+                    >
+                      新建演练
+                    </Link>
+                  ) : null}
+                </div>
+              }
+            />
+            {exercises.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[980px] border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-line bg-[#0f0f12]/80 font-mono text-[11px] uppercase tracking-[0.16em] text-mist-600">
+                      <th className="px-5 py-2.5 font-normal">状态</th>
+                      <th className="px-4 py-2.5 font-normal">演练</th>
+                      <th className="px-4 py-2.5 font-normal">场景</th>
+                      <th className="px-4 py-2.5 font-normal">时间窗</th>
+                      <th className="px-4 py-2.5 font-normal">参与人</th>
+                      <th className="px-4 py-2.5 font-normal">实例数</th>
+                      <th className="px-5 py-2.5 text-right font-normal">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {exercises.map((item) => {
+                      const scene = item.sceneKey ? sceneMap.get(item.sceneKey) : null;
+                      const participants = authorizationMap.get(item.authorizationId)?.participants ?? [];
+                      const reviewTarget = reviewInstanceFor(item.id);
+                      const instanceCount =
+                        item.instanceCount ?? allInstances.filter((instance) => instance.exerciseId === item.id).length;
+                      return (
+                        <tr key={item.id} className="border-b border-line transition-colors last:border-0 hover:bg-[#101013]/60">
+                          <td className="px-5 py-3">
+                            <Badge tone={statusTone(item.status)}>{exerciseStatusLabels[item.status] ?? item.status}</Badge>
+                          </td>
+                          <td className="px-4 py-3">
+                            <Link to={`/exercises/${item.id}`} className="text-[13.5px] font-medium text-mist-100 transition-colors hover:text-cyber-300">
+                              {item.name}
+                            </Link>
+                            <p className="mt-0.5 font-mono text-[11px] tracking-wide text-mist-600">{item.code}</p>
+                          </td>
+                          <td className="px-4 py-3">
+                            {scene ? (
+                              <div>
+                                <p className="text-[13px] text-mist-300">{scene.name}</p>
+                                <p className="mt-0.5 font-mono text-[10px] text-mist-600">{item.sceneKey} · {scene.depth}</p>
+                              </div>
+                            ) : (
+                              <span className="font-mono text-[11px] text-mist-600">{item.sceneKey || "未绑定场景"}</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            <p className="text-[12px] text-mist-400">{formatDateTime(item.startAt)}</p>
+                            <p className="mt-0.5 text-[12px] text-mist-500">→ {formatDateTime(item.endAt)}</p>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex flex-wrap gap-1">
+                              {participants.slice(0, 3).map((name) => (
+                                <span key={name} className="border border-line bg-[#0f0f12] px-1.5 py-0.5 font-mono text-[10px] text-mist-400">
+                                  {name}
+                                </span>
+                              ))}
+                              {participants.length > 3 ? (
+                                <span className="px-1 py-0.5 font-mono text-[10px] text-mist-600">+{participants.length - 3}</span>
+                              ) : null}
+                              {participants.length === 0 ? <span className="font-mono text-[11px] text-mist-600">—</span> : null}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 font-mono text-[13px] text-mist-300">{instanceCount}</td>
+                          <td className="px-5 py-3">
+                            <div className="flex items-center justify-end gap-3">
+                              <Link to={`/exercises/${item.id}`} className="text-[12px] text-mist-400 transition-colors hover:text-cyber-300">
+                                详情
+                              </Link>
+                              {can("score:read:self") || can("score:read:all") ? (
+                                reviewTarget ? (
+                                  <Link to={`/review/${reviewTarget.id}`} className="text-[12px] text-cyber-400 transition-colors hover:text-cyber-300">
+                                    复盘
+                                  </Link>
+                                ) : (
+                                  <span className="text-[12px] text-mist-600">暂无实例</span>
+                                )
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="p-5">
+                <Empty title="暂无演练" description={can("exercise:manage") ? "点击「新建演练」选择已上架场景并签署授权书。" : "等待演练负责人创建并激活演练。"} />
+              </div>
+            )}
+          </Panel>
+
+          <Panel>
             <PanelHeader title="开局" description="选择演练与场景创建实例；系统会核对授权书时间窗、目标网段与参与人。" />
             <div className="grid gap-4 p-5 md:grid-cols-[1fr_1fr_auto]">
               <Field label="演练">
-                <Select value={exerciseId} onChange={(event) => setExerciseId(event.target.value)}>
+                <Select value={exerciseId} onChange={(event) => {
+                  const next = event.target.value;
+                  setExerciseId(next);
+                  const target = exercises.find((item) => item.id === next);
+                  if (target?.sceneKey) setSceneKey(target.sceneKey);
+                }}>
                   <option value="">全部演练</option>
                   {exercises.map((item) => (
                     <option key={item.id} value={item.id}>

@@ -185,11 +185,22 @@ export type Exercise = {
   id: string;
   code: string;
   name: string;
+  sceneKey?: string;
   status: string;
   startAt: string;
   endAt: string;
   authorizationId: string;
+  instanceCount?: number;
   activatedAt?: string | null;
+  createdAt?: string;
+};
+
+export type Participant = {
+  id: string;
+  username: string;
+  displayName: string;
+  role: Role;
+  roleLabel: string;
 };
 
 export type Instance = {

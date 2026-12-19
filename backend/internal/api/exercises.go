@@ -15,6 +15,7 @@ import (
 type createExerciseRequest struct {
 	Code            string    `json:"code"`
 	Name            string    `json:"name"`
+	SceneKey        string    `json:"sceneKey"`
 	AuthorizationID uuid.UUID `json:"authorizationId"`
 	StartAt         time.Time `json:"startAt"`
 	EndAt           time.Time `json:"endAt"`
@@ -29,8 +30,26 @@ func (a *API) handleCreateExercise(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Code = strings.TrimSpace(req.Code)
 	req.Name = strings.TrimSpace(req.Name)
+	req.SceneKey = strings.TrimSpace(req.SceneKey)
 	if req.Code == "" || req.Name == "" {
 		httpx.WriteError(w, r, httpx.Newf(httpx.CodeValidation, "演练编号与名称不能为空"))
+		return
+	}
+	if req.SceneKey == "" {
+		httpx.WriteError(w, r, httpx.Newf(httpx.CodeValidation, "必须选择一个已上架场景"))
+		return
+	}
+	sceneRow, err := a.db.SceneByKey(r.Context(), req.SceneKey)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			httpx.WriteError(w, r, httpx.Newf(httpx.CodeValidation, "场景 %s 不存在", req.SceneKey))
+			return
+		}
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if sceneRow.Status != store.ScenePublished {
+		httpx.WriteError(w, r, httpx.Newf(httpx.CodeValidation, "场景 %s 当前状态为 %s，未上架不可创建演练", req.SceneKey, sceneRow.Status))
 		return
 	}
 	if !req.EndAt.After(req.StartAt) {
@@ -58,7 +77,7 @@ func (a *API) handleCreateExercise(w http.ResponseWriter, r *http.Request) {
 	}
 
 	item := &store.Exercise{
-		ID: uuid.New(), Code: req.Code, Name: req.Name, AuthorizationID: authz.ID,
+		ID: uuid.New(), Code: req.Code, Name: req.Name, SceneKey: req.SceneKey, AuthorizationID: authz.ID,
 		Status: store.ExerciseDraft, StartAt: req.StartAt.UTC(), EndAt: req.EndAt.UTC(), CreatedBy: principal.UserID,
 	}
 	if err := a.db.CreateExercise(r.Context(), item); err != nil {
@@ -66,7 +85,7 @@ func (a *API) handleCreateExercise(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.audit(r, &principal, "exercise.create", "exercise", item.ID.String(), "success", map[string]any{
-		"code": item.Code, "authorization": authz.Code,
+		"code": item.Code, "sceneKey": item.SceneKey, "authorization": authz.Code,
 	})
 	httpx.Write(w, r, http.StatusCreated, map[string]any{"exercise": item})
 }
@@ -158,7 +177,22 @@ func (a *API) handleListExercises(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	httpx.Write(w, r, http.StatusOK, map[string]any{"exercises": items, "total": len(items)})
+	counts, err := a.db.CountInstancesByExercise(r.Context())
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	views := make([]map[string]any, 0, len(items))
+	for i := range items {
+		views = append(views, map[string]any{
+			"id": items[i].ID, "code": items[i].Code, "name": items[i].Name,
+			"sceneKey": items[i].SceneKey, "authorizationId": items[i].AuthorizationID,
+			"status": items[i].Status, "startAt": items[i].StartAt, "endAt": items[i].EndAt,
+			"instanceCount": counts[items[i].ID],
+			"activatedAt":   items[i].ActivatedAt, "createdAt": items[i].CreatedAt,
+		})
+	}
+	httpx.Write(w, r, http.StatusOK, map[string]any{"exercises": views, "total": len(views)})
 }
 
 func (a *API) handleGetExercise(w http.ResponseWriter, r *http.Request) {

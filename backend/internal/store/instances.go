@@ -31,6 +31,25 @@ func scanInstance(row pgx.Row) (*Instance, error) {
 	return &i, nil
 }
 
+// CountInstancesByExercise 返回每个演练的实例总数（含已停止与已销毁），用于演练列表统计。
+func (db *DB) CountInstancesByExercise(ctx context.Context) (map[uuid.UUID]int, error) {
+	rows, err := db.pool.Query(ctx, `SELECT exercise_id, count(*) FROM instances GROUP BY exercise_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	counts := map[uuid.UUID]int{}
+	for rows.Next() {
+		var id uuid.UUID
+		var count int
+		if err := rows.Scan(&id, &count); err != nil {
+			return nil, err
+		}
+		counts[id] = count
+	}
+	return counts, rows.Err()
+}
+
 // CreateInstance 创建实例记录（pending 状态，随后异步编排）。
 func (db *DB) CreateInstance(ctx context.Context, i *Instance) error {
 	if i.ID == uuid.Nil {

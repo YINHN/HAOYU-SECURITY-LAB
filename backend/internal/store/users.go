@@ -107,6 +107,27 @@ func (db *DB) ListUsersPage(ctx context.Context, filter UserFilter) ([]User, int
 	return users, total, rows.Err()
 }
 
+// ListParticipants 返回可加入演练的启用账户（队员、负责人、观察者），供授权书参与人多选。
+func (db *DB) ListParticipants(ctx context.Context) ([]User, error) {
+	rows, err := db.pool.Query(ctx, `SELECT `+userColumns+` FROM users
+		WHERE status = 'active' AND role IN ('trainee', 'commander', 'observer')
+		ORDER BY CASE role WHEN 'trainee' THEN 0 WHEN 'commander' THEN 1 ELSE 2 END, username
+		LIMIT 500`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	users := make([]User, 0, 32)
+	for rows.Next() {
+		user, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, *user)
+	}
+	return users, rows.Err()
+}
+
 // CountUsers 返回用户总数，用于首次启动引导管理员。
 func (db *DB) CountUsers(ctx context.Context) (int, error) {
 	var count int

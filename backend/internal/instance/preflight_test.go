@@ -67,6 +67,9 @@ func TestEvaluatePreflightFailures(t *testing.T) {
 		{"非参与人", func(e *store.Exercise, a *store.Authorization, v *scene.Version, p *auth.Principal) {
 			a.Participants = []uuid.UUID{uuid.New()}
 		}, "participant"},
+		{"演练绑定场景不一致", func(e *store.Exercise, a *store.Authorization, v *scene.Version, p *auth.Principal) {
+			e.SceneKey = "another-scene"
+		}, "exerciseScene"},
 		{"网段越界", func(e *store.Exercise, a *store.Authorization, v *scene.Version, p *auth.Principal) {
 			v.Manifest.Targets[0].Network = "10.60.20.0/24"
 		}, "targetNetwork"},

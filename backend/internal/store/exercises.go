@@ -9,12 +9,12 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const exerciseColumns = `id, code, name, authorization_id, status, start_at, end_at, created_by, created_at, updated_at,
+const exerciseColumns = `id, code, name, scene_key, authorization_id, status, start_at, end_at, created_by, created_at, updated_at,
 	activated_at, closed_at, destroyed_at`
 
 func scanExercise(row pgx.Row) (*Exercise, error) {
 	var e Exercise
-	if err := row.Scan(&e.ID, &e.Code, &e.Name, &e.AuthorizationID, &e.Status, &e.StartAt, &e.EndAt, &e.CreatedBy,
+	if err := row.Scan(&e.ID, &e.Code, &e.Name, &e.SceneKey, &e.AuthorizationID, &e.Status, &e.StartAt, &e.EndAt, &e.CreatedBy,
 		&e.CreatedAt, &e.UpdatedAt, &e.ActivatedAt, &e.ClosedAt, &e.DestroyedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
@@ -29,9 +29,9 @@ func (db *DB) CreateExercise(ctx context.Context, e *Exercise) error {
 	if e.ID == uuid.Nil {
 		e.ID = uuid.New()
 	}
-	_, err := db.pool.Exec(ctx, `INSERT INTO exercises (id, code, name, authorization_id, status, start_at, end_at, created_by)
-		VALUES ($1, $2, $3, $4, COALESCE(NULLIF($5, ''), 'draft'), $6, $7, $8)`,
-		e.ID, e.Code, e.Name, e.AuthorizationID, e.Status, e.StartAt, e.EndAt, e.CreatedBy)
+	_, err := db.pool.Exec(ctx, `INSERT INTO exercises (id, code, name, scene_key, authorization_id, status, start_at, end_at, created_by)
+		VALUES ($1, $2, $3, $4, $5, COALESCE(NULLIF($6, ''), 'draft'), $7, $8, $9)`,
+		e.ID, e.Code, e.Name, e.SceneKey, e.AuthorizationID, e.Status, e.StartAt, e.EndAt, e.CreatedBy)
 	return err
 }
 

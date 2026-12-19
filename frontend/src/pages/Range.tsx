@@ -708,7 +708,6 @@ export default function RangePage() {
             ["靶标构建状态", "无独立查询接口，按 live / gray 版本推导", "缺口"],
             ["实例所属人姓名", "实例仅返回 ownerId，页面显示短 ID", "缺口"],
             ["场景包独立校验", "复用上传接口的解析与 sha256 校验", "缺口"],
-            ["管理员创建实例", "前端已按管理端需求放开，后端 RoleAdmin 需补 instance:create", "待对齐"],
           ].map(([name, apiPath, status]) => (
             <div key={name} className="flex items-start justify-between gap-3 border border-line bg-[#101013]/60 px-3 py-2">
               <div className="min-w-0">

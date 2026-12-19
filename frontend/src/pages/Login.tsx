@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { errorMessage, useApiMode } from "../lib/api";
+import { api, errorMessage, useApiMode } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { BRAND, PLATFORM_VERSION } from "../lib/brand";
 import { ROLE_DUTIES, ROLE_GRANTS, ROLE_LABELS, ROLE_LANDING, ROLE_ORDER, PERMISSION_LABELS } from "../lib/roles";
@@ -34,6 +34,17 @@ export default function LoginPage() {
   const [password, setPassword] = useState(mode === "mock" ? "Hysl@Dev2026" : "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // 直接访问登录页时先探测后端；后端不可用则切到 mock 并带出演示账号，避免空白凭据无法登录。
+  useEffect(() => {
+    if (mode === "http") api.get("/api/v1/public/stats").catch(() => undefined);
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode !== "mock") return;
+    setUsername(accounts[role].username);
+    setPassword(accounts[role].password);
+  }, [mode, role]);
 
   function selectRole(next: Role) {
     setRole(next);

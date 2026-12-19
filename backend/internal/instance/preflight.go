@@ -56,7 +56,7 @@ func (s *Service) Preflight(ctx context.Context, actor auth.Principal, exerciseI
 
 // evaluatePreflight 汇总五类合规检查，纯函数便于单测。
 func evaluatePreflight(now time.Time, exercise *store.Exercise, authz *store.Authorization, version *scene.Version, actor auth.Principal) *PreflightResult {
-	checks := make([]PreflightCheck, 0, 5)
+	checks := make([]PreflightCheck, 0, 7)
 	result := &PreflightResult{ExerciseID: exercise.ID, SceneKey: version.SceneKey}
 
 	// 1. 演练必须在进行中且当前时间落在演练窗口内。
@@ -66,35 +66,44 @@ func evaluatePreflight(now time.Time, exercise *store.Exercise, authz *store.Aut
 		Detail: exerciseCheckDetail(now, exercise),
 	})
 
-	// 2. 授权书必须已签署且未过期/撤销。
+	// 2. 演练绑定场景时，开局场景必须与演练场景一致。
+	if exercise.SceneKey != "" {
+		sceneOK := exercise.SceneKey == version.SceneKey
+		checks = append(checks, PreflightCheck{
+			Key: "exerciseScene", Label: "演练绑定场景", Passed: sceneOK,
+			Detail: sceneBindingDetail(exercise.SceneKey, version.SceneKey, sceneOK),
+		})
+	}
+
+	// 3. 授权书必须已签署且未过期/撤销。
 	authzOK := authz.Status == store.AuthzSigned && authz.SignatureHash != nil
 	checks = append(checks, PreflightCheck{
 		Key: "authorization", Label: "授权书签署状态", Passed: authzOK,
 		Detail: "授权书 " + authz.Code + " 状态为 " + authz.Status,
 	})
 
-	// 3. 当前时间必须落在授权时间窗内。
+	// 4. 当前时间必须落在授权时间窗内。
 	authzWindowOK := !now.Before(authz.WindowStart) && now.Before(authz.WindowEnd)
 	checks = append(checks, PreflightCheck{
 		Key: "authzWindow", Label: "授权时间窗", Passed: authzWindowOK,
 		Detail: authz.WindowStart.Format(time.RFC3339) + " ~ " + authz.WindowEnd.Format(time.RFC3339),
 	})
 
-	// 4. 操作者必须出现在授权参与人清单中。
+	// 5. 操作者必须出现在授权参与人清单中。
 	participantOK := containsUser(authz.Participants, actor.UserID)
 	checks = append(checks, PreflightCheck{
 		Key: "participant", Label: "参与人范围", Passed: participantOK,
 		Detail: participantDetail(participantOK, actor.Username),
 	})
 
-	// 5. 场景全部靶标网段必须被授权网段覆盖。
+	// 6. 场景全部靶标网段必须被授权网段覆盖。
 	networkOK, networkDetail, targets := networkCheck(version.Manifest, authz.TargetCIDRs)
 	result.Targets = targets
 	checks = append(checks, PreflightCheck{
 		Key: "targetNetwork", Label: "目标网段覆盖", Passed: networkOK, Detail: networkDetail,
 	})
 
-	// 6. 场景声明的禁止行为必须被授权书覆盖。
+	// 7. 场景声明的禁止行为必须被授权书覆盖。
 	prohibitedOK, prohibitedDetail := prohibitedCheck(version.Manifest, authz.ProhibitedActions)
 	checks = append(checks, PreflightCheck{
 		Key: "prohibitedActions", Label: "禁止行为声明", Passed: prohibitedOK, Detail: prohibitedDetail,
@@ -130,6 +139,13 @@ func participantDetail(passed bool, username string) string {
 		return "当前用户 " + username + " 在授权参与人清单内"
 	}
 	return "当前用户 " + username + " 不在授权参与人清单内"
+}
+
+func sceneBindingDetail(expected, actual string, passed bool) string {
+	if passed {
+		return "演练绑定场景 " + expected
+	}
+	return "演练绑定场景为 " + expected + "，当前开局场景为 " + actual
 }
 
 func networkCheck(manifest *scene.Manifest, authorized []string) (bool, string, []string) {

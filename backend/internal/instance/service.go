@@ -70,6 +70,9 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*store.Instanc
 	if !now.Before(exercise.EndAt) || now.Before(exercise.StartAt) {
 		return nil, httpx.Newf(httpx.CodeExerciseGate, "当前时间不在演练时间窗内")
 	}
+	if exercise.SceneKey != "" && exercise.SceneKey != req.SceneKey {
+		return nil, httpx.Newf(httpx.CodeValidation, "该演练绑定场景为 %s，不能使用 %s 开局", exercise.SceneKey, req.SceneKey)
+	}
 
 	authz, err := s.db.AuthorizationByID(ctx, exercise.AuthorizationID)
 	if err != nil {
