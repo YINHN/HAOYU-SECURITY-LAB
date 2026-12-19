@@ -1,0 +1,92 @@
+apiVersion: hysl/v1
+key: web-sqli
+name: 商品检索 SQL 注入与订单数据泄露
+type: REPRO
+knowledgeDomain: K1
+depth: L2
+semver: 1.0.0
+summary: "商品筛选参数以字符串拼接进入 SQL，先确认布尔盲注条件，再用 UNION 联合查询读取管理员口令哈希与订单导出标识。"
+skillPoints:
+  - web.sqli
+  - web.injection
+  - db.enumeration
+references:
+  - title: CWE-89 Improper Neutralization of Special Elements used in an SQL Command
+    url: https://cwe.mitre.org/data/definitions/89.html
+  - title: OWASP Top 10 2021 - A03 Injection
+    url: https://owasp.org/Top10/A03_2021-Injection/
+  - title: OWASP SQL Injection Prevention Cheat Sheet
+    url: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+attackPath:
+  - stage: 侦察
+    technique: 参数探测与布尔条件验证
+    target: shop-web
+    description: "在分类筛选参数中构造单引号与恒真、恒假条件，对比返回商品数量差异，确认注入点与过滤强度。"
+  - stage: 利用
+    technique: UNION 联合查询提取账号数据
+    target: shop-web
+    description: "推断列数与回显位，联合查询用户表，取回管理员口令哈希与账号信息。"
+  - stage: 后渗透
+    technique: 跨表读取订单数据
+    target: shop-db
+    description: "通过 information_schema 定位订单表结构，联合查询订单导出标识，确认数据泄露范围。"
+targets:
+  - key: shop-web
+    name: 商品站点
+    image: hysl/target-shop-sqli:1.0.0
+    scheme: http
+    internalPort: 8080
+    network: 10.60.10.0/24
+    channel: browser_terminal
+    healthcheck: /healthz
+  - key: shop-db
+    name: 商品业务库
+    image: hysl/target-mysql-shop:1.0.0
+    scheme: tcp
+    internalPort: 3306
+    network: 10.60.10.0/24
+    channel: browser_terminal
+objectives:
+  - key: flag-injection-confirmed
+    name: 确认注入点并回显数据库信息
+    points: 40
+    skillPoints:
+      - web.injection
+      - web.sqli
+    flag: HYSL{sqli_boolean_probe_confirmed}
+  - key: flag-admin-hash
+    name: 联合查询取得管理员口令哈希
+    points: 35
+    skillPoints:
+      - web.sqli
+      - db.enumeration
+    flag: HYSL{sqli_union_admin_password_hash}
+  - key: flag-order-export
+    name: 读取订单导出标识
+    points: 25
+    skillPoints:
+      - db.enumeration
+    flag: HYSL{sqli_order_table_export_marker}
+compliance:
+  prohibitedActions:
+    - 禁止攻击授权网段以外的资产
+    - 禁止使用 DROP、DELETE、UPDATE 等写操作影响业务库
+    - 禁止拖取超出关卡范围的订单数据
+    - 禁止将口令哈希用于撞库或演练之外用途
+  dataPolicy: 订单与账号数据仅限本次演练分析，演练结束随实例销毁。
+  networkPolicy: 靶标仅加入 10.60.10.0/24 演练网络，禁止访问互联网与管理网段。
+selfTest:
+  - name: 站点与筛选接口探活
+    expect: "shop-web 的 /healthz 返回 200，分类筛选请求返回 200 且包含商品列表"
+  - name: 注入点可触发
+    expect: "单引号使查询报错或结果变化，恒真与恒假条件返回数量明显不同"
+  - name: 关卡可达
+    expect: "三个关卡 flag 均可通过声明路径取得，且无法从其他靶标直接读取"
+  - name: 检测点：SQL 注入特征
+    expect: "边界代理与 WAF 日志出现 union select、information_schema 与注释符组合，检测规则 HYSL-DET-SQLI-001 命中"
+  - name: 检测点：数据库异常查询
+    expect: "shop-db 审计日志出现应用账号读取 users 与 orders 全表且无 WHERE 条件，规则 HYSL-DET-DB-006 命中"
+  - name: 修复复测判据：参数化查询
+    expect: "筛选参数改为预处理绑定后，原始 payload 仅作为普通字符串查询，返回空结果且不再暴露 SQL 报错"
+  - name: 修复复测判据：最小权限与错误收敛
+    expect: "应用账号回收 information_schema 之外的跨库权限，统一错误页不再回显数据库版本与语句"

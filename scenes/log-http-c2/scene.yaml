@@ -1,0 +1,93 @@
+apiVersion: hysl/v1
+key: log-http-c2
+name: 代理日志还原 Web 攻击链与 C2 心跳
+type: CHAIN
+knowledgeDomain: K9
+depth: L4
+semver: 1.0.0
+summary: "仅凭边界代理、WAF 与应用日志还原扫描、注入尝试、WebShell 落地到 C2 心跳的完整链路，输出 IOC 与可落地的检测规则。"
+skillPoints:
+  - log.analysis
+  - net.http-analysis
+  - threat.hunting
+  - ir.timeline
+references:
+  - title: MITRE ATT&CK - Web Shell (T1505.003)
+    url: https://attack.mitre.org/techniques/T1505/003/
+  - title: "MITRE ATT&CK - Application Layer Protocol: Web Protocols (T1071.001)"
+    url: https://attack.mitre.org/techniques/T1071/001/
+  - title: OWASP Top 10 2021 - A09 Security Logging and Monitoring Failures
+    url: https://owasp.org/Top10/A09_2021-Security_Logging_and_Monitoring_Failures/
+attackPath:
+  - stage: 侦察
+    technique: 日志归一化与扫描识别
+    target: log-vault
+    description: "统一代理、WAF 与应用日志的时间与字段，识别目录扫描与漏洞探测的请求簇与来源画像。"
+  - stage: 利用
+    technique: 注入尝试与落地定位
+    target: log-vault
+    description: "关联注入尝试与随后出现的异常上传请求，确认 WebShell 落地路径与首次执行时间。"
+  - stage: 权限维持
+    technique: C2 心跳识别
+    target: beacon-sim
+    description: "按固定间隔、固定长度与固定 UA 聚类出站请求，定位心跳端点与回连周期。"
+  - stage: 溯源与检测
+    technique: 攻击链重建与规则输出
+    target: log-vault
+    description: "串联各阶段事件形成攻击时间线，提取 IOC 并给出可复现命中的检测规则。"
+targets:
+  - key: log-vault
+    name: 日志检索台
+    image: hysl/target-log-vault:1.0.0
+    scheme: http
+    internalPort: 8080
+    network: 10.60.10.0/24
+    channel: browser_terminal
+    healthcheck: /healthz
+  - key: beacon-sim
+    name: C2 心跳模拟服务
+    image: hysl/target-c2-beacon:1.0.0
+    scheme: tcp
+    internalPort: 8443
+    network: 10.60.10.0/24
+    channel: browser_terminal
+objectives:
+  - key: flag-attack-chain
+    name: 还原完整攻击链时间线
+    points: 40
+    skillPoints:
+      - log.analysis
+      - net.http-analysis
+    flag: HYSL{proxy_log_attack_chain_rebuilt}
+  - key: flag-c2-endpoint
+    name: 定位 C2 心跳端点
+    points: 35
+    skillPoints:
+      - threat.hunting
+    flag: HYSL{c2_beacon_endpoint_identified}
+  - key: flag-detection-rule
+    name: 输出可命中的检测规则
+    points: 25
+    skillPoints:
+      - threat.hunting
+      - ir.timeline
+    flag: HYSL{detection_rule_beacon_signature}
+compliance:
+  prohibitedActions:
+    - 禁止攻击授权网段以外的资产
+    - 禁止修改或删除日志检索台中的原始日志
+    - 禁止对心跳模拟服务发起拒绝服务式请求
+    - 禁止将还原出的凭据与样本外传
+  dataPolicy: 日志与还原样本仅限本次演练分析，演练结束随实例销毁。
+  networkPolicy: 靶标仅加入 10.60.10.0/24 演练网络，禁止访问互联网与管理网段。
+selfTest:
+  - name: 日志检索可用
+    expect: "log-vault 的 /healthz 返回 200，按时间窗与主机维度检索可返回代理、WAF 与应用三类日志"
+  - name: 链路可关联
+    expect: "日志中存在可被时间与来源地址关联的扫描、注入、上传与心跳四类事件"
+  - name: 关卡可达
+    expect: "三个关卡 flag 均可通过日志分析路径取得，规则对历史流量回放可命中"
+  - name: 检测点：WebShell 落地与执行
+    expect: "上传请求 200 后短时间出现同路径 POST 且响应长度异常，规则 HYSL-DET-WEBSHELL-003 命中"
+  - name: 检测点：心跳周期性
+    expect: "同一 URL 以固定间隔与固定请求长度重复出现且 UA 异常，规则 HYSL-DET-BEACON-001 命中"

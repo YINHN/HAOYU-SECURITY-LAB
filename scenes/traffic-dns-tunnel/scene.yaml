@@ -1,0 +1,91 @@
+apiVersion: hysl/v1
+key: traffic-dns-tunnel
+name: DNS 隧道外传流量分析
+type: IR
+knowledgeDomain: K5
+depth: L3
+semver: 1.0.0
+summary: "出口解析量异常增长，结合解析日志与流量包识别隧道编码特征，还原受害主机、隧道域名与外传文件内容，输出封堵与检测规则。"
+skillPoints:
+  - net.traffic-analysis
+  - net.dns-tunnel
+  - ir.evidence
+references:
+  - title: MITRE ATT&CK - Exfiltration Over Alternative Protocol (T1048)
+    url: https://attack.mitre.org/techniques/T1048/
+  - title: "MITRE ATT&CK - Application Layer Protocol: DNS (T1071.004)"
+    url: https://attack.mitre.org/techniques/T1071/004/
+  - title: NIST SP 800-61 Incident Handling Guide
+    url: https://csrc.nist.gov/pubs/sp/800/61/r2/final
+attackPath:
+  - stage: 接报与确认
+    technique: 解析量异常确认
+    target: sensor
+    description: "核对告警时间窗，从取证台导出该时段 DNS 解析日志与流量包，记录异常子域数量与查询频率。"
+  - stage: 流量分析
+    technique: 隧道特征识别
+    target: sensor
+    description: "按子域长度、字符集与查询类型聚类，筛选同一权威域名下的高熵标签与固定间隔查询。"
+  - stage: 内容还原
+    technique: 载荷解码与文件还原
+    target: sensor
+    description: "按序提取子域标签并解码，还原外传文件与受害主机标识，核对文件哈希。"
+  - stage: 封堵与验证
+    technique: 出站策略收敛与规则验证
+    target: dns-resolver
+    description: "在解析器上封禁隧道域名并限制非常规查询类型，用历史流量回放验证检测规则命中。"
+targets:
+  - key: sensor
+    name: 流量与日志取证台
+    image: hysl/target-dns-sensor:1.0.0
+    scheme: http
+    internalPort: 8080
+    network: 10.60.10.0/24
+    channel: browser_terminal
+    healthcheck: /healthz
+  - key: dns-resolver
+    name: 内网 DNS 解析器
+    image: hysl/target-dns-resolver:1.0.0
+    scheme: tcp
+    internalPort: 53
+    network: 10.60.10.0/24
+    channel: browser_terminal
+objectives:
+  - key: flag-tunnel-domain
+    name: 识别隧道域名与权威服务器
+    points: 45
+    skillPoints:
+      - net.dns-tunnel
+    flag: HYSL{dns_tunnel_c2_domain}
+  - key: flag-victim-host
+    name: 定位受害主机
+    points: 30
+    skillPoints:
+      - net.traffic-analysis
+    flag: HYSL{dns_tunnel_victim_host}
+  - key: flag-exfil-content
+    name: 还原外传文件并校验哈希
+    points: 25
+    skillPoints:
+      - net.traffic-analysis
+      - ir.evidence
+    flag: HYSL{dns_tunnel_exfil_file_digest}
+compliance:
+  prohibitedActions:
+    - 禁止攻击授权网段以外的资产
+    - 禁止改动原始流量包与解析日志
+    - 禁止把还原出的文件内容外传
+    - 禁止对解析器执行重启等破坏性操作
+  dataPolicy: 流量包与还原文件仅限本次演练分析，演练结束随实例销毁。
+  networkPolicy: 靶标仅加入 10.60.10.0/24 演练网络，禁止访问互联网与管理网段。
+selfTest:
+  - name: 取证资料可用
+    expect: "sensor 的 /healthz 返回 200，可下载指定时间窗的 DNS 日志与 pcap，文件数量与清单一致"
+  - name: 隧道特征可识别
+    expect: "日志中同一权威域名下存在大量高熵长标签子域，查询间隔稳定在秒级"
+  - name: 关卡可达
+    expect: "三个关卡 flag 均可通过流量分析路径取得，还原文件哈希与取证台留档一致"
+  - name: 检测点：DNS 隧道特征
+    expect: "解析日志出现单标签长度超过 40 且字符集为 base32 的连续查询，规则 HYSL-DET-DNS-002 命中"
+  - name: 检测点：异常查询类型与频率
+    expect: "同一主机对单一域名查询频率超过基线 20 倍并伴随 TXT/NULL 类型，规则 HYSL-DET-DNS-005 命中"

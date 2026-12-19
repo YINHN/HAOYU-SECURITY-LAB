@@ -1,0 +1,100 @@
+apiVersion: hysl/v1
+key: intra-ssh-key-reuse
+name: 运维门户弱口令与 SSH 私钥复用
+type: CHAIN
+knowledgeDomain: K3
+depth: L3
+semver: 1.0.0
+summary: "运维门户使用弱口令且备份下载未做对象级授权，从备份包中提取复用私钥登录跳板机，最终访问核心业务库。"
+skillPoints:
+  - auth.weak-password
+  - credential.harvest
+  - linux.recon
+  - db.enumeration
+references:
+  - title: CWE-521 Weak Password Requirements
+    url: https://cwe.mitre.org/data/definitions/521.html
+  - title: OWASP Top 10 2021 - A07 Identification and Authentication Failures
+    url: https://owasp.org/Top10/A07_2021-Identification_and_Authentication_Failures/
+  - title: MITRE ATT&CK - Valid Accounts (T1078)
+    url: https://attack.mitre.org/techniques/T1078/
+attackPath:
+  - stage: 侦察
+    technique: 登录入口与账号策略识别
+    target: ops-portal
+    description: "访问运维门户登录页，确认无验证码与锁定策略，通过小字典命中运维账号弱口令。"
+  - stage: 初始访问
+    technique: 备份包越权下载与凭据提取
+    target: ops-portal
+    description: "登录后遍历备份导出接口，下载其他团队的运维备份包，解出其中未加密的 SSH 私钥与主机清单。"
+  - stage: 横向
+    technique: 私钥复用登录跳板机
+    target: jump-ssh
+    description: "用提取的私钥登录跳板机，读取 ~/.ssh/known_hosts 与运维脚本，确认核心库地址与端口转发方式。"
+  - stage: 目标达成
+    technique: 通过跳板访问核心库
+    target: core-db
+    description: "借助跳板机端口转发连接核心库，读取财务流水表的导出标识。"
+targets:
+  - key: ops-portal
+    name: 运维管理门户
+    image: hysl/target-ops-portal:1.0.0
+    scheme: https
+    internalPort: 8443
+    network: 10.60.10.0/24
+    channel: browser_terminal
+    healthcheck: /healthz
+  - key: jump-ssh
+    name: 运维跳板机
+    image: hysl/target-jumpbox-ops:1.0.0
+    scheme: ssh
+    internalPort: 22
+    network: 10.60.10.0/24
+    channel: jumpbox
+  - key: core-db
+    name: 核心业务库
+    image: hysl/target-mysql-core:1.0.0
+    scheme: tcp
+    internalPort: 3306
+    network: 10.60.10.0/24
+    channel: browser_terminal
+objectives:
+  - key: flag-portal-backup
+    name: 弱口令登录并越权下载备份包
+    points: 40
+    skillPoints:
+      - auth.weak-password
+      - credential.harvest
+    flag: HYSL{ops_portal_backup_archive}
+  - key: flag-jumpbox-login
+    name: 私钥复用登录跳板机
+    points: 35
+    skillPoints:
+      - credential.harvest
+      - linux.recon
+    flag: HYSL{jumpbox_reused_private_key}
+  - key: flag-core-db
+    name: 通过跳板读取核心库标识
+    points: 25
+    skillPoints:
+      - db.enumeration
+    flag: HYSL{core_db_finance_ledger}
+compliance:
+  prohibitedActions:
+    - 禁止攻击授权网段以外的资产
+    - 禁止对授权账号之外的用户进行口令喷洒
+    - 禁止修改跳板机上的运维脚本与密钥
+    - 禁止导出或外传核心库中的真实业务数据
+  dataPolicy: 备份包与流水数据仅限本次演练分析，演练结束随实例销毁。
+  networkPolicy: 靶标仅加入 10.60.10.0/24 演练网络，禁止访问互联网与管理网段。
+selfTest:
+  - name: 门户与备份接口探活
+    expect: "ops-portal 的 /healthz 返回 200，登录后可枚举备份导出接口"
+  - name: 跳板机可登录
+    expect: "备份包内私钥可登录 jump-ssh，且该账号具备到 core-db 的端口转发能力"
+  - name: 关卡可达
+    expect: "三个关卡 flag 均可通过声明路径取得，且无法从其他靶标直接读取"
+  - name: 检测点：门户登录异常
+    expect: "ops-portal 认证日志出现同一账号短时间多次失败后成功，规则 HYSL-DET-AUTH-003 命中"
+  - name: 检测点：跳板机密钥登录来源
+    expect: "jump-ssh 审计记录出现来自非运维网段的公钥登录且会话内含端口转发，规则 HYSL-DET-SSH-007 命中"

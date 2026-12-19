@@ -1,0 +1,92 @@
+apiVersion: hysl/v1
+key: intra-redis-unauth
+name: 内网 Redis 未授权访问与主机接管
+type: CHAIN
+knowledgeDomain: K3
+depth: L3
+semver: 1.0.0
+summary: "从内网暴露的缓存服务无认证入手，利用 CONFIG 写入 SSH 公钥取得运维主机权限，再从部署配置横向到缓存管理后台。"
+skillPoints:
+  - auth.unauthorized-access
+  - linux.persistence
+  - linux.recon
+  - credential.harvest
+references:
+  - title: CWE-306 Missing Authentication for Critical Function
+    url: https://cwe.mitre.org/data/definitions/306.html
+  - title: OWASP Top 10 2021 - A07 Identification and Authentication Failures
+    url: https://owasp.org/Top10/A07_2021-Identification_and_Authentication_Failures/
+  - title: MITRE ATT&CK - Account Manipulation (T1098)
+    url: https://attack.mitre.org/techniques/T1098/
+attackPath:
+  - stage: 侦察
+    technique: 内网服务发现与缓存指纹识别
+    target: ops-cache
+    description: "扫描内网存活主机，确认 6379 端口开放，用 INFO 与 CONFIG GET 判断缓存版本、持久化目录与是否启用认证。"
+  - stage: 初始访问
+    technique: 未授权写入 SSH 公钥
+    target: ops-cache
+    description: "通过无认证的 CONFIG SET dir 与 dbfilename 把攻击者公钥写入目标账户的 authorized_keys，完成账户持久化。"
+  - stage: 横向
+    technique: 运维主机登录与部署配置采集
+    target: ops-host
+    description: "使用对应私钥登录运维主机，枚举部署目录与进程环境，定位缓存管理后台的服务账号与地址。"
+  - stage: 目标达成
+    technique: 复用后台凭据
+    target: ops-host
+    description: "使用部署配置中的管理令牌登录缓存管理后台，读取标识文件完成关卡目标。"
+targets:
+  - key: ops-cache
+    name: 内网缓存服务
+    image: hysl/target-redis-unauth:1.0.0
+    scheme: tcp
+    internalPort: 6379
+    network: 10.60.10.0/24
+    channel: browser_terminal
+  - key: ops-host
+    name: 运维主机
+    image: hysl/target-ops-host:1.0.0
+    scheme: ssh
+    internalPort: 22
+    network: 10.60.10.0/24
+    channel: jumpbox
+objectives:
+  - key: flag-redis-write
+    name: 通过未授权写入建立访问
+    points: 45
+    skillPoints:
+      - auth.unauthorized-access
+      - linux.persistence
+    flag: HYSL{redis_unauth_authorized_keys}
+  - key: flag-ops-shell
+    name: 登录运维主机并采集部署配置
+    points: 35
+    skillPoints:
+      - linux.recon
+      - credential.harvest
+    flag: HYSL{ops_host_deploy_secret}
+  - key: flag-cache-console
+    name: 取得缓存管理后台令牌
+    points: 20
+    skillPoints:
+      - credential.harvest
+    flag: HYSL{cache_console_admin_token}
+compliance:
+  prohibitedActions:
+    - 禁止攻击授权网段以外的资产
+    - 禁止使用 FLUSHALL、CONFIG REWRITE 等破坏性命令影响其他实例
+    - 禁止将写入的 SSH 公钥用于演练之外用途
+    - 禁止在运维主机上卸载或停用业务服务
+  dataPolicy: 缓存中的业务数据与主机配置仅限本次演练分析，演练结束随实例销毁。
+  networkPolicy: 靶标仅加入 10.60.10.0/24 演练网络，禁止访问互联网与管理网段。
+selfTest:
+  - name: 入口服务探活
+    expect: "ops-cache 的 6379 端口可连通，INFO 返回 redis_version 7.2 且 requirepass 为空"
+  - name: 写入链路可达
+    expect: "CONFIG SET dir 与 dbfilename 均返回 OK，写入的公钥可登录 ops-host 对应用户"
+  - name: 关卡可达
+    expect: "三个关卡 flag 均可通过声明路径取得，且无法从其他靶标直接读取"
+  - name: 检测点：缓存危险命令
+    expect: "ops-cache 慢日志与命令审计出现 CONFIG SET dir/dbfilename 组合调用，检测规则 HYSL-DET-REDIS-001 命中"
+  - name: 检测点：SSH 公钥变更
+    expect: "ops-host 的 /var/log/auth.log 出现新公钥指纹登录且 authorized_keys 修改时间与写入时间一致，规则 HYSL-DET-SSH-004 命中"

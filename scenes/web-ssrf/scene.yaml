@@ -1,0 +1,105 @@
+apiVersion: hysl/v1
+key: web-ssrf
+name: 图片代理 SSRF 读取内网凭据
+type: REPRO
+knowledgeDomain: K1
+depth: L3
+semver: 1.0.0
+summary: "图片抓取接口对目标地址校验不严，经跳转与地址写法变换绕过白名单，访问内网元数据与配置服务取得临时凭据，再读取对象存储导出文件。"
+skillPoints:
+  - web.ssrf
+  - cloud.metadata
+  - credential.harvest
+  - storage.object-access
+references:
+  - title: CWE-918 Server-Side Request Forgery
+    url: https://cwe.mitre.org/data/definitions/918.html
+  - title: OWASP Top 10 2021 - A10 Server-Side Request Forgery
+    url: https://owasp.org/Top10/A10_2021-Server-Side_Request_Forgery_%28SSRF%29/
+  - title: OWASP SSRF Prevention Cheat Sheet
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+attackPath:
+  - stage: 侦察
+    technique: 抓取参数与白名单边界探测
+    target: img-proxy
+    description: "提交不同 URL 观察响应差异，确认仅按字符串前缀校验域名，且对 302 跳转与十进制地址未做二次校验。"
+  - stage: 利用
+    technique: 绕过白名单访问内网服务
+    target: img-proxy
+    description: "用跳转链与地址写法变换指向内网元数据服务，读取实例角色与临时凭据接口路径。"
+  - stage: 凭据获取
+    technique: 读取临时凭据
+    target: imds
+    description: "请求元数据服务的凭据接口，取得带有效期的访问凭据与目标对象存储地址。"
+  - stage: 目标达成
+    technique: 读取对象存储导出文件
+    target: objstore
+    description: "使用临时凭据调用对象存储接口，下载财务导出包中的标识文件。"
+targets:
+  - key: img-proxy
+    name: 图片抓取代理
+    image: hysl/target-img-proxy:1.0.0
+    scheme: http
+    internalPort: 8080
+    network: 10.60.10.0/24
+    channel: browser_terminal
+    healthcheck: /healthz
+  - key: imds
+    name: 内网元数据服务
+    image: hysl/target-imds:1.0.0
+    scheme: http
+    internalPort: 80
+    network: 10.60.10.0/24
+    channel: browser_terminal
+    healthcheck: /healthz
+  - key: objstore
+    name: 内部对象存储
+    image: hysl/target-objstore:1.0.0
+    scheme: http
+    internalPort: 9000
+    network: 10.60.10.0/24
+    channel: browser_terminal
+    healthcheck: /healthz
+objectives:
+  - key: flag-ssrf-internal
+    name: 绕过白名单访问内网服务
+    points: 40
+    skillPoints:
+      - web.ssrf
+    flag: HYSL{ssrf_internal_metadata_reachable}
+  - key: flag-imds-credential
+    name: 读取实例临时凭据
+    points: 35
+    skillPoints:
+      - cloud.metadata
+      - credential.harvest
+    flag: HYSL{imds_temporary_credential}
+  - key: flag-object-export
+    name: 下载对象存储导出包
+    points: 25
+    skillPoints:
+      - storage.object-access
+    flag: HYSL{object_store_export_bundle}
+compliance:
+  prohibitedActions:
+    - 禁止攻击授权网段以外的资产
+    - 禁止通过 SSRF 访问互联网或管理网段
+    - 禁止在对象存储中写入或删除文件
+    - 禁止将临时凭据用于演练之外用途
+  dataPolicy: 导出包与凭据仅限本次演练分析，演练结束随实例销毁。
+  networkPolicy: 靶标仅加入 10.60.10.0/24 演练网络，禁止访问互联网与管理网段。
+selfTest:
+  - name: 代理与内网服务探活
+    expect: "img-proxy、imds、objstore 的 /healthz 均返回 200，且 imds 与 objstore 无法从演练终端直接访问"
+  - name: 白名单可绕过
+    expect: "普通外部域名被拒绝，跳转链与地址写法变换可让代理请求到内网服务"
+  - name: 关卡可达
+    expect: "三个关卡 flag 均可通过声明路径取得，且无法从其他靶标直接读取"
+  - name: 检测点：出站请求异常
+    expect: "img-proxy 出站日志出现对 10.60.10.0/24 与元数据路径的请求，检测规则 HYSL-DET-SSRF-001 命中"
+  - name: 检测点：元数据接口访问
+    expect: "imds 访问日志出现非预期来源的凭据接口请求，规则 HYSL-DET-CLOUD-003 命中"
+  - name: 修复复测判据：目标白名单与解析后校验
+    expect: "改为域名白名单并对 DNS 解析结果做内网地址拒绝后，跳转链与地址变换 payload 均返回 403"
+  - name: 修复复测判据：禁用跳转与凭据最小化
+    expect: "抓取客户端禁止跟随跳转，元数据服务启用来源鉴权后，代理无法取得凭据"
