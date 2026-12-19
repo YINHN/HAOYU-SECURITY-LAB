@@ -1,0 +1,59 @@
+# 浩宇攻防实验室 · Caddy 站点模板（HYSL-MANAGED）
+#
+# 该文件由 deploy/deploy.sh 通过 deploy/lib/common.sh:render_caddy 渲染后写入
+# /etc/caddy/Caddyfile，占位符：__SITE_ADDR__ / __AUTO_HTTPS__ / __ROOT__ / __PORT__ / __HSTS__。
+# 需要调整入口配置时请修改本模板，然后重新执行 deploy/deploy.sh（幂等）。
+#
+# 无域名（临时服务器）：site_addr 为 ":80"，auto_https 为 "off"，按 IP 直连访问。
+# 有域名：site_addr 为 "https://<域名>"（自动申请证书）或 "http://<域名>"（TLS_MODE=off）。
+# 证书由 Caddy 自行管理，本模板不写死任何证书路径。
+
+{
+	auto_https __AUTO_HTTPS__
+	admin off
+}
+
+__SITE_ADDR__ {
+	encode zstd gzip
+	root * __ROOT__
+
+	header {
+		__HSTS__
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; font-src 'self' data:"
+		-Server
+	}
+
+	# WebSocket：事件通道与浏览器终端，关闭缓冲保证实时性
+	@ws path /ws/*
+	handle @ws {
+		reverse_proxy 127.0.0.1:__PORT__ {
+			flush_interval -1
+		}
+	}
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:__PORT__
+	}
+
+	handle /healthz {
+		reverse_proxy 127.0.0.1:__PORT__
+	}
+
+	# 前端单页应用回退
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output file /var/log/hysl/caddy-access.log {
+			roll_size 50MiB
+			roll_keep 10
+		}
+		format json
+	}
+}
