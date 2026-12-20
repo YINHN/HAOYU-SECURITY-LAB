@@ -56,6 +56,45 @@ func TestDockerDefaultsToLoopback(t *testing.T) {
 	}
 }
 
+func TestDockerCreateAllocatesConfiguredPortRange(t *testing.T) {
+	var hostPorts []string
+	attempt := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var payload map[string]any
+		if err := json.Unmarshal(body, &payload); err != nil {
+			t.Fatalf("decode payload: %v", err)
+		}
+		hostConfig := payload["HostConfig"].(map[string]any)
+		binding := hostConfig["PortBindings"].(map[string]any)["8080/tcp"].([]any)[0].(map[string]any)
+		hostPorts = append(hostPorts, binding["HostPort"].(string))
+		attempt++
+		w.Header().Set("Content-Type", "application/json")
+		if attempt == 1 {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"message":"Bind for 0.0.0.0:20000 failed: port is already allocated"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"Id":"container-2"}`))
+	}))
+	defer server.Close()
+
+	docker, err := NewDocker(server.URL, "127.0.0.1", "0.0.0.0", "", slog.New(slog.NewTextHandler(io.Discard, nil)), WithPortRange(20000, 20002))
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle, err := docker.Create(context.Background(), Spec{Name: "demo", Image: "hysl/demo:1.0.0", InternalPort: 8080})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if handle.ID != "container-2" {
+		t.Fatalf("容器 ID = %q", handle.ID)
+	}
+	if len(hostPorts) != 2 || hostPorts[0] != "20000" || hostPorts[1] != "20001" {
+		t.Fatalf("端口分配不符合预期: %v", hostPorts)
+	}
+}
+
 func TestDockerImageStatus(t *testing.T) {
 	cases := []struct {
 		name       string

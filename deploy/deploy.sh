@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# 浩宇攻防实验室 · 一键部署（幂等，可重复执行）
+# 浩宇攻防实验室 · 一键部署（完全容器化 / DinD，幂等）
 #
-# 流程：拉取 main 源码 → 生成/复用运行密钥 → 构建后端二进制与前端静态文件
-#       → 启动 PostgreSQL/Redis → 执行迁移 → 切换 current → 注册 systemd
-#       → 健康检查 → 生成并重载 Caddy（主站 + 大屏 + IP 兜底）。
+# 流程：拉取 main 源码 → 生成/复用 compose 变量与数据库口令 → 多阶段构建平台镜像
+#       → docker compose up -d 启动 PostgreSQL/Redis/dind/hysl-server/Caddy
+#       → 健康检查 → 初始账号校验 → 入口自检 →（可选）补齐靶标镜像。
+#
+# 宿主机只依赖 Docker Engine + Compose 插件 + git，不再安装 Go/Node.js/Caddy，
+# 也不再注册 systemd 单元；靶标容器运行在 compose 内的 dind。
 #
 # 常用参数（环境变量）：
 #   LAB_DOMAIN=lab.haoyu888.com       主站域名
@@ -11,9 +14,11 @@
 #   ENABLE_DOMAINS=0                  不使用域名，仅 IP + 80 端口
 #   TLS_MODE=off                      域名走 HTTP，不申请证书
 #   HYSL_ADMIN_USER=admin             管理员用户名
-#   HYSL_ADMIN_PASSWORD=...           管理员口令（≥10 位；未设置则随机生成）
-#   SEED_DEMO=1                       额外演示账号与示例数据（不影响五类基础账号，仅临时环境）
-#   BUILD_TARGETS=1                   部署后检查并构建缺失的靶标镜像（失败不阻断平台启动）
+#   HYSL_ADMIN_PASSWORD=...           管理员口令（≥10 位；仅首次初始化生效）
+#   SEED_DEMO=1                       额外演示账号与示例数据（仅临时环境）
+#   BUILD_TARGETS=1                   部署后检查并构建缺失的靶标镜像（失败不阻断平台）
+#   BUILD_PULL=1                      构建平台镜像时拉取最新基础镜像
+#   HYSL_TARGET_PORT_START/END        靶标端口段（默认 20000-20199）
 #   HYSL_REPO_URL=...                 GitHub 仓库地址（私有仓库请先配置凭据，脚本不保存 token）
 set -euo pipefail
 
@@ -46,8 +51,8 @@ check_ports() {
       continue
     fi
     if ss -ltnH "sport = :${port}" 2>/dev/null | grep -q .; then
-      if systemctl is-active --quiet caddy; then
-        log "端口 ${port} 已由 Caddy 监听（复用）"
+      if [[ -n "$(docker ps -q --filter "publish=${port}" --filter "name=hysl-caddy" 2>/dev/null)" ]]; then
+        log "端口 ${port} 已由 hysl-caddy 监听（复用）"
       else
         warn "端口 ${port} 已被其它进程占用，Caddy 可能无法启动；排查：ss -ltnp | grep ':${port}'"
       fi
@@ -64,25 +69,24 @@ preflight() {
     0 | 1) ;;
     *) die "ENABLE_DOMAINS 仅支持 1（使用域名）或 0（仅 IP），当前：${ENABLE_DOMAINS}" ;;
   esac
-
-  use_toolchain
-  for cmd in git go npm docker curl openssl caddy ss jq; do
-    require_cmd "${cmd}"
-  done
-  docker compose version >/dev/null 2>&1 || die "缺少 docker compose 插件，请先执行 deploy/bootstrap.sh"
-  systemctl is-active --quiet docker || die "Docker 未运行，请执行：systemctl start docker"
-  check_ports
+  [[ "${HYSL_TARGET_PORT_START}" =~ ^[0-9]+$ && "${HYSL_TARGET_PORT_END}" =~ ^[0-9]+$ ]] \
+    || die "HYSL_TARGET_PORT_START/END 必须是数字"
+  (( HYSL_TARGET_PORT_START >= 1024 && HYSL_TARGET_PORT_END <= 65535 && HYSL_TARGET_PORT_START <= HYSL_TARGET_PORT_END )) \
+    || die "靶标端口段非法：${HYSL_TARGET_PORT_START}-${HYSL_TARGET_PORT_END}"
 }
 
 print_plan() {
-  local screen_scheme="https"
+  local screen_scheme="https" range_size
   if [[ "${TLS_MODE}" == "off" ]]; then
     screen_scheme="http"
   fi
+  range_size=$((HYSL_TARGET_PORT_END - HYSL_TARGET_PORT_START + 1))
   step "部署计划"
   log "源码：${HYSL_REPO_URL}（分支 ${HYSL_BRANCH}）→ ${HYSL_SRC_DIR}"
-  log "发布：${HYSL_RELEASES}（current 软链切换）"
-  log "配置：${HYSL_ETC}（密钥运行时生成，脚本不含任何 token）"
+  log "compose 变量：${HYSL_COMPOSE_ENV}（0600）"
+  log "持久化：命名卷 ${HYSL_VOL_ETC} / ${HYSL_VOL_DATA} / ${HYSL_VOL_PG} / ${HYSL_VOL_REDIS} / ${HYSL_VOL_DIND} / ${HYSL_VOL_CADDY_DATA}"
+  log "容器运行时：dind（${HYSL_DIND_CONTAINER}，privileged，独立卷与资源限制）"
+  log "靶标端口段：${HYSL_TARGET_PORT_START}-${HYSL_TARGET_PORT_END}（${range_size} 个）"
   if [[ "${ENABLE_DOMAINS}" == "1" ]]; then
     log "主站：${SITE_URL}"
     log "大屏：${screen_scheme}://${SCREEN_DOMAIN}/screen"
@@ -106,59 +110,55 @@ summary() {
     log "大屏：${screen_scheme}://${SCREEN_DOMAIN}/screen（需在该域名单独登录）"
   fi
   log "IP 兜底：http://${LOCAL_IP}/"
-  log "初始账号：admin / commander1 / trainee1 / auditor1 / observer1（口令见 ${ADMIN_PASSWORD_FILE}，上方已输出）"
-  case "${SEED_DEMO:-}" in
-    1 | true | TRUE)
-      log "SEED_DEMO=1：额外演示账号与示例场景已导入（基础账号口令不受影响）"
-      ;;
+  log "初始账号：admin / commander1 / trainee1 / auditor1 / observer1（口令见上方输出）"
+  case "${SEED_DEMO:-0}" in
+    1 | true | TRUE) log "SEED_DEMO=1：额外演示账号与示例场景已导入（基础账号口令不受影响）" ;;
   esac
-  log "改密：POST /api/v1/auth/password；追加账号：POST /api/v1/users（详见 README）"
-  log "服务管理：systemctl status ${HYSL_SERVICE} caddy"
-  log "服务日志：journalctl -u ${HYSL_SERVICE} -f"
-  log "后续更新：sudo ${SCRIPT_DIR}/update.sh"
+  cat <<EOF
+运行状态：cd ${HYSL_SRC_DIR} && sudo docker compose --env-file ${HYSL_COMPOSE_ENV} -f deploy/docker-compose.yml ps
+服务日志：docker logs -f hysl-server
+Caddy 日志：docker logs -f hysl-caddy
+dind 日志：docker logs -f hysl-dind
+健康检查：curl -fsS http://127.0.0.1:${HYSL_APP_PORT}/readyz
+后续更新：sudo ${SCRIPT_DIR}/update.sh
+彻底重装：sudo ${SCRIPT_DIR}/reset.sh --yes
+EOF
 }
 
 main() {
   require_root "$@"
-  require_systemd
+  require_docker
+  require_cmd git
+  require_cmd curl
+  require_cmd openssl
+  require_cmd jq
+  require_cmd ss
   detect_public_addr
   preflight
   print_plan
 
-  ensure_user
-  ensure_dirs
   fetch_main_src
-  ensure_secrets
-  install_runtime_config
-  apply_seed_demo
-  set_env_kv "${HYSL_ETC}/hysl.env" "HYSL_HTTP_PUBLIC_BASE_URL" "${SITE_URL}"
 
-  build_release
+  # 每次部署使用当前提交作为镜像标签，便于 update.sh 回滚。
+  HYSL_VERSION="$(git -C "${HYSL_SRC_DIR}" rev-parse --short=12 HEAD)"
+  export HYSL_VERSION
+  ensure_compose_env
+  set_env_kv "${HYSL_COMPOSE_ENV}" HYSL_VERSION "${HYSL_VERSION}"
+  set_env_kv "${HYSL_COMPOSE_ENV}" HYSL_SERVER_IMAGE "${HYSL_SERVER_REPO}:${HYSL_VERSION}"
+  set_env_kv "${HYSL_COMPOSE_ENV}" HYSL_CADDY_IMAGE "${HYSL_CADDY_REPO}:${HYSL_VERSION}"
 
-  start_dependencies
-  wait_postgres
-  run_migrate "${RELEASE_DIR}/hysl-server"
+  compose_config_check
+  start_stack 1
 
-  switch_current "${RELEASE_DIR}"
-  setup_container_network
-  install_service_unit
-  restart_service
-
-  step "等待服务健康检查"
-  if ! health_check; then
-    journalctl -u "${HYSL_SERVICE}" -n 80 --no-pager || true
-    die "服务健康检查失败（http://127.0.0.1:${APP_PORT}/healthz）"
+  if ! wait_health; then
+    die "hysl-server 未通过健康检查，请查看上方日志或：docker compose -p ${HYSL_PROJECT} logs hysl-init hysl-server"
   fi
-  log "服务健康：http://127.0.0.1:${APP_PORT}/healthz"
+  log "容器运行时明细：$(ready_report)"
 
   verify_initial_accounts
   seed_demo_data
-
-  setup_caddy_logdir
-  render_caddy
-  reload_caddy
+  print_initial_credentials
   edge_probe
-
   build_missing_targets
 
   summary

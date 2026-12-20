@@ -55,10 +55,10 @@ web-dev:
 	cd $(FRONTEND) && $(NPM) run dev
 
 compose-up:
-	docker compose -f deploy/docker-compose.yml up -d
+	HYSL_PG_PASSWORD=$${HYSL_PG_PASSWORD:-hysl_dev_pass} docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml up -d postgres redis
 
 compose-down:
-	docker compose -f deploy/docker-compose.yml down
+	HYSL_PG_PASSWORD=$${HYSL_PG_PASSWORD:-hysl_dev_pass} docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml down
 
 pack:
 	./$(BIN_DIR)/hysl pack scenes/demo-web-rce -o dist/demo-web-rce.hyslpkg

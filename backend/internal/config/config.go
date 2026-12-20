@@ -1,7 +1,8 @@
 // Package config 负责平台配置的加载、默认值与校验。
 //
 // 优先级：默认值 < 配置文件(YAML) < 环境变量(HYSL_*)。
-// 单机部署下配置文件由 /etc/hysl/config.yaml 提供，密码等敏感项通过 systemd env 文件注入。
+// 容器化部署下配置文件由 /etc/hysl/config.yaml（命名卷）提供，
+// 密码等敏感项通过 /etc/hysl/hysl.env 注入；Docker endpoint 可用 HYSL_DOCKER_HOST 覆盖。
 package config
 
 import (
@@ -129,12 +130,17 @@ type AuthConfig struct {
 }
 
 // RuntimeConfig 是容器运行时配置。
+// DockerHost 支持 unix:// 与 tcp://；容器化部署默认连接 compose 内的 dind 服务。
+// PortRangeStart/End 用于 dind 场景：平台在固定端口段内为靶标分配宿主端口，
+// 由 dind 统一发布到外层，0 表示交给 Docker 随机分配（裸机 unix socket 模式）。
 type RuntimeConfig struct {
 	Driver          string   `yaml:"driver" env:"HYSL_RUNTIME_DRIVER"`
 	DockerHost      string   `yaml:"docker_host" env:"HYSL_RUNTIME_DOCKER_HOST"`
 	PublicHost      string   `yaml:"public_host" env:"HYSL_RUNTIME_PUBLIC_HOST"`
 	BindHost        string   `yaml:"bind_host" env:"HYSL_RUNTIME_BIND_HOST"`
 	Network         string   `yaml:"network" env:"HYSL_RUNTIME_NETWORK"`
+	PortRangeStart  int      `yaml:"port_range_start" env:"HYSL_RUNTIME_PORT_RANGE_START"`
+	PortRangeEnd    int      `yaml:"port_range_end" env:"HYSL_RUNTIME_PORT_RANGE_END"`
 	MaxInstances    int      `yaml:"max_instances" env:"HYSL_RUNTIME_MAX_INSTANCES"`
 	MaxPerUser      int      `yaml:"max_instances_per_user" env:"HYSL_RUNTIME_MAX_PER_USER"`
 	InstanceTTL     Duration `yaml:"instance_ttl" env:"HYSL_RUNTIME_INSTANCE_TTL"`
@@ -207,7 +213,7 @@ func Default() *Config {
 		},
 		Runtime: RuntimeConfig{
 			Driver:          "docker",
-			DockerHost:      "unix:///var/run/docker.sock",
+			DockerHost:      "tcp://dind:2375",
 			PublicHost:      "127.0.0.1",
 			BindHost:        "127.0.0.1",
 			Network:         "hysl-targets",
@@ -257,6 +263,11 @@ func Load(path string) (*Config, error) {
 	}
 	if err := applyEnv(cfg); err != nil {
 		return nil, err
+	}
+	// HYSL_DOCKER_HOST 是部署脚本使用的短别名；显式的 HYSL_RUNTIME_DOCKER_HOST 优先。
+	if alias := strings.TrimSpace(os.Getenv("HYSL_DOCKER_HOST")); alias != "" &&
+		strings.TrimSpace(os.Getenv("HYSL_RUNTIME_DOCKER_HOST")) == "" {
+		cfg.Runtime.DockerHost = alias
 	}
 	if err := cfg.ResolvePaths(); err != nil {
 		return nil, err
@@ -313,6 +324,23 @@ func (c *Config) ResolvePaths() error {
 			continue
 		}
 		*dir.value = filepath.Join(c.Storage.Root, value)
+	}
+	return nil
+}
+
+// validatePortRange 校验 dind 固定端口段配置；两项都为 0 表示使用 Docker 随机端口。
+func validatePortRange(start, end int) error {
+	if start == 0 && end == 0 {
+		return nil
+	}
+	if start < 1024 || end < 1024 {
+		return fmt.Errorf("runtime.port_range_start/end 必须 ≥1024（当前 %d-%d）", start, end)
+	}
+	if end > 65535 {
+		return fmt.Errorf("runtime.port_range_end 不能大于 65535（当前 %d）", end)
+	}
+	if start > end {
+		return fmt.Errorf("runtime.port_range_start 不能大于 port_range_end（当前 %d-%d）", start, end)
 	}
 	return nil
 }
@@ -433,6 +461,12 @@ func (c *Config) Validate() error {
 	}
 	if c.Runtime.Driver != "docker" && c.Runtime.Driver != "disabled" {
 		return fmt.Errorf("runtime.driver 仅支持 docker / disabled，当前 %q", c.Runtime.Driver)
+	}
+	if c.Runtime.Driver == "docker" && strings.TrimSpace(c.Runtime.DockerHost) == "" {
+		return fmt.Errorf("runtime.docker_host 不能为空（可用 HYSL_DOCKER_HOST 或 HYSL_RUNTIME_DOCKER_HOST 覆盖）")
+	}
+	if err := validatePortRange(c.Runtime.PortRangeStart, c.Runtime.PortRangeEnd); err != nil {
+		return err
 	}
 	if c.Auth.JWTSecret == "" {
 		return fmt.Errorf("auth.jwt_secret 不能为空")

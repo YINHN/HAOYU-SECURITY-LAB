@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -28,12 +29,29 @@ type Docker struct {
 	publicHost string
 	bindHost   string
 	network    string
+	portStart  int
+	portEnd    int
+	portMu     sync.Mutex
+	portNext   int
 	log        *slog.Logger
 }
 
+// Option 调整 Docker 运行时行为。
+type Option func(*Docker)
+
+// WithPortRange 指定靶标容器使用的宿主端口段（闭区间）。
+// 容器化 DinD 部署需要固定端口段，由 dind 统一发布到外层；start<=0 表示交给 Docker 随机分配。
+func WithPortRange(start, end int) Option {
+	return func(d *Docker) {
+		if start > 0 && end >= start {
+			d.portStart, d.portEnd, d.portNext = start, end, start
+		}
+	}
+}
+
 // NewDocker 构造 Docker 运行时。dockerHost 支持 unix:// 与 tcp://。
-// bindHost 限制容器端口只监听本地或专用网卡，避免直接暴露到 0.0.0.0。
-func NewDocker(dockerHost, publicHost, bindHost, network string, logger *slog.Logger) (*Docker, error) {
+// bindHost 限制容器端口监听地址；容器化部署应使用 0.0.0.0，让 dind 的端口发布可到达。
+func NewDocker(dockerHost, publicHost, bindHost, network string, logger *slog.Logger, opts ...Option) (*Docker, error) {
 	dockerHost = strings.TrimSpace(dockerHost)
 	if dockerHost == "" {
 		dockerHost = "unix:///var/run/docker.sock"
@@ -41,6 +59,11 @@ func NewDocker(dockerHost, publicHost, bindHost, network string, logger *slog.Lo
 	bindHost = strings.TrimSpace(bindHost)
 	if bindHost == "" {
 		bindHost = "127.0.0.1"
+	}
+
+	docker := &Docker{publicHost: publicHost, bindHost: bindHost, network: network, log: logger}
+	for _, opt := range opts {
+		opt(docker)
 	}
 
 	dialer := &net.Dialer{Timeout: 5 * time.Second}
@@ -54,10 +77,15 @@ func NewDocker(dockerHost, publicHost, bindHost, network string, logger *slog.Lo
 			MaxIdleConns:    16,
 			IdleConnTimeout: 90 * time.Second,
 		}
-		return &Docker{base: "http://docker", client: &http.Client{Transport: transport}, publicHost: publicHost, bindHost: bindHost, network: network, log: logger}, nil
+		docker.base = "http://docker"
+		docker.client = &http.Client{Transport: transport}
+		return docker, nil
 	case strings.HasPrefix(dockerHost, "tcp://"), strings.HasPrefix(dockerHost, "http://"):
 		addr := strings.TrimPrefix(strings.TrimPrefix(dockerHost, "tcp://"), "http://")
-		return &Docker{base: "http://" + addr, client: &http.Client{Transport: &http.Transport{MaxIdleConns: 16}, Timeout: 30 * time.Second}, publicHost: publicHost, bindHost: bindHost, network: network, log: logger}, nil
+		docker.base = "http://" + addr
+		// 不设置 Client.Timeout：终端 exec 为长连接，超时由各请求的 context 控制。
+		docker.client = &http.Client{Transport: &http.Transport{MaxIdleConns: 16}}
+		return docker, nil
 	default:
 		return nil, fmt.Errorf("不支持的 docker_host: %q", dockerHost)
 	}
@@ -82,7 +110,7 @@ func (d *Docker) Available(ctx context.Context) error {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusNotFound {
-		return fmt.Errorf("容器网络 %s 不存在，请先执行 deploy/scripts/init-runtime.sh", d.network)
+		return fmt.Errorf("容器网络 %s 不存在（平台启动时会自动创建，请确认 dind 可用后重启 hysl-server）", d.network)
 	}
 	return nil
 }
@@ -120,49 +148,94 @@ func (d *Docker) EnsureNetwork(ctx context.Context) error {
 }
 
 // Create 创建容器（不启动），并解析端口映射。
+// 配置了固定端口段时，在同一段内轮询分配宿主端口，冲突时自动重试。
 func (d *Docker) Create(ctx context.Context, spec Spec) (*Handle, error) {
 	portKey := fmt.Sprintf("%d/tcp", spec.InternalPort)
 	env := make([]string, 0, len(spec.Env))
 	for key, value := range spec.Env {
 		env = append(env, key+"="+value)
 	}
-	hostConfig := map[string]any{
-		"PortBindings":  map[string]any{portKey: []map[string]string{{"HostIp": d.bindHost, "HostPort": ""}}},
-		"AutoRemove":    false,
-		"RestartPolicy": map[string]string{"Name": "no"},
-		"NetworkMode":   d.networkOrDefault(),
+
+	attempts := 1
+	if d.portStart > 0 && d.portEnd >= d.portStart {
+		attempts = d.portEnd - d.portStart + 1
+		if attempts > 256 {
+			attempts = 256
+		}
 	}
-	if spec.CPU > 0 {
-		hostConfig["NanoCpus"] = int64(spec.CPU * 1e9)
-	}
-	if spec.MemoryMB > 0 {
-		hostConfig["Memory"] = int64(spec.MemoryMB) * 1024 * 1024
-	}
-	payload := map[string]any{
-		"Image":        spec.Image,
-		"Env":          env,
-		"Labels":       spec.Labels,
-		"ExposedPorts": map[string]any{portKey: struct{}{}},
-		"Tty":          false,
-		"HostConfig":   hostConfig,
-	}
-	var created struct {
-		ID string `json:"Id"`
-	}
-	resp, err := d.request(ctx, http.MethodPost, "/containers/create?name="+url.QueryEscape(spec.Name), payload, &created)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode >= 300 {
+
+	var lastErr error
+	for attempt := 0; attempt < attempts; attempt++ {
+		hostPort, ranged := d.nextHostPort()
+		hostConfig := map[string]any{
+			"PortBindings":  map[string]any{portKey: []map[string]string{{"HostIp": d.bindHost, "HostPort": hostPort}}},
+			"AutoRemove":    false,
+			"RestartPolicy": map[string]string{"Name": "no"},
+			"NetworkMode":   d.networkOrDefault(),
+		}
+		if spec.CPU > 0 {
+			hostConfig["NanoCpus"] = int64(spec.CPU * 1e9)
+		}
+		if spec.MemoryMB > 0 {
+			hostConfig["Memory"] = int64(spec.MemoryMB) * 1024 * 1024
+		}
+		payload := map[string]any{
+			"Image":        spec.Image,
+			"Env":          env,
+			"Labels":       spec.Labels,
+			"ExposedPorts": map[string]any{portKey: struct{}{}},
+			"Tty":          false,
+			"HostConfig":   hostConfig,
+		}
+		var created struct {
+			ID string `json:"Id"`
+		}
+		resp, err := d.request(ctx, http.MethodPost, "/containers/create?name="+url.QueryEscape(spec.Name), payload, &created)
+		if err != nil {
+			return nil, err
+		}
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		_ = resp.Body.Close()
+		if resp.StatusCode < 300 {
+			return &Handle{ID: created.ID}, nil
+		}
 		message := strings.TrimSpace(string(body))
 		if message == "" {
 			message = resp.Status
 		}
-		return nil, fmt.Errorf("创建容器失败（镜像 %s）: HTTP %d: %s", spec.Image, resp.StatusCode, message)
+		lastErr = fmt.Errorf("创建容器失败（镜像 %s）: HTTP %d: %s", spec.Image, resp.StatusCode, message)
+		if !ranged || !portConflict(message) {
+			return nil, lastErr
+		}
 	}
-	return &Handle{ID: created.ID}, nil
+	return nil, lastErr
+}
+
+// nextHostPort 在配置的端口段内轮询取下一个候选端口；未配置时返回空串交给 Docker 分配。
+func (d *Docker) nextHostPort() (string, bool) {
+	if d.portStart <= 0 || d.portEnd < d.portStart {
+		return "", false
+	}
+	d.portMu.Lock()
+	defer d.portMu.Unlock()
+	port := d.portNext
+	if port < d.portStart || port > d.portEnd {
+		port = d.portStart
+	}
+	d.portNext = port + 1
+	if d.portNext > d.portEnd {
+		d.portNext = d.portStart
+	}
+	return strconv.Itoa(port), true
+}
+
+// portConflict 判断 Docker 返回是否为端口占用，占用时可换端口重试。
+func portConflict(message string) bool {
+	lower := strings.ToLower(message)
+	return strings.Contains(lower, "port is already allocated") ||
+		strings.Contains(lower, "address already in use") ||
+		strings.Contains(lower, "bind for") ||
+		strings.Contains(lower, "ports are not available")
 }
 
 // Start 启动容器并解析宿主端口，生成访问地址。

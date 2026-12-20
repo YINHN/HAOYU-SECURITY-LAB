@@ -10,9 +10,9 @@
 | --- | --- |
 | 后端 | Go 1.27.1、chi v5、pgx v5、gorilla/websocket、Cobra |
 | 数据 | PostgreSQL 17（业务 + 审计哈希链）、Redis 7（票据 + 限流） |
-| 运行时 | Docker Engine API（unix socket），场景容器 |
+| 运行时 | Docker Engine API（可配置 endpoint，默认 compose 内 dind），场景容器 |
 | 前端 | React 19、TypeScript、Vite 6、Tailwind CSS v4、ECharts、xterm.js |
-| 部署 | 单机 systemd + Docker Compose（仅基础依赖）+ Caddy（TLS/反代） |
+| 部署 | 单机 Docker Compose 一套编排（hysl-server / PostgreSQL / Redis / Caddy / DinD），多阶段镜像构建 |
 
 ## 目录
 
@@ -20,7 +20,7 @@
 backend/            Go 后端（hysl-server）与场景工具链（hysl）
 frontend/           门户 / 控制台 / 大屏 / 工作室 / 审计
 scenes/             场景包示例（scene.yaml + 靶标镜像参考）
-deploy/             compose、systemd、Caddy、离线导入与升级脚本、配置模板
+deploy/             compose（server/pg/redis/caddy/dind）、多阶段镜像、部署/更新/重置脚本、配置模板
 docs/architecture.md 架构设计（选型、模块、数据模型、API、部署、规范）
 ```
 
@@ -29,8 +29,8 @@ docs/architecture.md 架构设计（选型、模块、数据模型、API、部�
 前置：Go 1.27.1、Node.js 24.13.0、Docker（用于 compose 与靶标实例，可暂时缺省）。
 
 ```bash
-# 1. 基础依赖（PostgreSQL 17 + Redis 7）
-docker compose -f deploy/docker-compose.yml up -d
+# 1. 基础依赖（PostgreSQL 17 + Redis 7；本地开发只起这两个服务并暴露到回环）
+HYSL_PG_PASSWORD=hysl_dev_pass docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml up -d postgres redis
 
 # 2. 构建后端二进制与前端静态资源
 make build
@@ -67,7 +67,7 @@ make web-dev        # http://127.0.0.1:5173
 
 > 生产环境必须设置 `bootstrap.dev_seed: false`，并通过环境变量注入管理员初始口令。
 >
-> 临时服务器部署默认创建 `admin`、`commander1`、`trainee1`、`auditor1`、`observer1` 五个账号，口令随机生成并写入 `/etc/hysl/initial-admin.txt`。`SEED_DEMO=1` 只额外增加演示账号与示例数据，不改变这批基础账号。
+> 临时服务器部署默认创建 `admin`、`commander1`、`trainee1`、`auditor1`、`observer1` 五个账号，口令随机生成并写入命名卷 `hysl-etc` 的 `/etc/hysl/initial-admin.txt`。`SEED_DEMO=1` 只额外增加演示账号与示例数据，不改变这批基础账号。
 
 ### 没有 Docker 时
 
@@ -98,23 +98,24 @@ HYSL_RUNTIME_DRIVER=disabled ./bin/hysl-server serve -config deploy/config.dev.y
 
 通过 API 上架即时生效（内存快照原子替换）；若绕过 API 直接改库（如 CLI `seed-demo`），注册表会在 30 秒内兜底热加载。
 
-## Ubuntu Server 24.04 临时服务器一键部署
+## Ubuntu Server 24.04 一键部署（完全容器化 / DinD）
 
-面向临时服务器：从 GitHub 拉取 `main` 源码，在目标机完成构建、启动与反向代理。三个脚本均幂等、带错误检查，**不包含任何密钥或 token**（密钥在首次部署时本机生成）。
+从裸机到可访问只需三步：安装 Docker → 拉源码 → `docker compose up -d --build`。平台、PostgreSQL、Redis、Caddy 与 DinD 全部由一套 compose 编排，**不再依赖宿主机 systemd 单元，也不使用宿主机 Docker 守护进程承载靶标**。
 
 | 脚本 | 作用 |
 | --- | --- |
-| `deploy/bootstrap.sh` | 初始化系统：Docker Engine + Compose 插件、git、构建工具、Caddy、Go 1.27.1、Node.js 24.13.0 |
-| `deploy/deploy.sh` | 一键部署：拉源码 → 构建后端/前端 → 启动 PostgreSQL/Redis → 迁移 → systemd → Caddy |
-| `deploy/update.sh` | 拉最新 `main` → 重新构建 → 迁移 → 原子切换 → 重启 → 健康检查，失败自动回滚 |
+| `deploy/bootstrap.sh` | 只装 Docker Engine + Compose 插件 + git（以及 curl/openssl/jq 等脚本依赖） |
+| `deploy/deploy.sh` | 拉 `main` → 多阶段构建镜像 → `docker compose up -d` → 健康检查 → 初始账号校验 |
+| `deploy/update.sh` | 拉最新 `main` → 新标签重建 → 滚动重建 → 健康检查，失败回滚上一镜像 |
+| `deploy/reset.sh` | 删除 compose 容器/卷/网络/内层镜像与平台镜像 |
 
 ### 前置条件
 
 - Ubuntu Server 24.04 LTS（x86_64 / aarch64），具备 root 或 sudo 权限。
-- 服务器可访问 GitHub、Docker 官方源、go.dev、nodejs.org；受限网络请先配置 HTTP 代理或改用备用镜像。
+- 服务器可访问 GitHub、Docker 官方源与 Docker Hub（构建镜像与拉取基础镜像）；受限网络请先配置 HTTP 代理或改用私有镜像源。
 - 域名已生效：`lab.haoyu888.com`（主站）与 `screen.haoyu888.com`（大屏）的 A 记录指向本机公网 IP，安全组/防火墙放通 80、443。
-- 临时服务器没有域名时，可只用 IP + 80 端口访问（见下文 `ENABLE_DOMAINS=0`）。
-- 私有仓库需在服务器上自行准备 Git 凭据（SSH key 或 credential helper）；脚本不会保存任何凭据。
+- 临时服务器没有域名时，可只用 IP + 80 端口访问（`ENABLE_DOMAINS=0`）。
+- 私有仓库需在服务器上自行准备 Git 凭据；脚本不会保存任何凭据。
 
 ### 1. 获取脚本
 
@@ -124,15 +125,13 @@ sudo git clone --depth 1 https://github.com/YINHN/HAOYU-SECURITY-LAB.git /opt/hy
 cd /opt/hysl-deploy
 ```
 
-已手动 clone 过也可直接 `cd` 到仓库目录执行后续脚本。
-
 ### 2. 初始化系统
 
 ```bash
 sudo deploy/bootstrap.sh
 ```
 
-安装并固定：Docker Engine + Compose 插件、git、build-essential、Caddy、Go 1.27.1、Node.js 24.13.0。重复执行会检测版本并跳过已安装部分。
+只安装 Docker Engine、Compose 插件、buildx 与 git；不安装 Go、Node.js、Caddy，也不注册 `hysl-server` 服务。
 
 ### 3. 一键部署
 
@@ -157,14 +156,16 @@ sudo env TLS_MODE=off deploy/deploy.sh
 | `ENABLE_DOMAINS` | `1` | `0` 表示不使用域名，仅 IP + 80 端口 |
 | `TLS_MODE` | `auto` | `auto` 自动 HTTPS；`off` 域名走 HTTP，不申请证书 |
 | `HYSL_ADMIN_USER` | `admin` | 管理员用户名 |
-| `HYSL_ADMIN_PASSWORD` | 随机生成 | 管理员口令（≥10 位）；其余角色口令自动随机 |
-| `SEED_DEMO` | `0` | `1` 时增加额外演示账号与示例数据，不影响基础账号 |
+| `HYSL_ADMIN_PASSWORD` | 随机生成 | 管理员口令（≥10 位，仅首次初始化生效） |
+| `SEED_DEMO` | `0` | `1` 时增加额外演示账号与示例数据 |
 | `BUILD_TARGETS` | `0` | `1` 时部署/更新后只构建缺失的靶标镜像，失败不阻断平台 |
+| `BUILD_PULL` | `0` | `1` 时构建平台镜像拉取最新基础镜像 |
+| `HYSL_TARGET_PORT_START/END` | `20000` / `20199` | dind 发布到宿主机的靶标端口段 |
 | `HYSL_REPO_URL` | 本仓库 GitHub 地址 | 源码来源；私有仓库请先配置凭据 |
 
-部署脚本会完成：拉取 `main` → 构建 `hysl-server`/`hysl` 与前端静态文件 → 启动 PostgreSQL 17 与 Redis 7 → 执行迁移 → 切换 `current` 软链 → 注册并启动 `hysl-server` → 生成 `/etc/caddy/Caddyfile` 并重载 Caddy。
+部署脚本会完成：拉取 `main` → 生成/复用 `/opt/hysl/state/compose.env` → 多阶段构建 `hysl/hysl-server` 与 `hysl/hysl-caddy` → `docker compose up -d` 启动 PostgreSQL 17、Redis 7、dind、hysl-server、Caddy → 健康检查 → 验证五类初始账号 → 生成入口自检。
 
-### 4. 访问
+### 4. 访问与初始账号
 
 | 入口 | 地址 | 说明 |
 | --- | --- | --- |
@@ -183,11 +184,13 @@ sudo env TLS_MODE=off deploy/deploy.sh
 | `observer1` | 观察者 |
 
 - 管理员口令可用 `HYSL_ADMIN_PASSWORD`（≥10 位）指定，其余账号随机生成。
-- 部署脚本会在终端打印全部账号与口令，并写入 `/etc/hysl/initial-admin.txt`（0600）。
+- 部署脚本会打印全部账号与口令；文件位于命名卷 `hysl-etc` 的 `/etc/hysl/initial-admin.txt`（0600）。
 - 服务启动时创建尚不存在的初始账号；已存在的账号不会被覆盖，重复部署安全。
 
 ```bash
-sudo cat /etc/hysl/initial-admin.txt   # 0600；登录后立即改密并删除该文件
+docker run --rm -v hysl-etc:/etc/hysl --entrypoint cat alpine:3.20 /etc/hysl/initial-admin.txt
+# 或
+docker exec hysl-server cat /etc/hysl/initial-admin.txt
 ```
 
 #### 修改账号口令
@@ -209,150 +212,143 @@ curl -fsS -X POST "http://127.0.0.1:8080/api/v1/auth/password" \
 五个基础账号已默认创建；如需更多队员/负责人，管理员登录后调用 `POST /api/v1/users`：
 
 ```bash
-# 追加演练队员
 curl -fsS -X POST "http://127.0.0.1:8080/api/v1/users" \
   -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
   -d '{"username":"trainee2","displayName":"演练队员·李四","role":"trainee","password":"<至少10位>"}'
 ```
 
-角色可选：`trainee`（演练队员）、`commander`（演练负责人）、`auditor`（合规审计员）、`observer`（观察者）、`admin`（靶场管理员）。新账号可直接在登录页使用。
+角色可选：`trainee`、`commander`、`auditor`、`observer`、`admin`。
 
 #### 额外演示数据（可选）
-
-`SEED_DEMO=1` 只增加额外演示账号与示例数据，不影响上述五类基础账号：
 
 ```bash
 sudo env SEED_DEMO=1 deploy/deploy.sh
 ```
 
-会额外创建演示账号 `trainee2`（口令 `Hysl@Dev2026`），并导入示例场景、授权书与演练。**仅限临时/演示环境**；正式环境保持默认关闭。
+只额外增加演示账号 `trainee2`（口令 `Hysl@Dev2026`）并导入示例场景、授权书与演练，**不改变五类基础账号**；仅限临时/演示环境。
 
-### 5. 目录与配置
+### 5. compose 拓扑、端口与卷
+
+```
+浏览器 ── 80/443 ──> caddy ── hysl-edge ──> hysl-server ── hysl-backend ──> postgres / redis
+                                              │
+                                              └── hysl-runtime ──> dind（tcp://dind:2375）
+                                                                       └──> 内层靶标容器（hysl-targets）
+```
+
+| 服务 | 端口 | 说明 |
+| --- | --- | --- |
+| `caddy` | `80`、`443`、`443/udp` | 自动 HTTPS、大屏域名、IP 兜底、WebSocket 反代、SPA 静态资源 |
+| `hysl-server` | `127.0.0.1:8080` | API、WebSocket、健康检查；公网只经 Caddy |
+| `dind` | `20000-20199` | 靶标端口段；平台在段内分配，dind 统一发布到宿主机 |
+| `postgres` / `redis` | 仅内网 | 不发布端口，只加入 `hysl-backend` |
+
+| 命名卷 | 容器内路径 | 用途 |
+| --- | --- | --- |
+| `hysl-etc` | `/etc/hysl` | `config.yaml`、`hysl.env`、`initial-admin.txt` |
+| `hysl-data` | `/var/lib/hysl` | `packages` / `reports` / `recordings` / `backup` |
+| `hysl-pgdata` | PostgreSQL 数据目录 | 业务与审计数据 |
+| `hysl-redis` | `/data` | 票据与限流 |
+| `hysl-dind` | `/var/lib/docker` | 内层镜像与靶标容器 |
+| `hysl-caddy-data` / `hysl-caddy-config` | `/data` / `/config` | 证书、ACME 账户与 Caddy 配置 |
+
+宿主机只保留源码与 compose 变量：
 
 | 路径 | 用途 |
 | --- | --- |
 | `/opt/hysl/src` | 源码（`git` 工作区，跟踪 `main`） |
-| `/opt/hysl/releases/<时间戳>` | 每次构建的不可变产物（二进制 + `web/`） |
-| `/opt/hysl/current` | 指向当前版本的软链，原子切换 |
-| `/etc/hysl/config.yaml` | 运行配置（来自 `deploy/config.prod.yaml`） |
-| `/etc/hysl/hysl.env` | systemd 读取的密钥与运行参数，0600 |
-| `/etc/hysl/compose.env` | Compose 使用的数据库口令，0600 |
-| `/etc/hysl/initial-admin.txt` | 五类角色初始账号口令，0600 |
-| `/var/lib/hysl` | 场景包、报告、备份 |
-| `/var/log/hysl` | Caddy 访问日志 |
+| `/opt/hysl/state/compose.env` | 数据库口令、域名、端口段、镜像标签，0600 |
 
 ### 6. 更新与回滚
 
 ```bash
-sudo deploy/update.sh                # 拉最新 main、重建、迁移、切换、重启、健康检查
+sudo deploy/update.sh                # 拉最新 main、按新提交打标签重建、滚动重建、健康检查
 sudo env FORCE=1 deploy/update.sh    # 无新提交也强制重建
 ```
 
-任何阶段失败都不会切换流量；重启或健康检查失败会自动切回上一版本并重启。历史版本默认保留 5 个（`RELEASE_KEEP` 可调）。
+- 构建失败：不切换镜像，旧容器继续运行。
+- 启动或健康检查失败：自动把 `HYSL_SERVER_IMAGE` / `HYSL_CADDY_IMAGE` 指回上一标签并重新 `up -d`。
+- 历史镜像默认保留 5 个（`RELEASE_KEEP` 可调）。
+- 数据库迁移随新版本启动自动执行；回滚只回退镜像，不回滚已应用的迁移，涉及破坏性变更时需先备份。
 
 彻底清空重装：
 
 ```bash
-sudo deploy/reset.sh                  # 只打印将删除的内容
-sudo deploy/reset.sh --yes            # 执行，需输入 RESET 二次确认
-sudo deploy/reset.sh --yes --keep-targets  # 保留靶标镜像
+sudo deploy/reset.sh                       # 只打印将删除的内容
+sudo deploy/reset.sh --yes                 # 执行，需输入 RESET 二次确认
+sudo deploy/reset.sh --yes --keep-targets  # 保留 dind 卷与内层靶标镜像
 ```
 
-数据库与靶标实例数据会被清空，且不可恢复；细节见 [deploy/DEPLOY.md](deploy/DEPLOY.md)。
+数据库、平台数据与靶标实例数据会被清空且不可恢复；细节见 [deploy/DEPLOY.md](deploy/DEPLOY.md)。
 
 ### 7. 运维命令
 
 ```bash
-systemctl status hysl-server caddy
-journalctl -u hysl-server -f
-journalctl -u caddy -f
+docker compose -p hysl --env-file /opt/hysl/state/compose.env -f /opt/hysl/src/deploy/docker-compose.yml ps
+docker logs -f hysl-server
+docker logs -f hysl-caddy
+docker logs -f hysl-dind
 curl -fsS http://127.0.0.1:8080/healthz
 curl -fsS http://127.0.0.1:8080/readyz    # 数据库 / Redis / 容器运行时明细
-docker ps --filter name=hysl-
+docker exec hysl-dind docker ps --filter name=hysl-
 sudo deploy/scripts/backup.sh
 ```
 
 ### 8. TLS 与证书
 
-- 域名模式使用 Caddy 自动 HTTPS：证书申请、续期、存储均由 Caddy 管理，脚本不写死任何证书路径。
-- 首次签发要求 80/443 可达且域名已解析到本机；证书就绪前可通过 `http://<服务器IP>/` 兜底访问。
+- Caddy 自动申请、续期并持久化证书到 `hysl-caddy-data` 卷，脚本不写死证书路径。
+- 首次签发要求 80/443 可达且域名已解析到本机；证书就绪前可通过 `http://<服务器IP>/` 兜底。
 - `TLS_MODE=off` 只服务 HTTP；`ENABLE_DOMAINS=0` 完全不申请证书。
-- 域名 HTTP 入口会 301 跳转到 HTTPS，IP 入口保持 HTTP。
+- 域名 HTTP 入口 301 跳转 HTTPS，IP 入口保持 HTTP。
+- `HYSL_ACME_EMAIL` 可选，用于 ACME 账户邮箱。
 
-### 9. 靶标镜像
+### 9. 靶标镜像（构建与离线导入都走 dind）
 
-平台自身启动不依赖靶标镜像，但创建实例时运行时会按 `scene.yaml` 的 `targets[].image` 启动容器；**目标机缺少镜像时，实例一定「编排失败」**。同机重新部署镜像仍在，无需重建；换服务器或清理过 Docker 后才需要构建/导入。
+平台启动不依赖靶标镜像，但创建实例时运行时会按 `scene.yaml` 的 `targets[].image` 在 dind 内启动容器；**内层缺少镜像时，实例一定「编排失败」**。
 
 ```bash
-# 部署/更新时自动补齐缺失镜像（只构建缺失项，失败不阻断平台）
+# 部署/更新时自动补齐缺失镜像（写入 dind，失败不阻断平台）
 sudo env BUILD_TARGETS=1 deploy/deploy.sh
 sudo env BUILD_TARGETS=1 deploy/update.sh
 
-# 手动构建（默认 PULL=never，需先导入基础镜像）
+# 手动构建（上下文从宿主机流式发送到 dind，默认 PULL=never）
 sudo deploy/build-targets.sh
 sudo deploy/build-targets.sh --missing
 sudo deploy/build-targets.sh --scene web-sqli
 sudo deploy/build-targets.sh --list
 
-# 离线导入（联网机先执行 scenes/images/export-images.sh）
+# 离线导入到 dind 内层（联网机先执行 scenes/images/export-images.sh）
 sudo deploy/build-targets.sh --load /root/offline-targets
+sudo deploy/scripts/load-images.sh --dind /root/offline-targets
 ```
 
-脚本按 `scenes/images/images.txt` 构建场景声明的镜像名与固定标签，并用 `docker image inspect` 校验、输出成功/失败清单与镜像 ID。镜像缺失、`hysl-targets` 网络、Docker socket 权限、端口占用的完整排查见 [deploy/DEPLOY.md](deploy/DEPLOY.md)。
+- 镜像名与标签来自 `scenes/images/images.txt`，并与 `scene.yaml` 交叉校验。
+- 构建与导入通过 `docker exec -i hysl-dind docker ...` 完成，不写宿主机 Docker。
+- 基础镜像（`python:3.12-slim`、`php:8.3-*`、`mysql:8.4`、`alpine:3.20`）也必须先 `docker load` 进 dind，离线构建才能成功。
+- 平台管理端「靶标镜像」页面的构建/导入接口同样通过 `HYSL_DOCKER_HOST` 访问 dind。
 
-靶标容器只会加入 `hysl-targets` 桥接网络，与平台进程隔离。
+### 10. DinD 安全边界与资源建议
 
-### 10. 安全说明
-
-- 脚本不含任何口令、token 或证书；JWT 密钥、数据库口令、五类初始账号口令均在首次部署时用 `openssl` 生成并写入 0600 文件。
-- `hysl-server` 以系统用户 `hysl` 运行，systemd 单元启用 `ProtectSystem=strict`、只读 `/opt/hysl` 与 `/etc/hysl`。
+- `dind` 使用 `privileged: true`，等价于宿主机 root 能力；它是本方案唯一的高权限容器。请确保宿主机只运行受信工作负载，不要把 dind 的 2375 端口发布到公网或宿主机回环之外。
+- dind 只加入 `hysl-runtime` 网络（与 Caddy、PostgreSQL、Redis 隔离）；靶标容器只加入 dind 内层的 `hysl-targets` 桥接网络，无法直接访问 compose 内网。
+- 平台以非 root 用户（uid 10001）运行，根文件系统只读，仅挂载 `hysl-etc` 与 `hysl-data` 两个卷，`cap_drop: ALL`。
+- 建议资源：4–8 vCPU、16 GB 内存起步；`HYSL_DIND_CPUS`（默认 4）与 `HYSL_DIND_MEMORY`（默认 8g）限制内层构建与靶标总量；靶标端口段默认 200 个，每个发布端口会占用一个 docker-proxy 进程，实例规模更大时按需调大并同步调整宿主机资源。
+- 备份 `hysl-etc`、`hysl-data` 与 `hysl-pgdata` 三个卷即可恢复业务；`compose.env` 中的数据库口令必须与卷一起备份。
 - 私有仓库凭据由操作者自行配置，脚本不会写入或回显凭据。
 
-## 生产部署（单机，手工/离线）
+### 11. 离线交付
+
+联网机器执行 `deploy/scripts/offline-bundle.sh`（`WITH_TARGET_BASE=1` 可附带靶标构建基础镜像），产物在 `dist/offline/`（镜像 tar.gz、场景包、`SHA256SUMS`、`manifest.txt`）。目标机：
 
 ```bash
-# 1. 目标机准备用户与目录
-sudo useradd --system --home /opt/hysl --shell /usr/sbin/nologin hysl
-sudo install -d -m 0755 /opt/hysl/releases /etc/hysl
-sudo install -d -m 0750 -o hysl -g hysl /var/lib/hysl /var/log/hysl
-
-# 2. 离线镜像与二进制
-deploy/scripts/load-images.sh deploy/dist/offline          # 目标机
-sudo install -d -m 0755 /opt/hysl/releases/<版本>/web
-sudo install -m 0755 bin/hysl-server /opt/hysl/releases/<版本>/hysl-server
-sudo cp -r frontend/dist/* /opt/hysl/releases/<版本>/web/
-sudo ln -sfn /opt/hysl/releases/<版本> /opt/hysl/current
-
-# 3. 配置与密钥
-sudo cp deploy/config.prod.yaml /etc/hysl/config.yaml
-sudo cp deploy/hysl.env.example /etc/hysl/hysl.env
-sudo chmod 0600 /etc/hysl/hysl.env   # 填入数据库口令、JWT 密钥、管理员口令
-
-# 4. 运行时网络与 systemd
-deploy/scripts/init-runtime.sh
-sudo cp deploy/systemd/hysl-server.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now hysl-server
-
-# 5. 反向代理（TLS + WS + SPA + 大屏域名 + IP 兜底）
-# 推荐直接执行 deploy/deploy.sh 自动生成；手工部署可参考 deploy/Caddyfile
-sudo cp deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
+# 平台与构建基础镜像 → 宿主机 Docker
+sudo deploy/scripts/load-images.sh dist/offline
+# 靶标与基础镜像 → dind 内层
+sudo deploy/scripts/load-images.sh --dind dist/offline
+sudo deploy/build-targets.sh --load dist/offline-targets
 ```
 
-健康检查：`curl http://127.0.0.1:8080/readyz`。
-
-### 升级（停服 ≤5 分钟）
-
-源码部署使用 `sudo deploy/update.sh`（自动拉取 main、构建、回滚）；离线二进制升级使用：
-
-```bash
-sudo deploy/scripts/upgrade.sh ./hysl-server-<新版本>
-```
-
-脚本会预置版本目录、执行幂等迁移、重启服务、轮询 `/readyz`，失败自动回滚到上一版本。场景包更新走热加载，不占用该窗口。
-
-### 离线交付
-
-联网机器执行 `deploy/scripts/offline-bundle.sh`，产物在 `dist/offline/`（镜像 tar.gz、场景包、`SHA256SUMS`、`manifest.txt`），目标机用 `load-images.sh` 导入，全过程不访问外部镜像仓库。
+全过程可完全不访问外部镜像仓库。
 
 ## 常用命令
 
@@ -378,8 +374,8 @@ make demo          # 导入演示数据
 - **授权即边界**：开局前预检演练时间窗、授权书状态、授权时间窗、参与人、全部靶标网段与禁止行为声明，六项结果逐条展示；创建实例时服务端再次校验，前端无法绕过；未签署不可开局，到期强制销毁且无续期接口。
 - **审计只读**：`audit_logs` 仅追加，数据库触发器阻断 `UPDATE/DELETE/TRUNCATE`；`prev_hash → hash` 链式可校验；管理员同样只读。
 - **职责分离**：管理员负责平台与场景上架，不参与授权签署与演练指挥；审计员只读。
-- **密钥管理**：JWT 密钥与数据库口令只通过 `/etc/hysl/hysl.env`（0600）注入，启动时校验长度并拒绝生产默认值。
-- **靶标隔离**：实例仅加入 `hysl-targets` 桥接网络，按场景声明的网段纳管，实例销毁时强制删除容器与匿名卷。
+- **密钥管理**：JWT 密钥与数据库口令只通过命名卷 `hysl-etc` 中的 `/etc/hysl/hysl.env`（0600）注入，启动时校验长度并拒绝生产默认值。
+- **靶标隔离**：实例仅加入 dind 内层的 `hysl-targets` 桥接网络，按场景声明的网段纳管，实例销毁时强制删除容器与匿名卷；靶标与 compose 控制面网络隔离。
 
 ## API
 
@@ -387,6 +383,6 @@ make demo          # 导入演示数据
 
 ## 当前状态与后续
 
-- 已实现（V1.0）：认证与五角色 RBAC；场景注册、解析校验、灰度、上架、回滚；授权书创建/签署/撤销、开局前六项预检、到期强制销毁；实例创建/启动/停止/回收与标签化；浏览器终端（一次性票据 + `docker exec`）与跳板机凭证双通道；关卡、过程分、违规扣分、报告复核与封存；报告归档编号与 HTML/PDF 双份导出；审计哈希链、态势大屏、场景工具链、离线部署与升级脚本。
-- 待目标机联调：真实 Docker 环境下的实例编排与终端链路复核、跳板机 SSH 镜像、过程录屏留存策略。
+- 已实现（V1.0）：认证与五角色 RBAC；场景注册、解析校验、灰度、上架、回滚；授权书创建/签署/撤销、开局前六项预检、到期强制销毁；实例创建/启动/停止/回收与标签化；浏览器终端（一次性票据 + `docker exec`）与跳板机凭证双通道；关卡、过程分、违规扣分、报告复核与封存；报告归档编号与 HTML/PDF 双份导出；审计哈希链、态势大屏、场景工具链、完全容器化（DinD）部署与升级脚本。
+- 待目标机联调：真实 DinD 环境下的实例编排、靶标端口发布与终端链路复核、跳板机 SSH 镜像、过程录屏留存策略。
 - 待产品确认：报告归档与过程记录留存年限、镜像签名与 SBOM、禁止行为文案对齐策略、跨演练能力画像。

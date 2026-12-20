@@ -1,57 +1,229 @@
-# 本地/测试用基础依赖：PostgreSQL 17 + Redis 7
+# 浩宇攻防实验室 · 完整容器化编排（一套 compose 起停整套平台）
 #
-# 生产单机部署同样使用这两个容器（或宿主直装），镜像需离线导入：
-#   deploy/scripts/offline-bundle.sh  # 联网机器导出
-#   deploy/scripts/load-images.sh     # 目标机导入
+# 拓扑：
+#   caddy（80/443）── edge ──> hysl-server ── backend ──> postgres / redis
+#                                          └── runtime ──> dind
+#   靶标容器全部运行在 dind 内层 daemon，平台通过 HYSL_DOCKER_HOST 连接。
+#
+# 所有持久化数据都落命名卷，容器内目录沿用绝对路径：
+#   hysl-etc        /etc/hysl        配置、hysl.env、初始账号凭据
+#   hysl-data       /var/lib/hysl    packages / reports / recordings / backup
+#   hysl-pgdata     PostgreSQL
+#   hysl-redis      Redis
+#   hysl-dind       dind 内层镜像与容器数据
+#   hysl-caddy-data / hysl-caddy-config  Caddy 证书与配置
+#
+# 变量由 deploy/lib/common.sh 写入 --env-file；手工执行时至少需要 HYSL_PG_PASSWORD。
+
+name: hysl
+
 services:
+  hysl-init:
+    image: ${HYSL_SERVER_IMAGE:-hysl/hysl-server:local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile
+      target: server
+      args:
+        VERSION: ${HYSL_VERSION:-dev}
+    user: "0:0"
+    entrypoint: ["/usr/local/bin/hysl-init"]
+    restart: "no"
+    network_mode: none
+    environment:
+      HYSL_PG_PASSWORD: ${HYSL_PG_PASSWORD:?请在 compose env 中设置 HYSL_PG_PASSWORD}
+      HYSL_ADMIN_USER: ${HYSL_ADMIN_USER:-admin}
+      HYSL_ADMIN_PASSWORD: ${HYSL_ADMIN_PASSWORD:-}
+      HYSL_SITE_URL: ${HYSL_SITE_URL:-http://127.0.0.1}
+      HYSL_PUBLIC_HOST: ${HYSL_PUBLIC_HOST:-127.0.0.1}
+      HYSL_TARGET_PORT_START: ${HYSL_TARGET_PORT_START:-20000}
+      HYSL_TARGET_PORT_END: ${HYSL_TARGET_PORT_END:-20199}
+      HYSL_RECORDING_RETENTION: ${HYSL_RECORDING_RETENTION:-720h}
+      HYSL_LOG_LEVEL: ${HYSL_LOG_LEVEL:-info}
+      SEED_DEMO: ${SEED_DEMO:-0}
+    volumes:
+      - hysl-etc:/etc/hysl
+      - hysl-data:/var/lib/hysl
+
   postgres:
-    image: postgres:17-alpine
+    image: ${HYSL_POSTGRES_IMAGE:-postgres:17-alpine}
     container_name: hysl-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: hysl
-      POSTGRES_PASSWORD: ${HYSL_PG_PASSWORD:-hysl_dev_pass}
+      POSTGRES_PASSWORD: ${HYSL_PG_PASSWORD:?请在 compose env 中设置 HYSL_PG_PASSWORD}
       POSTGRES_DB: hysl
-      TZ: Asia/Shanghai
+      TZ: ${TZ:-Asia/Shanghai}
     command:
       - postgres
       - -c
-      - max_connections=200
+      - max_connections=${HYSL_PG_MAX_CONNECTIONS:-200}
       - -c
-      - shared_buffers=4GB
+      - shared_buffers=${HYSL_PG_SHARED_BUFFERS:-1GB}
       - -c
-      - effective_cache_size=24GB
+      - effective_cache_size=${HYSL_PG_EFFECTIVE_CACHE_SIZE:-3GB}
       - -c
-      - maintenance_work_mem=512MB
+      - maintenance_work_mem=${HYSL_PG_MAINTENANCE_WORK_MEM:-256MB}
       - -c
       - wal_compression=on
-      - -c
-      - synchronous_commit=off
-    ports:
-      - "127.0.0.1:5432:5432"
     volumes:
       - hysl-pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U hysl -d hysl"]
       interval: 10s
       timeout: 5s
-      retries: 6
+      retries: 10
+      start_period: 20s
+    stop_grace_period: 60s
 
   redis:
-    image: redis:7-alpine
+    image: ${HYSL_REDIS_IMAGE:-redis:7-alpine}
     container_name: hysl-redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "2gb", "--maxmemory-policy", "allkeys-lru"]
-    ports:
-      - "127.0.0.1:6379:6379"
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - ${HYSL_REDIS_MAXMEMORY:-1gb}
+      - --maxmemory-policy
+      - allkeys-lru
     volumes:
       - hysl-redis:/data
+    networks:
+      - backend
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 3s
-      retries: 6
+      retries: 10
+
+  dind:
+    image: ${HYSL_DIND_IMAGE:-docker:27-dind}
+    container_name: hysl-dind
+    restart: unless-stopped
+    privileged: true
+    command:
+      - dockerd
+      - --host=tcp://0.0.0.0:2375
+      - --host=unix:///var/run/docker.sock
+      - --tls=false
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - hysl-dind:/var/lib/docker
+    networks:
+      - runtime
+    # 内层靶标端口段由平台固定分配；只有该段会被发布到宿主机。
+    ports:
+      - "${HYSL_TARGET_PORT_START:-20000}-${HYSL_TARGET_PORT_END:-20199}:${HYSL_TARGET_PORT_START:-20000}-${HYSL_TARGET_PORT_END:-20199}"
+    healthcheck:
+      test: ["CMD", "docker", "info"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    # 独立资源边界：避免靶标构建/运行挤占平台自身。
+    cpus: ${HYSL_DIND_CPUS:-4.0}
+    mem_limit: ${HYSL_DIND_MEMORY:-8g}
+    pids_limit: 8192
+    shm_size: 1gb
+
+  hysl-server:
+    image: ${HYSL_SERVER_IMAGE:-hysl/hysl-server:local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile
+      target: server
+      args:
+        VERSION: ${HYSL_VERSION:-dev}
+    container_name: hysl-server
+    restart: unless-stopped
+    depends_on:
+      hysl-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      dind:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - hysl-etc:/etc/hysl
+      - hysl-data:/var/lib/hysl
+    networks:
+      - edge
+      - backend
+      - runtime
+    # 仅本机回环暴露，便于部署脚本健康检查与运维；公网入口统一走 Caddy。
+    ports:
+      - "127.0.0.1:${HYSL_APP_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 40s
+    stop_grace_period: 30s
+
+  caddy:
+    image: ${HYSL_CADDY_IMAGE:-hysl/hysl-caddy:local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile
+      target: caddy
+    container_name: hysl-caddy
+    restart: unless-stopped
+    depends_on:
+      hysl-server:
+        condition: service_healthy
+    environment:
+      LAB_DOMAIN: ${LAB_DOMAIN:-lab.haoyu888.com}
+      SCREEN_DOMAIN: ${SCREEN_DOMAIN:-screen.haoyu888.com}
+      ENABLE_DOMAINS: ${ENABLE_DOMAINS:-1}
+      TLS_MODE: ${TLS_MODE:-auto}
+      HYSL_ACME_EMAIL: ${HYSL_ACME_EMAIL:-}
+      HYSL_UPSTREAM: hysl-server:8080
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - hysl-caddy-data:/data
+      - hysl-caddy-config:/config
+    networks:
+      - edge
+
+networks:
+  edge:
+    name: hysl-edge
+  backend:
+    name: hysl-backend
+  runtime:
+    name: hysl-runtime
 
 volumes:
+  hysl-etc:
+    name: hysl-etc
+  hysl-data:
+    name: hysl-data
   hysl-pgdata:
+    name: hysl-pgdata
   hysl-redis:
+    name: hysl-redis
+  hysl-dind:
+    name: hysl-dind
+  hysl-caddy-data:
+    name: hysl-caddy-data
+  hysl-caddy-config:
+    name: hysl-caddy-config

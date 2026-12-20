@@ -1,0 +1,12 @@
+# 构建上下文只保留源码与场景，避免把本地依赖/产物送进 Docker。
+.git
+.gitignore
+.attachments
+bin
+dist
+var
+**/node_modules
+frontend/dist
+**/*.log
+**/*.hyslpkg
+.deploy-tmp

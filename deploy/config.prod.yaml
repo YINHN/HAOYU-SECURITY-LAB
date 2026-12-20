@@ -1,4 +1,5 @@
-# 生产配置模板：复制到 /etc/hysl/config.yaml，密钥通过 /etc/hysl/hysl.env 注入
+# 生产配置模板：容器化部署由 hysl-init 复制到 /etc/hysl/config.yaml（命名卷），
+# 密钥与部署参数通过 /etc/hysl/hysl.env 注入。
 env: prod
 
 http:
@@ -53,9 +54,14 @@ auth:
 
 runtime:
   driver: docker
-  docker_host: "unix:///var/run/docker.sock"
+  # 默认连接 compose 内的 dind；裸机部署可用 HYSL_DOCKER_HOST=unix:///var/run/docker.sock 覆盖。
+  docker_host: "tcp://dind:2375"
   public_host: "hysl.example.internal"
+  bind_host: "0.0.0.0"
   network: "hysl-targets"
+  # dind 场景下平台在固定端口段内分配靶标端口，与 compose 的 dind 端口映射一致。
+  port_range_start: 20000
+  port_range_end: 20199
   max_instances: 60
   max_instances_per_user: 6
   instance_ttl: 4h

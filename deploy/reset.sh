@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# 浩宇攻防实验室 · 清空本机并准备重装（危险操作）
+# 浩宇攻防实验室 · 清空容器化部署（危险操作）
 #
 # 默认只打印将删除的内容并退出；确认无误后加 --yes 执行，执行前还需输入 RESET。
 #
 # 用法：
-#   sudo deploy/reset.sh                     # 只打印计划（等同 --dry-run）
-#   sudo deploy/reset.sh --yes               # 执行，需输入 RESET 二次确认
-#   sudo deploy/reset.sh --yes --keep-targets  # 保留 hysl/target-* 镜像
-#   sudo deploy/reset.sh --dry-run           # 只打印计划
+#   sudo deploy/reset.sh                       # 只打印计划（等同 --dry-run）
+#   sudo deploy/reset.sh --yes                 # 执行，需输入 RESET 二次确认
+#   sudo deploy/reset.sh --yes --keep-targets  # 保留 dind 卷与内层靶标镜像
 set -euo pipefail
 
 # 解析脚本绝对路径（支持任意 cwd、sudo 与软链），并校验依赖库是否随包解压
@@ -44,11 +43,15 @@ usage() {
 
   --yes           执行清空（仍需输入 RESET 二次确认）
   --dry-run       只打印计划，不执行
-  --keep-targets  保留 hysl/target-* 靶标镜像（默认删除）
+  --keep-targets  保留 dind 命名卷与内层靶标镜像（默认删除）
   -h, --help      显示帮助
 
-将停止并禁用 hysl-server，移除 HYSL 管理的 Caddy 站点配置（保留 Caddy 本体），
-删除 hysl 容器、数据卷、hysl-targets 网络，以及 /opt/hysl、/etc/hysl、/var/lib/hysl。
+将删除：
+  - hysl compose 的全部容器与网络；
+  - hysl-etc / hysl-data / hysl-pgdata / hysl-redis / hysl-caddy-* 命名卷；
+  - hysl-dind 命名卷（--keep-targets 时保留，内层镜像随卷保留）；
+  - 宿主机上的平台镜像 hysl/hysl-server:* 与 hysl/hysl-caddy:*；
+  - /opt/hysl/state（compose 变量与数据库口令）。
 数据库与靶标实例数据会被清空且不可恢复。
 EOF
 }
@@ -70,92 +73,79 @@ while (( $# > 0 )); do
 done
 
 require_root "$@"
-require_systemd
+require_docker
 
-# 未显式 --yes 时一律按 dry-run 处理
 if (( YES == 0 )); then
   DRY_RUN=1
 fi
 
-docker_ready() {
-  command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1
-}
-
-unit_file="/etc/systemd/system/${HYSL_SERVICE}.service"
-caddy_file="/etc/caddy/Caddyfile"
-caddy_dropin="/etc/systemd/system/caddy.service.d/hysl.conf"
-
-caddy_managed() {
-  [[ -f "${caddy_file}" ]] && grep -q "HYSL-MANAGED" "${caddy_file}"
+compose_available() {
+  [[ -f "${HYSL_COMPOSE_FILE}" && -f "${HYSL_COMPOSE_ENV}" ]] && docker compose version >/dev/null 2>&1
 }
 
 list_containers() {
-  docker_ready || return 0
-  docker ps -aq --filter "label=hysl.managed=true" 2>/dev/null || true
+  docker ps -a --format '{{.Names}}' 2>/dev/null \
+    | grep -E '^hysl-' || true
 }
 
 list_volumes() {
-  docker_ready || return 0
-  docker volume ls --format '{{.Name}}' 2>/dev/null | grep -E '^hysl_hysl-(pgdata|redis)$' || true
+  local vol
+  for vol in "${HYSL_VOL_ETC}" "${HYSL_VOL_DATA}" "${HYSL_VOL_PG}" "${HYSL_VOL_REDIS}" \
+    "${HYSL_VOL_CADDY_DATA}" "${HYSL_VOL_CADDY_CONFIG}" "${HYSL_VOL_DIND}"; do
+    if docker volume inspect "${vol}" >/dev/null 2>&1; then
+      if [[ "${vol}" == "${HYSL_VOL_DIND}" && ${KEEP_TARGETS} -eq 1 ]]; then
+        continue
+      fi
+      printf '%s\n' "${vol}"
+    fi
+  done
 }
 
-list_networks() {
-  docker_ready || return 0
-  if docker network inspect "${HYSL_NETWORK}" >/dev/null 2>&1; then
-    printf '%s\n' "${HYSL_NETWORK}"
-  fi
+list_platform_images() {
+  docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null \
+    | grep -E "^(${HYSL_SERVER_REPO}|${HYSL_CADDY_REPO}):" || true
 }
 
-list_images() {
-  docker_ready || return 0
-  docker images --format '{{.Repository}}:{{.Tag}}' 'hysl/target-*' 2>/dev/null || true
+list_target_images() {
+  dind_ready || return 0
+  dind_docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep -E '^hysl/target-' || true
 }
 
 print_plan() {
   step "清空计划（本机：$(hostname)）"
-  warn "数据库（PostgreSQL）与靶标实例数据会被清空，且不可恢复"
-  printf '\n  将停止并禁用 systemd 服务：%s\n' "${HYSL_SERVICE}"
-  printf '  将删除 systemd 单元：%s\n' "${unit_file}"
-  if caddy_managed; then
-    printf '  将停止并禁用 Caddy，备份并移除 HYSL 站点配置：%s\n' "${caddy_file}"
-  else
-    printf '  Caddy：未发现 HYSL-MANAGED 配置，将保留现有 Caddy 站点配置\n'
-  fi
-  if [[ -f "${caddy_dropin}" ]]; then
-    printf '  将删除 Caddy drop-in：%s\n' "${caddy_dropin}"
-  fi
+  warn "数据库（PostgreSQL）、平台数据与靶标实例数据会被清空，且不可恢复"
 
-  local containers volumes networks images item
+  local containers volumes images targets
   containers="$(list_containers)"
   volumes="$(list_volumes)"
-  networks="$(list_networks)"
-  images="$(list_images)"
+  images="$(list_platform_images)"
+  targets="$(list_target_images)"
 
   if [[ -n "${containers}" ]]; then
-    printf '  将删除容器（label=hysl.managed=true）：%s\n' "$(echo "${containers}" | tr '\n' ' ')"
+    printf '  将停止并删除容器：%s\n' "$(echo "${containers}" | tr '\n' ' ')"
   else
-    printf '  容器：无 hysl 标签容器\n'
+    printf '  容器：无 hysl 容器\n'
   fi
   if [[ -n "${volumes}" ]]; then
-    printf '  将执行 docker compose down -v 并删除数据卷：%s\n' "$(echo "${volumes}" | tr '\n' ' ')"
+    printf '  将删除命名卷：%s\n' "$(echo "${volumes}" | tr '\n' ' ')"
   else
-    printf '  数据卷：无 hysl 数据卷\n'
+    printf '  命名卷：无\n'
   fi
-  if [[ -n "${networks}" ]]; then
-    printf '  将删除网络：%s\n' "${networks}"
-  else
-    printf '  网络：%s 不存在\n' "${HYSL_NETWORK}"
-  fi
-
   if (( KEEP_TARGETS == 1 )); then
-    printf '  靶标镜像：保留 hysl/target-*（--keep-targets）\n'
-  elif [[ -n "${images}" ]]; then
-    printf '  将删除靶标镜像：%s\n' "$(echo "${images}" | tr '\n' ' ')"
+    printf '  靶标镜像：保留 %s 卷与内层 hysl/target-* 镜像（--keep-targets）\n' "${HYSL_VOL_DIND}"
+    if [[ -n "${targets}" ]]; then
+      printf '  当前内层靶标镜像：%s\n' "$(echo "${targets}" | tr '\n' ' ')"
+    fi
   else
-    printf '  靶标镜像：无 hysl/target-* 镜像\n'
+    printf '  将删除 %s 卷（含全部内层镜像与容器）\n' "${HYSL_VOL_DIND}"
   fi
-
-  printf '  将删除目录：%s %s %s\n' "${HYSL_ROOT}" "${HYSL_ETC}" "${HYSL_DATA}"
+  if [[ -n "${images}" ]]; then
+    printf '  将删除宿主机平台镜像：%s\n' "$(echo "${images}" | tr '\n' ' ')"
+  else
+    printf '  平台镜像：无\n'
+  fi
+  printf '  将删除目录：%s\n' "${HYSL_STATE_DIR}"
+  printf '  源码目录保留：%s\n' "${HYSL_SRC_DIR}"
   printf '\n'
 }
 
@@ -168,114 +158,75 @@ confirm_reset() {
   [[ "${answer}" == "RESET" ]] || die "确认失败，已取消（未做任何修改）"
 }
 
-reset_systemd() {
-  if [[ -f "${unit_file}" ]] || systemctl cat "${HYSL_SERVICE}" >/dev/null 2>&1; then
-    step "停止并禁用 ${HYSL_SERVICE}"
-    systemctl stop "${HYSL_SERVICE}" 2>/dev/null || warn "停止 ${HYSL_SERVICE} 失败（可能已停止）"
-    systemctl disable "${HYSL_SERVICE}" 2>/dev/null || warn "禁用 ${HYSL_SERVICE} 失败（可能已禁用）"
-    rm -f "${unit_file}"
-    systemctl daemon-reload || true
-    log "已移除 systemd 单元 ${unit_file}"
+reset_stack() {
+  step "停止并删除 compose 容器与网络"
+  if (( KEEP_TARGETS == 1 )) && dind_ready; then
+    step "清理 dind 内层靶标容器（保留镜像）"
+    docker exec "${HYSL_DIND_CONTAINER}" sh -c \
+      'ids=$(docker ps -aq --filter label=hysl.managed=true); [ -z "$ids" ] || docker rm -f $ids' \
+      >/dev/null 2>&1 || warn "清理内层靶标容器失败"
+  fi
+  if compose_available; then
+    compose down --remove-orphans || warn "docker compose down 失败，继续清理残留容器"
   else
-    log "未发现 ${HYSL_SERVICE} 服务，跳过"
+    warn "未找到 ${HYSL_COMPOSE_FILE} / ${HYSL_COMPOSE_ENV}，按容器名清理"
   fi
-}
-
-reset_caddy() {
-  if [[ -f "${caddy_dropin}" ]]; then
-    rm -f "${caddy_dropin}"
-    systemctl daemon-reload || true
-    log "已移除 Caddy drop-in ${caddy_dropin}"
-  fi
-  if caddy_managed; then
-    step "停止 Caddy 并移除 HYSL 站点配置（保留 Caddy 本体）"
-    local backup
-    backup="${caddy_file}.hysl-reset.$(date +%Y%m%d%H%M%S)"
-    cp -a "${caddy_file}" "${backup}"
-    rm -f "${caddy_file}"
-    systemctl stop caddy 2>/dev/null || true
-    systemctl disable caddy 2>/dev/null || true
-    log "原配置已备份到 ${backup}；Caddy 已停止并禁用"
-  else
-    warn "未发现 HYSL-MANAGED 的 Caddyfile，保留现有 Caddy 配置"
-  fi
-}
-
-reset_docker() {
-  if ! docker_ready; then
-    warn "Docker 不可用，跳过容器/卷/网络/镜像清理"
-    return 0
-  fi
-  step "清理 Docker 资源"
-
-  local compose_file="${HYSL_SRC_DIR}/deploy/docker-compose.yml"
-  if [[ -f "${compose_file}" ]]; then
-    local args=(-p hysl -f "${compose_file}")
-    [[ -f "${HYSL_ETC}/compose.env" ]] && args+=(--env-file "${HYSL_ETC}/compose.env")
-    if docker compose "${args[@]}" down -v --remove-orphans; then
-      log "已执行 docker compose down -v（PostgreSQL/Redis 数据卷已删除）"
-    else
-      warn "docker compose down -v 失败，继续清理残留容器与卷"
-    fi
-  else
-    warn "未找到 ${compose_file}，改用容器/卷名直接清理"
-  fi
-
   local containers
   containers="$(list_containers)"
   if [[ -n "${containers}" ]]; then
     # shellcheck disable=SC2086
     docker rm -f ${containers} >/dev/null 2>&1 || warn "删除部分容器失败"
-    log "已删除 hysl 标签容器"
   fi
-  docker rm -f hysl-postgres hysl-redis >/dev/null 2>&1 || true
-  docker volume rm -f hysl_hysl-pgdata hysl_hysl-redis >/dev/null 2>&1 || true
+  docker network rm hysl-edge hysl-backend hysl-runtime >/dev/null 2>&1 || true
+  log "容器与网络已清理"
+}
 
-  if docker network inspect "${HYSL_NETWORK}" >/dev/null 2>&1; then
-    docker network rm "${HYSL_NETWORK}" >/dev/null 2>&1 || warn "删除网络 ${HYSL_NETWORK} 失败（可能仍被使用）"
-    log "已删除网络 ${HYSL_NETWORK}"
-  fi
-
+reset_volumes() {
+  step "删除命名卷"
+  local vol
+  for vol in $(list_volumes); do
+    docker volume rm -f "${vol}" >/dev/null 2>&1 && log "已删除卷 ${vol}" || warn "删除卷 ${vol} 失败（可能仍被使用）"
+  done
   if (( KEEP_TARGETS == 1 )); then
-    log "按 --keep-targets 保留 hysl/target-* 镜像"
+    log "按 --keep-targets 保留卷 ${HYSL_VOL_DIND}（内层靶标镜像保留）"
+  fi
+}
+
+reset_images() {
+  step "删除平台镜像"
+  local images
+  images="$(list_platform_images)"
+  if [[ -n "${images}" ]]; then
+    # shellcheck disable=SC2086
+    docker rmi -f ${images} >/dev/null 2>&1 || warn "部分平台镜像删除失败"
+    log "已删除 hysl/hysl-server:* 与 hysl/hysl-caddy:*"
   else
-    local images
-    images="$(list_images)"
-    if [[ -n "${images}" ]]; then
-      # shellcheck disable=SC2086
-      docker rmi -f ${images} >/dev/null 2>&1 || warn "部分靶标镜像删除失败"
-      log "已删除 hysl/target-* 镜像"
-    fi
+    log "无平台镜像需要删除"
   fi
 }
 
 reset_files() {
-  step "删除运行目录"
-  local path
-  for path in "${HYSL_ROOT}" "${HYSL_ETC}" "${HYSL_DATA}"; do
-    if [[ -e "${path}" ]]; then
-      rm -rf -- "${path}"
-      log "已删除 ${path}"
-    else
-      log "${path} 不存在，跳过"
-    fi
-  done
+  step "删除部署状态目录"
+  if [[ -e "${HYSL_STATE_DIR}" ]]; then
+    rm -rf -- "${HYSL_STATE_DIR}"
+    log "已删除 ${HYSL_STATE_DIR}"
+  else
+    log "${HYSL_STATE_DIR} 不存在，跳过"
+  fi
 }
 
 next_steps() {
   step "清空完成"
   warn "数据库与靶标实例数据已清空，无法恢复"
-  cat <<'EOF'
+  cat <<EOF
 
 下一步重新安装：
-  1. git clone https://github.com/YINHN/HAOYU-SECURITY-LAB.git /opt/hysl-deploy
-  2. cd /opt/hysl-deploy && sudo deploy/bootstrap.sh
-  3. sudo deploy/deploy.sh
+  cd ${HYSL_SRC_DIR} && sudo deploy/deploy.sh
 
 如需靶标镜像，部署后执行：
-  sudo /opt/hysl/src/deploy/build-targets.sh --missing
-或
-  sudo /opt/hysl/src/deploy/build-targets.sh --load /root/offline-targets
+  sudo ${HYSL_SRC_DIR}/deploy/build-targets.sh --missing
+或离线导入：
+  sudo ${HYSL_SRC_DIR}/deploy/build-targets.sh --load /root/offline-targets
 EOF
 }
 
@@ -286,8 +237,8 @@ if (( DRY_RUN == 1 )); then
 fi
 
 confirm_reset
-reset_systemd
-reset_caddy
-reset_docker
+reset_stack
+reset_volumes
+reset_images
 reset_files
 next_steps

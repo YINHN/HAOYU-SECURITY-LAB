@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# 浩宇攻防实验室 · 更新与回滚（幂等）
+# 浩宇攻防实验室 · 更新与回滚（完全容器化 / DinD，幂等）
 #
-# 流程：拉取最新 main → 构建新版本 → 执行迁移 → 原子切换 current → 重启服务 → 健康检查；
-#       构建/迁移失败不切换流量；重启或健康检查失败自动回滚到上一版本。
+# 流程：拉取最新 main → 以新提交为标签构建平台镜像 → docker compose up -d 滚动重建
+#       → 健康检查；构建失败不切换流量，健康检查失败自动回滚到上一镜像。
 #
 # 常用参数（环境变量）：
-#   FORCE=1        无新提交时也强制重新构建
-#   RELEASE_KEEP=5 保留的历史版本数
-#   BUILD_TARGETS=1 更新后检查并构建缺失的靶标镜像（失败不阻断平台）
+#   FORCE=1          无新提交时也强制重建
+#   RELEASE_KEEP=5   保留的平台镜像标签数量
+#   BUILD_TARGETS=1  更新后检查并构建缺失的靶标镜像（失败不阻断平台）
+#   BUILD_PULL=1     构建镜像时拉取最新基础镜像
 set -euo pipefail
 
 # 解析脚本绝对路径（支持任意 cwd、sudo 与软链），并校验依赖库是否随包解压
@@ -32,78 +33,85 @@ fi
 # shellcheck source=lib/common.sh
 source "${COMMON_LIB}"
 
-PREV_DIR=""
 PREV_VERSION=""
-PREV_COMMIT=""
+PREV_SERVER_IMAGE=""
+PREV_CADDY_IMAGE=""
 
 rollback() {
   local reason="$1"
   warn "${reason}，回滚到 ${PREV_VERSION}"
-  switch_current "${PREV_DIR}"
-  if systemctl restart "${HYSL_SERVICE}" && health_check; then
+  set_env_kv "${HYSL_COMPOSE_ENV}" HYSL_VERSION "${PREV_VERSION}"
+  set_env_kv "${HYSL_COMPOSE_ENV}" HYSL_SERVER_IMAGE "${PREV_SERVER_IMAGE}"
+  set_env_kv "${HYSL_COMPOSE_ENV}" HYSL_CADDY_IMAGE "${PREV_CADDY_IMAGE}"
+  if compose up -d --remove-orphans && wait_health; then
     warn "已回滚到 ${PREV_VERSION}，服务恢复正常"
   else
-    journalctl -u "${HYSL_SERVICE}" -n 80 --no-pager || true
-    warn "回滚后仍未通过健康检查，请立即人工排查：journalctl -u ${HYSL_SERVICE} -n 200"
+    compose ps || true
+    compose logs --no-color --tail 120 hysl-server || true
+    warn "回滚后仍未通过健康检查，请立即人工排查：docker compose -p ${HYSL_PROJECT} logs hysl-server"
   fi
   exit 1
 }
 
 main() {
   require_root "$@"
-  require_systemd
-  use_toolchain
-  for cmd in git curl systemctl; do
-    require_cmd "${cmd}"
-  done
+  require_docker
+  require_cmd git
+  require_cmd curl
+  require_cmd openssl
 
   [[ -d "${HYSL_SRC_DIR}/.git" ]] || die "未找到源码目录 ${HYSL_SRC_DIR}，请先执行 deploy/deploy.sh"
-  [[ -e "${HYSL_CURRENT}" ]] || die "未找到 ${HYSL_CURRENT}，请先执行 deploy/deploy.sh"
-  [[ -f "${HYSL_ETC}/hysl.env" ]] || die "缺少 ${HYSL_ETC}/hysl.env，请先执行 deploy/deploy.sh"
+  [[ -f "${HYSL_COMPOSE_ENV}" ]] || die "缺少 ${HYSL_COMPOSE_ENV}，请先执行 deploy/deploy.sh"
+  [[ -f "${HYSL_COMPOSE_FILE}" ]] || die "缺少 ${HYSL_COMPOSE_FILE}，请先执行 deploy/deploy.sh"
 
-  step "确保数据目录存在"
-  ensure_data_dirs
-  ensure_env_default "${HYSL_ETC}/hysl.env" "HYSL_STORAGE_RECORDING_DIR" "${HYSL_DATA}/recordings"
-  ensure_env_default "${HYSL_ETC}/hysl.env" "HYSL_RECORDING_RETENTION" "720h"
-  ensure_env_default "${HYSL_ETC}/hysl.env" "HYSL_TARGET_IMAGE_SOURCE_DIR" "${HYSL_SRC_DIR}"
-  log "数据目录：${HYSL_DATA}（含 recordings）"
+  PREV_VERSION="$(env_value "${HYSL_COMPOSE_ENV}" HYSL_VERSION)"
+  PREV_SERVER_IMAGE="$(env_value "${HYSL_COMPOSE_ENV}" HYSL_SERVER_IMAGE)"
+  PREV_CADDY_IMAGE="$(env_value "${HYSL_COMPOSE_ENV}" HYSL_CADDY_IMAGE)"
+  [[ -n "${PREV_VERSION}" && -n "${PREV_SERVER_IMAGE}" && -n "${PREV_CADDY_IMAGE}" ]] \
+    || die "compose 变量缺少 HYSL_VERSION / HYSL_SERVER_IMAGE / HYSL_CADDY_IMAGE，请重新执行 deploy/deploy.sh"
 
-  PREV_DIR="$(readlink -f "${HYSL_CURRENT}")"
-  PREV_VERSION="$(basename "${PREV_DIR}")"
-  PREV_COMMIT="$(git -C "${HYSL_SRC_DIR}" rev-parse HEAD)"
   step "当前版本"
-  log "目录：${PREV_DIR}"
   log "提交：$(git -C "${HYSL_SRC_DIR}" rev-parse --short HEAD) $(git -C "${HYSL_SRC_DIR}" log -1 --pretty=%s)"
+  log "镜像：${PREV_SERVER_IMAGE} / ${PREV_CADDY_IMAGE}"
 
+  local prev_commit new_commit
+  prev_commit="$(git -C "${HYSL_SRC_DIR}" rev-parse HEAD)"
   fetch_main_src
-  local new_commit
   new_commit="$(git -C "${HYSL_SRC_DIR}" rev-parse HEAD)"
-  if [[ "${new_commit}" == "${PREV_COMMIT}" && "${FORCE:-0}" != "1" ]]; then
+  if [[ "${new_commit}" == "${prev_commit}" && "${FORCE:-0}" != "1" ]]; then
     log "main 无新提交，无需更新（如需强制重建：FORCE=1 sudo ${SCRIPT_DIR}/update.sh）"
     return 0
   fi
 
-  build_release
-  run_migrate "${RELEASE_DIR}/hysl-server"
+  local new_version
+  new_version="$(git -C "${HYSL_SRC_DIR}" rev-parse --short=12 HEAD)"
+  export HYSL_VERSION="${new_version}"
+  set_env_kv "${HYSL_COMPOSE_ENV}" HYSL_VERSION "${new_version}"
+  set_env_kv "${HYSL_COMPOSE_ENV}" HYSL_SERVER_IMAGE "${HYSL_SERVER_REPO}:${new_version}"
+  set_env_kv "${HYSL_COMPOSE_ENV}" HYSL_CADDY_IMAGE "${HYSL_CADDY_REPO}:${new_version}"
 
-  install_service_unit
-  switch_current "${RELEASE_DIR}"
-
-  step "重启服务并做健康检查"
-  if ! systemctl restart "${HYSL_SERVICE}"; then
-    journalctl -u "${HYSL_SERVICE}" -n 80 --no-pager || true
-    rollback "新版本启动失败"
+  compose_config_check
+  if ! build_platform_images; then
+    warn "新镜像构建失败，未切换流量"
+    set_env_kv "${HYSL_COMPOSE_ENV}" HYSL_VERSION "${PREV_VERSION}"
+    set_env_kv "${HYSL_COMPOSE_ENV}" HYSL_SERVER_IMAGE "${PREV_SERVER_IMAGE}"
+    set_env_kv "${HYSL_COMPOSE_ENV}" HYSL_CADDY_IMAGE "${PREV_CADDY_IMAGE}"
+    exit 1
   fi
-  if ! health_check; then
-    journalctl -u "${HYSL_SERVICE}" -n 80 --no-pager || true
+
+  step "滚动重建容器（新版本 ${new_version}）"
+  compose up -d --remove-orphans || rollback "新版本容器启动失败"
+  if ! wait_health; then
     rollback "新版本健康检查未通过"
   fi
+  log "服务健康：http://127.0.0.1:${HYSL_APP_PORT}/healthz"
+  log "当前镜像：${HYSL_SERVER_REPO}:${new_version} / ${HYSL_CADDY_REPO}:${new_version}"
 
-  log "服务健康：http://127.0.0.1:${APP_PORT}/healthz"
-  log "当前版本：$(basename "${RELEASE_DIR}")（${RELEASE_VERSION}）"
+  verify_initial_accounts
   build_missing_targets
-  prune_releases "${PREV_VERSION}" "$(basename "${RELEASE_DIR}")"
-  log "更新完成；Caddy 入口无需变更（如需调整域名/TLS，请重新执行 deploy/deploy.sh）"
+  prune_platform_images "${HYSL_SERVER_REPO}" "${new_version}" "${PREV_VERSION}"
+  prune_platform_images "${HYSL_CADDY_REPO}" "${new_version}" "${PREV_VERSION}"
+  log "更新完成；域名/TLS 变更请重新执行 deploy/deploy.sh"
 }
 
 main "$@"

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # 浩宇攻防实验室 · 靶标镜像构建 / 离线导入
 #
-# 作用：按 scenes/images/images.txt 与 scenes/*/scene.yaml 的声明，逐个 docker build
-# 出场景要求的镜像名与固定标签（如 hysl/target-shop-sqli:1.0.0），构建后用
-# docker image inspect 校验，并输出成功/失败清单与镜像 ID（sha256 digest）。
+# 作用：按 scenes/images/images.txt 与 scenes/*/scene.yaml 的声明，逐个构建或导入
+# 到 compose 内的 dind 内层 daemon（容器名默认 hysl-dind），镜像名与固定标签保持
+# 如 hysl/target-shop-sqli:1.0.0；构建上下文从宿主机源码流式发送，不落宿主机 Docker。
 #
 # 注意：平台自身启动不依赖靶标镜像，但创建实例时如果镜像不存在，编排一定失败。
+# 宿主机 Docker 只用于 docker exec 进入 dind，不承载靶标镜像。
 #
 # 用法：
 #   sudo deploy/build-targets.sh                     # 构建全部靶标镜像
@@ -72,8 +73,9 @@ usage() {
 
 说明：
   镜像名与标签来自 scenes/images/images.txt，并会与 scenes/*/scene.yaml 的
-  targets[].image 交叉校验。构建完成后用 docker image inspect 校验并输出镜像 ID。
-  目标机没有外网时请保持 PULL=never，并先导入基础镜像（见 scenes/images/README.md）。
+  targets[].image 交叉校验。构建/导入都写入 dind 容器（默认 hysl-dind）的内层 daemon，
+  完成后用内层 docker image inspect 校验并输出镜像 ID。
+  目标机没有外网时请保持 PULL=never，并先把基础镜像导入 dind（见 scenes/images/README.md）。
 EOF
 }
 
@@ -196,10 +198,9 @@ list_targets() {
   done
 }
 
-require_docker() {
+ensure_dind() {
   require_cmd docker
-  docker info >/dev/null 2>&1 \
-    || die "无法连接 Docker：请用 root/sudo 执行，或将当前用户加入 docker 组后重新登录"
+  require_dind
 }
 
 build_images() {
@@ -210,14 +211,14 @@ build_images() {
     scene_key="${SCENE_KEYS[$i]}"
     ctx="${ROOT}/${context}"
     if (( MISSING_ONLY == 1 )); then
-      if image_id="$(docker image inspect --format '{{.Id}}' "${image}" 2>/dev/null)"; then
+      if image_id="$(dind_docker image inspect --format '{{.Id}}' "${image}" 2>/dev/null)"; then
         SKIP+=("${image}|${scene_key}|${image_id}")
         log "已存在，跳过构建：${image}"
         continue
       fi
     fi
     step "构建 ${image}"
-    log "场景：${scene_key}，上下文：${context}"
+    log "场景：${scene_key}，上下文：${context}（流式发送到 dind 内层）"
     if [[ ! -f "${ctx}/Dockerfile" ]]; then
       warn "缺少 Dockerfile：${context}"
       FAILED+=("${image}|${scene_key}|缺少 Dockerfile")
@@ -226,11 +227,11 @@ build_images() {
     if ! grep -RqsF -- "image: ${image}" "${ROOT}/scenes/${scene_key}"; then
       warn "scene.yaml 未声明镜像 ${image}，请检查 images.txt 与场景声明是否一致"
     fi
-    if ! docker build --pull="${PULL}" -t "${image}" "${ctx}"; then
+    if ! tar -C "${ctx}" -cf - . | dind_docker_stdin build --pull="${PULL}" -t "${image}" -; then
       FAILED+=("${image}|${scene_key}|docker build 失败")
       continue
     fi
-    if ! image_id="$(docker image inspect --format '{{.Id}}' "${image}" 2>/dev/null)"; then
+    if ! image_id="$(dind_docker image inspect --format '{{.Id}}' "${image}" 2>/dev/null)"; then
       FAILED+=("${image}|${scene_key}|docker image inspect 失败")
       continue
     fi
@@ -248,8 +249,8 @@ load_images() {
   (( ${#tars[@]} > 0 )) || die "目录中没有 tar 包：${dir}"
 
   for tar in "${tars[@]}"; do
-    step "导入 $(basename "${tar}")"
-    if docker load -i "${tar}"; then
+    step "导入 $(basename "${tar}") 到 dind 内层"
+    if dind_docker_stdin load -i - < "${tar}"; then
       log "导入完成：$(basename "${tar}")"
     else
       FAILED+=("$(basename "${tar}")|-|docker load 失败")
@@ -259,7 +260,7 @@ load_images() {
   for i in "${!IMAGES[@]}"; do
     image="${IMAGES[$i]}"
     scene_key="${SCENE_KEYS[$i]}"
-    if image_id="$(docker image inspect --format '{{.Id}}' "${image}" 2>/dev/null)"; then
+    if image_id="$(dind_docker image inspect --format '{{.Id}}' "${image}" 2>/dev/null)"; then
       OK+=("${image}|${scene_key}|${image_id}")
     else
       FAILED+=("${image}|${scene_key}|导入后仍缺少镜像")
@@ -319,7 +320,7 @@ main() {
     return 0
   fi
 
-  require_docker
+  ensure_dind
   if [[ -n "${LOAD_DIR}" ]]; then
     load_images
   else

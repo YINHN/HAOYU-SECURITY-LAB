@@ -24,6 +24,51 @@ func TestDefaultStoragePathsAreAbsolute(t *testing.T) {
 	}
 }
 
+func TestDefaultDockerHostPointsToComposeDind(t *testing.T) {
+	cfg := Default()
+	if cfg.Runtime.DockerHost != "tcp://dind:2375" {
+		t.Fatalf("默认 docker_host = %q", cfg.Runtime.DockerHost)
+	}
+}
+
+func TestLoadSupportsDockerHostAlias(t *testing.T) {
+	t.Setenv("HYSL_AUTH_JWT_SECRET", "0123456789abcdef0123456789abcdef")
+	t.Setenv("HYSL_DOCKER_HOST", "tcp://dind:2375")
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Runtime.DockerHost != "tcp://dind:2375" {
+		t.Fatalf("HYSL_DOCKER_HOST 未生效：%q", cfg.Runtime.DockerHost)
+	}
+}
+
+func TestLoadPrefersExplicitRuntimeDockerHost(t *testing.T) {
+	t.Setenv("HYSL_AUTH_JWT_SECRET", "0123456789abcdef0123456789abcdef")
+	t.Setenv("HYSL_DOCKER_HOST", "tcp://alias:2375")
+	t.Setenv("HYSL_RUNTIME_DOCKER_HOST", "unix:///var/run/docker.sock")
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Runtime.DockerHost != "unix:///var/run/docker.sock" {
+		t.Fatalf("显式 HYSL_RUNTIME_DOCKER_HOST 应优先，实际 %q", cfg.Runtime.DockerHost)
+	}
+}
+
+func TestValidatePortRange(t *testing.T) {
+	cfg := Default()
+	cfg.Auth.JWTSecret = "0123456789abcdef0123456789abcdef"
+	cfg.Runtime.PortRangeStart, cfg.Runtime.PortRangeEnd = 20000, 20199
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("合法端口段不应报错: %v", err)
+	}
+	cfg.Runtime.PortRangeStart, cfg.Runtime.PortRangeEnd = 20199, 20000
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("端口段倒置应报错")
+	}
+}
+
 func TestResolvePathsRelativeToDataRoot(t *testing.T) {
 	root := t.TempDir()
 	cfg := Default()

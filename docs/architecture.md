@@ -14,14 +14,14 @@
 | 数据库 | PostgreSQL 17 | 关系模型契合授权/演练/评分；事务与行锁支撑审计哈希链串行化；`jsonb` 存场景快照；单机足够 60 实例规模 |
 | 数据访问 | `pgx v5` + 手写 SQL + 内嵌迁移 | 无 ORM，SQL 可审计；迁移脚本随二进制内嵌，离线环境可 `hysl-server migrate` 升级 |
 | 缓存与会话 | Redis 7 | 终端/实时通道一次性票据、登录限流；TTL + `GETDEL` 天然满足「票据单次消费」 |
-| 容器运行时 | Docker Engine API（unix socket，直连 HTTP） | 单机无需 K8s；不引入 SDK，版本可控；实例标签化、强制 `force remove` 保证到期销毁无残留 |
+| 容器运行时 | Docker Engine API（endpoint 可配置，默认 compose 内 `tcp://dind:2375`） | 单机无需 K8s；不引入 SDK；靶标容器、镜像构建/导入、exec 终端统一走 dind 内层；实例标签化、强制 `force remove` |
 | 实时通道 | WebSocket（`gorilla/websocket`） | 终端双向字节流 + 事件推送；握手用一次性票据，规避 JWT 进 URL |
 | 终端代理 | 浏览器 xterm.js ↔ Go ↔ 容器 TTY（`exec` + hijack，Tty 模式） | 双通道之一；另一通道为跳板机 SSH 凭证（按场景靶标声明开放） |
 | 前端 | React 19 + TypeScript + Vite 6 + Tailwind CSS v4 + React Router 7 | 视觉为并列核心：自定义设计令牌而非套用后台模板；路由级代码分割控制首屏体积 |
 | 可视化 | ECharts（按需加载） | 大屏知识域分布、实例状态、排行榜 |
 | 场景工具链 | `hysl`（Cobra，同模块独立二进制） | `validate / pack / inspect / publish`，离线导包与 CI 自测共用同一实现 |
-| 反向代理与 TLS | Caddy 2 | 自动证书、WebSocket 透传、SPA 回退与安全响应头，单机部署简单 |
-| 部署 | systemd + Docker Compose（仅基础依赖） | 单机、无 K8s；离线镜像导入；版本目录 + 软链切换便于回滚 |
+| 反向代理与 TLS | Caddy 2（compose 服务） | 自动证书、WebSocket 透传、SPA 回退与安全响应头 |
+| 部署 | 单机 Docker Compose 一套编排（hysl-server/PostgreSQL/Redis/Caddy/DinD） | 不依赖宿主机 systemd 与宿主机 Docker 承载靶标；多阶段镜像、命名卷、镜像标签回滚 |
 
 **明确不选**：Kubernetes（基线禁止且单机无需）、Kafka/消息队列（单机事件量小，进程内广播 + Redis 票据足够）、对象存储（本地 NVMe 目录 + 内容哈希命名，避免额外组件）、ORM（审计与合规要求 SQL 可读）。
 
@@ -52,7 +52,7 @@
                  └───────────────┘ └──────────────┘ └──────────────────┘
                            │
                  ┌─────────▼──────────────────────────────────────────┐
-                 │ Docker Engine（本地 socket）                        │
+                 │ dind（compose 内，privileged）                      │
                  │  hysl-targets 桥接网络 · 每实例一容器 · 资源限额     │
                  └────────────────────────────────────────────────────┘
 ```
@@ -100,7 +100,7 @@ HAOYU-SECURITY-LAB/
 ├── frontend/                      # React + TS + Vite + Tailwind
 │   └── src/{components,lib,pages}
 ├── scenes/demo-web-rce/           # 示例场景包（scene.yaml + 靶标镜像参考）
-├── deploy/                        # compose / systemd / Caddy / 脚本 / 配置模板
+├── deploy/                        # compose / 多阶段 Dockerfile / 部署与离线脚本 / 配置模板
 ├── docs/architecture.md           # 本文
 └── Makefile
 ```
@@ -263,16 +263,17 @@ HAOYU-SECURITY-LAB/
 
 ### 6.1 部署拓扑
 
-- 一台 16C/64G/NVMe 1T：Caddy（TLS + 静态站 + 反代）→ `hysl-server`（systemd）→ PostgreSQL/Redis（容器或宿主直装）→ Docker Engine 承载靶标容器。
-- 靶标只加入 `hysl-targets` 桥接网络；实例端口映射到宿主，`public_host` 由配置决定；演练网段与授权书网段一致。
-- 数据目录 `/var/lib/hysl/{packages,reports,recordings,backup}`，权限 0750 属主 `hysl`；systemd 单元启用 `ProtectSystem=strict` 与最小能力集。
+- 一套 compose：`caddy`（80/443）→ `hysl-server` → `postgres` / `redis` / `dind`；`hysl-server` 通过 `HYSL_DOCKER_HOST`（默认 `tcp://dind:2375`）访问 dind 内层 daemon。
+- 靶标容器只加入 dind 内层 `hysl-targets` 桥接网络；平台在 `runtime.port_range_start/end` 内分配宿主端口，dind 统一发布到宿主机，`public_host` 由配置决定。
+- 持久化全部使用命名卷：`hysl-etc`（/etc/hysl）、`hysl-data`（/var/lib/hysl）、`hysl-pgdata`、`hysl-redis`、`hysl-dind`、`hysl-caddy-data/config`；容器内路径保持绝对路径。
 - 存储路径统一在启动时解析为绝对路径：`storage.recording_dir` 默认 `/var/lib/hysl/recordings`；相对路径基于 `storage.root` 拼接，历史配置中的相对全路径不会被二次拼接。启动前自动创建目录（含父目录），失败信息会带出实际绝对路径、父目录与权限提示。
+- 宿主机只保留源码 `/opt/hysl/src` 与 compose 变量 `/opt/hysl/state/compose.env`；不注册 systemd 单元，不在宿主机安装 Go/Node/Caddy。
 
 ### 6.2 离线导入
 
-1. 联网机器：`deploy/scripts/offline-bundle.sh` → `dist/offline/{images.tar.gz, *.hyslpkg, SHA256SUMS, manifest.txt}`。
-2. 目标机：`deploy/scripts/load-images.sh` 校验并 `docker load`；`deploy/scripts/init-runtime.sh` 创建目录、用户与 `hysl-targets` 网络。
-3. 二进制与前端产物（`bin/hysl-server`、`bin/hysl`、`frontend/dist`）同批拷贝；全程不访问外部镜像仓库与包仓库。
+1. 联网机器：`deploy/scripts/offline-bundle.sh` → `dist/offline/{images.tar.gz, target-base-images.tar.gz, *.hyslpkg, SHA256SUMS, manifest.txt}`。
+2. 目标机：`deploy/scripts/load-images.sh` 导入平台/构建基础镜像；`load-images.sh --dind` 或 `build-targets.sh --load` 导入 dind 内层靶标镜像。
+3. 平台镜像由目标机 `docker compose build` 多阶段构建；`hysl-targets` 网络由平台首次启动自动创建。全程可完全不访问外部镜像仓库与包仓库。
 
 ### 6.3 场景更新零停机
 
@@ -281,12 +282,12 @@ HAOYU-SECURITY-LAB/
 - 灰度：`bucket = hash(userID) % 100 < gray_percent`，同一用户稳定命中，便于对照观察；新建实例即时生效，存量实例不受影响。
 - 另外每 30 秒兜底重建，覆盖人工改库等旁路操作。
 
-### 6.4 平台升级（停服 ≤5 分钟）
+### 6.4 平台升级（容器滚动重建）
 
-1. `deploy/scripts/upgrade.sh <新二进制>`：安装到 `/opt/hysl/releases/<ts>` → 切 `current` 软链。
-2. 执行 `hysl-server migrate`（迁移只向前、幂等，向后兼容旧版本，支持回滚旧二进制）。
-3. `systemctl restart hysl-server` → 轮询 `/readyz`（最多 60 秒）→ 失败自动切回上一版本并重启。
-4. 停服窗口仅覆盖「重启 + 健康检查」，实测通常 < 10 秒；`systemd` 设置 `TimeoutStopSec=30`，HTTP 优雅退出 20 秒。
+1. `deploy/update.sh` 拉取 `main`，以提交短 SHA 构建 `hysl/hysl-server:<sha>` 与 `hysl/hysl-caddy:<sha>`。
+2. `docker compose up -d` 重建 server 与 Caddy；新版本启动时执行内嵌迁移（只向前、幂等）。
+3. 轮询 `/healthz`（最多 180 秒）；失败自动把镜像标签指回上一版本并再次 `up -d`。
+4. 回滚只回退镜像，不回滚已应用迁移；破坏性变更前需备份。停服窗口覆盖「重建容器 + 健康检查」，HTTP 优雅退出 30 秒。
 
 ---
 
