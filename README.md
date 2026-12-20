@@ -113,8 +113,8 @@ HYSL_RUNTIME_DRIVER=disabled ./bin/hysl-server serve -config deploy/config.dev.y
 
 - Ubuntu Server 24.04 LTS（x86_64 / aarch64），具备 root 或 sudo 权限。
 - 服务器可访问 GitHub、Docker 官方源与 Docker Hub（构建镜像与拉取基础镜像）；受限网络请先配置 HTTP 代理或改用私有镜像源。
-- 域名已生效：`lab.haoyu888.com`（主站）与 `screen.haoyu888.com`（大屏）的 A 记录指向本机公网 IP，安全组/防火墙放通 80、443。
-- 临时服务器没有域名时，可只用 IP + 80 端口访问（`ENABLE_DOMAINS=0`）。
+- 默认不需要域名：部署后直接访问 `http://<服务器IP>/`，大屏为 `http://<服务器IP>/screen`，只放通 80 即可。
+- 如需域名 + 自动 HTTPS：准备 `lab.haoyu888.com`（主站，可选 `screen.haoyu888.com` 大屏）的 A 记录指向本机公网 IP，并放通 80、443。
 - 私有仓库需在服务器上自行准备 Git 凭据；脚本不会保存任何凭据。
 
 ### 1. 获取脚本
@@ -136,25 +136,28 @@ sudo deploy/bootstrap.sh
 ### 3. 一键部署
 
 ```bash
-# 默认：主站 https://lab.haoyu888.com，大屏 https://screen.haoyu888.com，自动申请证书
+# 默认：无域名，IP 直连 http://<服务器IP>/ 与大屏 /screen，不申请证书
 sudo deploy/deploy.sh
 
-# 域名不同
+# 可选：启用域名 + 自动 HTTPS（两个域名）
 sudo env LAB_DOMAIN=lab.example.com SCREEN_DOMAIN=screen.example.com deploy/deploy.sh
 
-# 临时服务器没有域名：仅 IP + 80 端口，不申请证书
+# 可选：只启用主域名，大屏继续走主站 /screen
+sudo env LAB_DOMAIN=lab.example.com deploy/deploy.sh
+
+# 显式关闭域名（与默认一致；若误传 TLS_MODE，会提示并强制 off）
 sudo env ENABLE_DOMAINS=0 deploy/deploy.sh
 
 # 有域名但只需要 HTTP（例如证书暂时无法签发）
-sudo env TLS_MODE=off deploy/deploy.sh
+sudo env LAB_DOMAIN=lab.example.com TLS_MODE=off deploy/deploy.sh
 ```
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `LAB_DOMAIN` | `lab.haoyu888.com` | 主站域名（门户 / 登录 / 工作台 / 复盘） |
-| `SCREEN_DOMAIN` | `screen.haoyu888.com` | 态势大屏域名，根路径自动进入 `/screen` |
-| `ENABLE_DOMAINS` | `1` | `0` 表示不使用域名，仅 IP + 80 端口 |
-| `TLS_MODE` | `auto` | `auto` 自动 HTTPS；`off` 域名走 HTTP，不申请证书 |
+| `LAB_DOMAIN` | 空 | 主站域名（门户 / 登录 / 工作台 / 复盘）；填了才启用域名模式 |
+| `SCREEN_DOMAIN` | 空 | 可选的大屏域名，根路径自动进入 `/screen`；不填时大屏走主站 `/screen` |
+| `ENABLE_DOMAINS` | 自动 | 不填时：有域名则为 `1`，无域名则为 `0`；显式 `0` 强制只走 IP |
+| `TLS_MODE` | 域名模式 `auto` | 域名模式默认自动 HTTPS；无域名模式强制 `off`，其它值会被忽略并提示 |
 | `HYSL_ADMIN_USER` | `admin` | 管理员用户名 |
 | `HYSL_ADMIN_PASSWORD` | 随机生成 | 管理员口令（≥10 位，仅首次初始化生效） |
 | `SEED_DEMO` | `0` | `1` 时增加额外演示账号与示例数据 |
@@ -167,11 +170,11 @@ sudo env TLS_MODE=off deploy/deploy.sh
 
 ### 4. 访问与初始账号
 
-| 入口 | 地址 | 说明 |
+| 入口 | 默认（无域名） | 启用域名后 |
 | --- | --- | --- |
-| 主站 | `https://lab.haoyu888.com/` | 门户、登录、控制台、工作台、复盘 |
-| 大屏 | `https://screen.haoyu888.com/` | 自动跳转 `/screen`；与主站不同源，需在该域名单独登录 |
-| IP 兜底 | `http://<服务器IP>/` | 无域名或证书尚未就绪时使用 |
+| 主站 | `http://<服务器IP>/` | `https://<LAB_DOMAIN>/` |
+| 大屏 | `http://<服务器IP>/screen` | 优先 `https://<SCREEN_DOMAIN>/`；未配置时为主站 `/screen` |
+| IP 兜底 | `http://<服务器IP>/` | `http://<服务器IP>/`（域名证书未就绪时仍可用） |
 
 首次部署会为五类角色各创建一个账号，每个账号使用独立随机口令：
 
@@ -238,7 +241,7 @@ sudo env SEED_DEMO=1 deploy/deploy.sh
 
 | 服务 | 端口 | 说明 |
 | --- | --- | --- |
-| `caddy` | `80`、`443`、`443/udp` | 自动 HTTPS、大屏域名、IP 兜底、WebSocket 反代、SPA 静态资源 |
+| `caddy` | `80`、`443`、`443/udp` | 默认 IP 直连；启用域名后自动 HTTPS、大屏域名、WS 反代、SPA 静态资源 |
 | `hysl-server` | `127.0.0.1:8080` | API、WebSocket、健康检查；公网只经 Caddy |
 | `dind` | `20000-20199` | 靶标端口段；平台在段内分配，dind 统一发布到宿主机 |
 | `postgres` / `redis` | 仅内网 | 不发布端口，只加入 `hysl-backend` |
@@ -296,9 +299,10 @@ sudo deploy/scripts/backup.sh
 
 ### 8. TLS 与证书
 
-- Caddy 自动申请、续期并持久化证书到 `hysl-caddy-data` 卷，脚本不写死证书路径。
+- 默认无域名模式：`TLS_MODE=off`，只提供 `http://<服务器IP>/`，不申请证书，也不会因为站点地址为空导致 Caddy 启动失败。
+- 填了 `LAB_DOMAIN`（或显式 `ENABLE_DOMAINS=1`）后进入域名模式，Caddy 自动申请、续期证书并持久化到 `hysl-caddy-data` 卷。
 - 首次签发要求 80/443 可达且域名已解析到本机；证书就绪前可通过 `http://<服务器IP>/` 兜底。
-- `TLS_MODE=off` 只服务 HTTP；`ENABLE_DOMAINS=0` 完全不申请证书。
+- 域名模式可显式 `TLS_MODE=off` 只服务 HTTP；无域名模式下传入其它 `TLS_MODE` 会被忽略并打印提示。
 - 域名 HTTP 入口 301 跳转 HTTPS，IP 入口保持 HTTP。
 - `HYSL_ACME_EMAIL` 可选，用于 ACME 账户邮箱。
 

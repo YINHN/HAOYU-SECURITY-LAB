@@ -10,7 +10,7 @@
 | `docker/Dockerfile` | 多阶段构建：前端 `web` → 后端 `server-build` → `server` 运行镜像；`caddy` 目标内嵌前端 dist |
 | `docker/hysl-init.sh` | 首次启动生成 `/etc/hysl/config.yaml`、`hysl.env` 与五类初始账号 |
 | `docker/hysl-entrypoint.sh` | 加载 `/etc/hysl/hysl.env` 后启动服务或执行子命令（migrate / seed-demo） |
-| `docker/caddy-entrypoint.sh` | 按域名/TLS 变量生成 Caddyfile，自动 HTTPS、WS 反代、IP 兜底 |
+| `docker/caddy-entrypoint.sh` | 按域名/TLS 变量生成 Caddyfile；默认 IP 直连，启用域名后自动 HTTPS、WS 反代 |
 | `bootstrap.sh` | 只安装 Docker Engine + Compose 插件 + git 与基础工具 |
 | `deploy.sh` | 一键部署：拉源码 → 生成 compose 变量 → 构建镜像 → `up -d` → 健康检查 |
 | `update.sh` | 拉最新 `main` → 新标签重建 → 滚动重建 → 健康检查，失败回滚上一镜像 |
@@ -25,7 +25,8 @@
 
 - Ubuntu Server 24.04 LTS（x86_64 / aarch64），root 或 sudo。
 - 服务器可访问 GitHub、Docker 官方源与 Docker Hub；受限网络请先配置代理或私有 registry。
-- 默认域名 `lab.haoyu888.com`（主站）与 `screen.haoyu888.com`（大屏）A 记录指向本机，80/443 放通。
+- 默认无需域名：部署后直接访问 `http://<服务器IP>/`，大屏 `http://<服务器IP>/screen`，只需放通 80。
+- 可选域名：`lab.haoyu888.com`（主站）与 `screen.haoyu888.com`（大屏）A 记录指向本机，80/443 放通；只填 `LAB_DOMAIN` 时大屏走主站 `/screen`。
 - 私有仓库需自行准备 Git 凭据；脚本不保存凭据。
 - 建议 4–8 vCPU、16 GB 内存起步；dind 默认限制 4 CPU / 8 GB。
 
@@ -35,7 +36,7 @@
 浏览器
   │ 80/443
   ▼
-caddy（自动 HTTPS、大屏域名、IP 兜底、WS 反代、SPA）
+caddy（默认 IP 直连；可选自动 HTTPS、大屏域名、WS 反代、SPA）
   │ hysl-edge
   ▼
 hysl-server（Go API + WS + 实例编排）
@@ -85,7 +86,7 @@ cd /opt/hysl-deploy
 # 1. 安装 Docker Engine + Compose + git
 sudo deploy/bootstrap.sh
 
-# 2. 一键部署（默认两个域名 + 自动 HTTPS）
+# 2. 一键部署（默认无域名：IP 直连门户与大屏，不申请证书）
 sudo deploy/deploy.sh
 
 # 可选：首次登录前准备靶标镜像（否则创建实例会编排失败）
@@ -95,12 +96,14 @@ sudo env BUILD_TARGETS=1 deploy/deploy.sh
 常见变体：
 
 ```bash
-# 自定义域名
+# 启用域名 + 自动 HTTPS（主站 + 独立大屏）
 sudo env LAB_DOMAIN=lab.example.com SCREEN_DOMAIN=screen.example.com deploy/deploy.sh
-# 仅 IP + 80，不申请证书
+# 只启用主域名，大屏走主站 /screen
+sudo env LAB_DOMAIN=lab.example.com deploy/deploy.sh
+# 显式关闭域名（与默认一致）
 sudo env ENABLE_DOMAINS=0 deploy/deploy.sh
 # 有域名但只走 HTTP
-sudo env TLS_MODE=off deploy/deploy.sh
+sudo env LAB_DOMAIN=lab.example.com TLS_MODE=off deploy/deploy.sh
 # 指定管理员初始口令
 sudo env HYSL_ADMIN_PASSWORD='<至少10位>' deploy/deploy.sh
 # 额外演示数据（仅临时环境）
@@ -114,6 +117,14 @@ sudo env SEED_DEMO=1 deploy/deploy.sh
 3. 以当前提交为标签构建 `hysl/hysl-server:<sha>` 与 `hysl/hysl-caddy:<sha>`。
 4. `docker compose up -d`：先运行 `hysl-init` 初始化 `/etc/hysl`，再启动 postgres/redis/dind，最后启动 server 与 caddy。
 5. 轮询 `http://127.0.0.1:8080/healthz`，验证五类账号登录，执行入口自检。
+
+站点模式规则：
+
+- 不填 `LAB_DOMAIN` / `SCREEN_DOMAIN`：自动 `ENABLE_DOMAINS=0`、`TLS_MODE=off`，只生成 IP 直连站点 `http://<IP>/` 与 `http://<IP>/screen`。
+- 填了 `LAB_DOMAIN`：自动进入域名模式，TLS 默认 `auto`；`SCREEN_DOMAIN` 可选，不填时大屏走主站 `/screen`。
+- 显式 `ENABLE_DOMAINS=1` 但未填域名：沿用旧版默认域名 `lab.haoyu888.com` / `screen.haoyu888.com`。
+- 无域名模式会强制 `TLS_MODE=off`；若显式传了 `auto` 等值，脚本会打印提示并忽略，避免 Caddy 生成空站点地址。
+- 已存在的 `compose.env` 中写定的站点配置优先于“未填写”的默认值；老部署重跑 `deploy.sh` 或 `update.sh` 不会被自动切到无域名模式。要切换模式，显式传 `ENABLE_DOMAINS` / `LAB_DOMAIN` 后重新执行 `deploy.sh`。
 
 ## 初始账号
 
@@ -144,9 +155,9 @@ compose 变量位于 `/opt/hysl/state/compose.env`（0600），容器内运行�
 | 变量 | 位置 | 说明 |
 | --- | --- | --- |
 | `HYSL_PG_PASSWORD` | compose.env | PostgreSQL 口令，首次部署生成；必须与卷一起备份 |
-| `LAB_DOMAIN` / `SCREEN_DOMAIN` | compose.env | 两个站点域名 |
-| `ENABLE_DOMAINS` / `TLS_MODE` | compose.env | 域名与 TLS 模式 |
-| `HYSL_SITE_URL` / `HYSL_PUBLIC_HOST` | compose.env | 写入 `HYSL_HTTP_PUBLIC_BASE_URL` 与靶标访问地址主机 |
+| `LAB_DOMAIN` / `SCREEN_DOMAIN` | compose.env | 可选站点域名；`SCREEN_DOMAIN` 不填时大屏走主站 `/screen` |
+| `ENABLE_DOMAINS` / `TLS_MODE` | compose.env | 不填时按是否提供域名自动判断；无域名模式强制 `TLS_MODE=off` |
+| `HYSL_SITE_URL` / `HYSL_PUBLIC_HOST` | compose.env | 写入 `HYSL_HTTP_PUBLIC_BASE_URL` 与靶标访问地址主机；无域名时为服务器 IP |
 | `HYSL_TARGET_PORT_START/END` | compose.env | 靶标端口段，必须与 dind `ports` 一致 |
 | `HYSL_DIND_CPUS` / `HYSL_DIND_MEMORY` | 环境变量 | dind 资源限制，默认 4 / 8g |
 | `HYSL_DOCKER_HOST` | `/etc/hysl/hysl.env` | 平台连接的 Docker endpoint，默认 `tcp://dind:2375` |

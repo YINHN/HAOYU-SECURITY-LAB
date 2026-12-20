@@ -187,10 +187,10 @@ services:
       hysl-server:
         condition: service_healthy
     environment:
-      LAB_DOMAIN: ${LAB_DOMAIN:-lab.haoyu888.com}
-      SCREEN_DOMAIN: ${SCREEN_DOMAIN:-screen.haoyu888.com}
-      ENABLE_DOMAINS: ${ENABLE_DOMAINS:-1}
-      TLS_MODE: ${TLS_MODE:-auto}
+      LAB_DOMAIN: ${LAB_DOMAIN:-}
+      SCREEN_DOMAIN: ${SCREEN_DOMAIN:-}
+      ENABLE_DOMAINS: ${ENABLE_DOMAINS:-0}
+      TLS_MODE: ${TLS_MODE:-off}
       HYSL_ACME_EMAIL: ${HYSL_ACME_EMAIL:-}
       HYSL_UPSTREAM: hysl-server:8080
       TZ: ${TZ:-Asia/Shanghai}

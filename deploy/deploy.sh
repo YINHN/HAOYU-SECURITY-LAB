@@ -9,10 +9,11 @@
 # 也不再注册 systemd 单元；靶标容器运行在 compose 内的 dind。
 #
 # 常用参数（环境变量）：
-#   LAB_DOMAIN=lab.haoyu888.com       主站域名
-#   SCREEN_DOMAIN=screen.haoyu888.com 大屏域名
-#   ENABLE_DOMAINS=0                  不使用域名，仅 IP + 80 端口
-#   TLS_MODE=off                      域名走 HTTP，不申请证书
+#   默认无域名：IP 直连 http://<服务器IP>/，大屏 /screen，不申请证书。
+#   LAB_DOMAIN=lab.haoyu888.com       启用主站域名（可选）
+#   SCREEN_DOMAIN=screen.haoyu888.com 启用独立大屏域名（可选；不填时大屏走主站 /screen）
+#   ENABLE_DOMAINS=0|1                显式关闭/开启域名；不填时按是否提供域名自动判断
+#   TLS_MODE=auto|off                 域名模式默认 auto 自动 HTTPS；无域名模式强制 off
 #   HYSL_ADMIN_USER=admin             管理员用户名
 #   HYSL_ADMIN_PASSWORD=...           管理员口令（≥10 位；仅首次初始化生效）
 #   SEED_DEMO=1                       额外演示账号与示例数据（仅临时环境）
@@ -76,10 +77,7 @@ preflight() {
 }
 
 print_plan() {
-  local screen_scheme="https" range_size
-  if [[ "${TLS_MODE}" == "off" ]]; then
-    screen_scheme="http"
-  fi
+  local range_size
   range_size=$((HYSL_TARGET_PORT_END - HYSL_TARGET_PORT_START + 1))
   step "部署计划"
   log "源码：${HYSL_REPO_URL}（分支 ${HYSL_BRANCH}）→ ${HYSL_SRC_DIR}"
@@ -87,29 +85,28 @@ print_plan() {
   log "持久化：命名卷 ${HYSL_VOL_ETC} / ${HYSL_VOL_DATA} / ${HYSL_VOL_PG} / ${HYSL_VOL_REDIS} / ${HYSL_VOL_DIND} / ${HYSL_VOL_CADDY_DATA}"
   log "容器运行时：dind（${HYSL_DIND_CONTAINER}，privileged，独立卷与资源限制）"
   log "靶标端口段：${HYSL_TARGET_PORT_START}-${HYSL_TARGET_PORT_END}（${range_size} 个）"
+  log "主站：${SITE_URL}/"
+  log "大屏：$(screen_site_url)"
   if [[ "${ENABLE_DOMAINS}" == "1" ]]; then
-    log "主站：${SITE_URL}"
-    log "大屏：${screen_scheme}://${SCREEN_DOMAIN}/screen"
     if [[ "${TLS_MODE}" != "off" ]]; then
-      warn "自动 HTTPS 需要 ${LAB_DOMAIN} / ${SCREEN_DOMAIN} 的 A 记录指向本机，且 80/443 已放通"
+      local domains="${LAB_DOMAIN}"
+      [[ -n "${SCREEN_DOMAIN}" ]] && domains="${LAB_DOMAIN} / ${SCREEN_DOMAIN}"
+      warn "自动 HTTPS 需要 ${domains} 的 A 记录指向本机，且 80/443 已放通"
     fi
   else
-    log "站点：http://${LOCAL_IP}/（仅 IP，不申请证书）"
+    log "站点模式：无域名（IP 直连，不申请证书；443 不对外）"
   fi
   log "IP 兜底：http://${LOCAL_IP}/ 始终可用"
 }
 
 summary() {
-  local screen_scheme="https"
-  if [[ "${TLS_MODE}" == "off" ]]; then
-    screen_scheme="http"
-  fi
   step "部署完成"
-  log "主站：${SITE_URL}"
-  if [[ "${ENABLE_DOMAINS}" == "1" ]]; then
-    log "大屏：${screen_scheme}://${SCREEN_DOMAIN}/screen（需在该域名单独登录）"
-  fi
+  log "主站：${SITE_URL}/"
+  log "大屏：$(screen_site_url)"
   log "IP 兜底：http://${LOCAL_IP}/"
+  if [[ "${ENABLE_DOMAINS}" == "1" && -n "${SCREEN_DOMAIN}" ]]; then
+    log "独立大屏域名需单独登录；主站 ${SITE_URL}/screen 同样可访问"
+  fi
   log "初始账号：admin / commander1 / trainee1 / auditor1 / observer1（口令见上方输出）"
   case "${SEED_DEMO:-0}" in
     1 | true | TRUE) log "SEED_DEMO=1：额外演示账号与示例场景已导入（基础账号口令不受影响）" ;;
@@ -133,6 +130,7 @@ main() {
   require_cmd openssl
   require_cmd jq
   require_cmd ss
+  resolve_site_config
   detect_public_addr
   preflight
   print_plan

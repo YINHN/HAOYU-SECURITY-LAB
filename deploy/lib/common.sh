@@ -10,11 +10,21 @@ HYSL_SERVER_REPO="${HYSL_SERVER_REPO:-hysl/hysl-server}"
 HYSL_CADDY_REPO="${HYSL_CADDY_REPO:-hysl/hysl-caddy}"
 
 # ---------- 域名与 TLS ----------
-LAB_DOMAIN="${LAB_DOMAIN:-lab.haoyu888.com}"
-SCREEN_DOMAIN="${SCREEN_DOMAIN:-screen.haoyu888.com}"
-ENABLE_DOMAINS="${ENABLE_DOMAINS:-1}"
-TLS_MODE="${TLS_MODE:-auto}"
+# 记录调用方显式传入的值（空串视为未填），用于区分“没填”与“已存在 compose.env 的配置”。
+LAB_DOMAIN_INPUT="${LAB_DOMAIN-}"
+SCREEN_DOMAIN_INPUT="${SCREEN_DOMAIN-}"
+ENABLE_DOMAINS_INPUT="${ENABLE_DOMAINS-}"
+TLS_MODE_INPUT="${TLS_MODE-}"
+HYSL_ACME_EMAIL_INPUT="${HYSL_ACME_EMAIL-}"
+
+# 默认无域名：IP 直连门户与大屏，不申请证书。域名是可选能力。
+LAB_DOMAIN="${LAB_DOMAIN:-}"
+SCREEN_DOMAIN="${SCREEN_DOMAIN:-}"
+ENABLE_DOMAINS="${ENABLE_DOMAINS:-}"
+TLS_MODE="${TLS_MODE:-}"
 HYSL_ACME_EMAIL="${HYSL_ACME_EMAIL:-}"
+DEFAULT_LAB_DOMAIN="lab.haoyu888.com"
+DEFAULT_SCREEN_DOMAIN="screen.haoyu888.com"
 
 # ---------- 路径与命名 ----------
 HYSL_REPO_URL="${HYSL_REPO_URL:-https://github.com/YINHN/HAOYU-SECURITY-LAB.git}"
@@ -71,6 +81,80 @@ validate_domain() {
     || die "${name} 不是合法域名：${value}"
 }
 
+# 解析站点模式：显式环境变量 > 已有 compose.env > 默认无域名。
+# 结果写回 LAB_DOMAIN / SCREEN_DOMAIN / ENABLE_DOMAINS / TLS_MODE。
+# 老部署重跑 deploy.sh 时会沿用 compose.env 中已写定的域名配置。
+resolve_site_config() {
+  local file="${HYSL_COMPOSE_ENV}"
+  local lab="${LAB_DOMAIN_INPUT}"
+  local screen="${SCREEN_DOMAIN_INPUT}"
+  local enable="${ENABLE_DOMAINS_INPUT}"
+  local tls="${TLS_MODE_INPUT}"
+  local email="${HYSL_ACME_EMAIL_INPUT}"
+  local existing_enable=""
+
+  if [[ -f "${file}" ]]; then
+    existing_enable="$(env_value "${file}" ENABLE_DOMAINS)"
+    [[ -n "${lab}" ]] || lab="$(env_value "${file}" LAB_DOMAIN)"
+    [[ -n "${screen}" ]] || screen="$(env_value "${file}" SCREEN_DOMAIN)"
+    [[ -n "${enable}" ]] || enable="${existing_enable}"
+    [[ -n "${tls}" ]] || tls="$(env_value "${file}" TLS_MODE)"
+    [[ -n "${email}" ]] || email="$(env_value "${file}" HYSL_ACME_EMAIL)"
+  fi
+
+  # 从无域名模式显式切到域名模式时，不继承无域名阶段遗留的大屏域名。
+  if [[ "${existing_enable}" == "0" && -z "${SCREEN_DOMAIN_INPUT}" && -n "${LAB_DOMAIN_INPUT}" ]]; then
+    screen=""
+  fi
+
+  # 显式 ENABLE_DOMAINS 优先；本次显式填了域名也视为启用；否则沿用 compose.env，最后默认关闭。
+  if [[ -n "${ENABLE_DOMAINS_INPUT}" ]]; then
+    enable="${ENABLE_DOMAINS_INPUT}"
+  elif [[ -n "${LAB_DOMAIN_INPUT}" || -n "${SCREEN_DOMAIN_INPUT}" ]]; then
+    enable=1
+  elif [[ -z "${enable}" ]]; then
+    if [[ -n "${lab}" || -n "${screen}" ]]; then
+      enable=1
+    else
+      enable=0
+    fi
+  fi
+
+  case "${enable}" in
+    0)
+      # 无域名模式只能走 HTTP；显式传了其它 TLS_MODE 时提示并忽略。
+      if [[ -n "${TLS_MODE_INPUT}" && "${TLS_MODE_INPUT}" != "off" ]]; then
+        warn "无域名模式（ENABLE_DOMAINS=0）强制使用 TLS_MODE=off，已忽略 TLS_MODE=${TLS_MODE_INPUT}"
+      fi
+      tls="off"
+      ;;
+    1)
+      if [[ -z "${lab}" && -z "${screen}" ]]; then
+        lab="${DEFAULT_LAB_DOMAIN}"
+        # 显式 ENABLE_DOMAINS=1 且未填任何域名时，保持旧版默认双域名行为。
+        [[ -n "${ENABLE_DOMAINS_INPUT}" ]] && screen="${DEFAULT_SCREEN_DOMAIN}"
+      fi
+      [[ -n "${lab}" ]] || lab="${DEFAULT_LAB_DOMAIN}"
+      if [[ -z "${tls}" ]]; then
+        tls="auto"
+      elif [[ "${existing_enable}" == "0" && -z "${TLS_MODE_INPUT}" ]] \
+        && [[ -n "${ENABLE_DOMAINS_INPUT}" || -n "${LAB_DOMAIN_INPUT}" || -n "${SCREEN_DOMAIN_INPUT}" ]]; then
+        # 从无域名模式切回域名模式时，旧 compose.env 的 TLS_MODE=off 不应继续生效。
+        tls="auto"
+      fi
+      ;;
+    *)
+      die "ENABLE_DOMAINS 仅支持 1（使用域名）或 0（仅 IP），当前：${enable}"
+      ;;
+  esac
+
+  LAB_DOMAIN="${lab}"
+  SCREEN_DOMAIN="${screen}"
+  ENABLE_DOMAINS="${enable}"
+  TLS_MODE="${tls}"
+  HYSL_ACME_EMAIL="${email}"
+}
+
 # 计算本机 IP、对外主机名与站点 URL：LOCAL_IP / PUBLIC_ADDR / SITE_URL
 detect_public_addr() {
   LOCAL_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
@@ -81,8 +165,10 @@ detect_public_addr() {
 
   if [[ "${ENABLE_DOMAINS}" == "1" ]]; then
     validate_domain LAB_DOMAIN "${LAB_DOMAIN}"
-    validate_domain SCREEN_DOMAIN "${SCREEN_DOMAIN}"
-    [[ "${LAB_DOMAIN}" != "${SCREEN_DOMAIN}" ]] || die "LAB_DOMAIN 与 SCREEN_DOMAIN 不能相同"
+    if [[ -n "${SCREEN_DOMAIN}" ]]; then
+      validate_domain SCREEN_DOMAIN "${SCREEN_DOMAIN}"
+      [[ "${LAB_DOMAIN}" != "${SCREEN_DOMAIN}" ]] || die "LAB_DOMAIN 与 SCREEN_DOMAIN 不能相同"
+    fi
     PUBLIC_ADDR="${LAB_DOMAIN}"
     if [[ "${TLS_MODE}" == "off" ]]; then
       SITE_URL="http://${LAB_DOMAIN}"
@@ -92,6 +178,17 @@ detect_public_addr() {
   else
     PUBLIC_ADDR="${LOCAL_IP}"
     SITE_URL="http://${LOCAL_IP}"
+  fi
+}
+
+# 大屏入口：独立大屏域名（可选）或主站 /screen。
+screen_site_url() {
+  local scheme="http"
+  [[ "${TLS_MODE}" == "off" ]] || scheme="https"
+  if [[ "${ENABLE_DOMAINS}" == "1" && -n "${SCREEN_DOMAIN}" ]]; then
+    printf '%s://%s/screen' "${scheme}" "${SCREEN_DOMAIN}"
+  else
+    printf '%s/screen' "${SITE_URL}"
   fi
 }
 
