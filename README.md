@@ -168,6 +168,34 @@ sudo env LAB_DOMAIN=lab.example.com TLS_MODE=off deploy/deploy.sh
 
 部署脚本会完成：拉取 `main` → 生成/复用 `/opt/hysl/state/compose.env` → 多阶段构建 `hysl/hysl-server` 与 `hysl/hysl-caddy` → `docker compose up -d` 启动 PostgreSQL 17、Redis 7、dind、hysl-server、Caddy → 健康检查 → 验证五类初始账号 → 生成入口自检。
 
+### 一键启动（Windows / Linux）
+
+仓库根目录提供 `start.sh`（Linux）与 `start.cmd`（Windows），默认无域名、IP 直连，适合本机或单机快速起栈。
+
+Linux：
+
+```bash
+chmod +x start.sh
+sudo ./start.sh
+# 也可以直接 ./start.sh，脚本会自动用 sudo 重新执行
+```
+
+- 先检查 Docker Engine、Compose v2；缺失时提示执行 `deploy/bootstrap.sh`，并给出 apt 安装命令。
+- daemon 未运行时尝试 `systemctl start docker` 并等待。
+- 首次生成 `deploy/compose.env`（0600，随机 PostgreSQL 与管理员口令），已存在则沿用、不覆盖。
+- 起栈逻辑薄封装 `deploy/deploy.sh`，不重复实现构建、迁移、账号与健康检查。
+- 成功后打印 `http://localhost/` 与 `http://localhost/screen`，并再次提示保存初始账号凭据。
+
+Windows：
+
+- 需要 Docker Desktop + WSL2 后端，并切换到 Linux containers；dind 以特权容器运行，需要给 Docker Desktop 足够内存。
+- 双击 `start.cmd`，或在 cmd 中执行；脚本会检查 Docker Desktop 是否运行，未运行则尝试启动并等待最多 240 秒。
+- 首次生成 `deploy/compose.env`，随后执行 `docker compose -f deploy/docker-compose.yml --env-file deploy/compose.env up -d --build`。
+- 自动执行 `git config core.autocrlf false`，并把 `deploy` 下已变成 CRLF 的 `*.sh` 转为 LF；仓库 `.gitattributes` 固定 `*.sh` 使用 LF，避免容器内出现 `/bin/sh^M`。
+- 宿主机 80/443 必须空闲；首次构建会拉取基础镜像，耗时取决于网络。
+
+两个脚本重复执行都是幂等的；初始账号凭据会打印到控制台，并保存在命名卷 `hysl-etc:/etc/hysl/initial-admin.txt`（0600），请立即保存并改密。失败时按提示查看 `docker compose ps` 与 `docker logs hysl-server`。
+
 ### 4. 访问与初始账号
 
 | 入口 | 默认（无域名） | 启用域名后 |

@@ -10,3 +10,4 @@ frontend/dist
 **/*.log
 **/*.hyslpkg
 .deploy-tmp
+deploy/compose.env

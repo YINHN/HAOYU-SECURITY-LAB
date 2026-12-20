@@ -33,7 +33,16 @@ HYSL_ROOT="${HYSL_ROOT:-/opt/hysl}"
 HYSL_SRC_DIR="${HYSL_SRC_DIR:-${HYSL_ROOT}/src}"
 # compose env 仅保存数据库口令、域名、端口段与镜像标签，不保存账号口令。
 HYSL_STATE_DIR="${HYSL_STATE_DIR:-${HYSL_ROOT}/state}"
+_HYSL_COMPOSE_ENV_INPUT="${HYSL_COMPOSE_ENV-}"
 HYSL_COMPOSE_ENV="${HYSL_COMPOSE_ENV:-${HYSL_STATE_DIR}/compose.env}"
+# 仓库自带 start.sh/start.cmd 使用 deploy/compose.env；未显式指定且 state 尚未生成时优先复用它，
+# 保证 start.sh 启动后 update.sh 仍能找到同一份站点/数据库配置。
+if [[ -z "${_HYSL_COMPOSE_ENV_INPUT}" && ! -f "${HYSL_COMPOSE_ENV}" ]]; then
+  _HYSL_LIB_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd -P)" || _HYSL_LIB_DIR=""
+  if [[ -n "${_HYSL_LIB_DIR}" && -f "${_HYSL_LIB_DIR}/../compose.env" ]]; then
+    HYSL_COMPOSE_ENV="${_HYSL_LIB_DIR}/../compose.env"
+  fi
+fi
 HYSL_COMPOSE_FILE="${HYSL_COMPOSE_FILE:-${HYSL_SRC_DIR}/deploy/docker-compose.yml}"
 HYSL_PROJECT="${HYSL_PROJECT:-hysl}"
 HYSL_DIND_CONTAINER="${HYSL_DIND_CONTAINER:-hysl-dind}"

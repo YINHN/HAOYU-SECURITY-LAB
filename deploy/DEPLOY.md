@@ -12,6 +12,7 @@
 | `docker/hysl-entrypoint.sh` | 加载 `/etc/hysl/hysl.env` 后启动服务或执行子命令（migrate / seed-demo） |
 | `docker/caddy-entrypoint.sh` | 按域名/TLS 变量生成 Caddyfile；默认 IP 直连，启用域名后自动 HTTPS、WS 反代 |
 | `bootstrap.sh` | 只安装 Docker Engine + Compose 插件 + git 与基础工具 |
+| `../start.sh` / `../start.cmd` | 仓库根一键启动：环境检查、生成 `deploy/compose.env`、起栈并等待健康检查 |
 | `deploy.sh` | 一键部署：拉源码 → 生成 compose 变量 → 构建镜像 → `up -d` → 健康检查 |
 | `update.sh` | 拉最新 `main` → 新标签重建 → 滚动重建 → 健康检查，失败回滚上一镜像 |
 | `reset.sh` | 清空容器、卷、网络、内层镜像与平台镜像 |
@@ -126,6 +127,31 @@ sudo env SEED_DEMO=1 deploy/deploy.sh
 - 无域名模式会强制 `TLS_MODE=off`；若显式传了 `auto` 等值，脚本会打印提示并忽略，避免 Caddy 生成空站点地址。
 - 已存在的 `compose.env` 中写定的站点配置优先于“未填写”的默认值；老部署重跑 `deploy.sh` 或 `update.sh` 不会被自动切到无域名模式。要切换模式，显式传 `ENABLE_DOMAINS` / `LAB_DOMAIN` 后重新执行 `deploy.sh`。
 
+## 一键启动（Windows / Linux）
+
+仓库根的 `start.sh` / `start.cmd` 面向本机或单机快速起栈，默认 IP 直连、无域名。
+
+Linux：
+
+```bash
+chmod +x start.sh
+sudo ./start.sh
+```
+
+- 检查 Docker Engine 与 Compose v2；缺失时提示 `deploy/bootstrap.sh` 和 apt 安装命令；daemon 未运行会尝试 `systemctl start docker`。
+- 首次生成仓库内 `deploy/compose.env`（0600，随机 PostgreSQL/管理员口令），已存在则沿用。
+- 构建、迁移、初始账号、健康检查全部交给 `deploy/deploy.sh`，本脚本只做环境检查与结果展示。
+
+Windows：
+
+- 前置：Docker Desktop + WSL2 后端 + Linux containers；dind 是特权容器，建议给 Docker Desktop 至少 8 GB 内存。
+- 双击 `start.cmd` 或 cmd 执行；Docker Desktop 未运行会自动启动并等待最多 240 秒。
+- 生成 `deploy/compose.env` 后执行 `docker compose -f deploy/docker-compose.yml --env-file deploy/compose.env up -d --build`。
+- 脚本会设置 `git config core.autocrlf false` 并把 `deploy/**/*.sh` 转为 LF；仓库 `.gitattributes` 固定 shell 脚本 LF，避免容器内 `/bin/sh^M`。
+- 80/443 必须未被 IIS、nginx、其它 Docker 容器等占用。
+
+两个入口都幂等：重复执行不会覆盖已有 `compose.env`。成功后打印 `http://localhost/`、`http://localhost/screen`，初始账号凭据同时保存在命名卷 `hysl-etc:/etc/hysl/initial-admin.txt`（0600）。失败时检查 `docker compose ps` 与 `docker logs hysl-server`。
+
 ## 初始账号
 
 首次启动会创建五类角色账号，口令独立随机：
@@ -150,7 +176,7 @@ docker exec hysl-server cat /etc/hysl/initial-admin.txt
 
 ## 配置项
 
-compose 变量位于 `/opt/hysl/state/compose.env`（0600），容器内运行配置位于命名卷 `hysl-etc`：
+compose 变量位于 `/opt/hysl/state/compose.env`（0600），容器内运行配置位于命名卷 `hysl-etc`。通过仓库根 `start.sh` / `start.cmd` 启动时，配置位于 `deploy/compose.env`（0600，已加入 `.gitignore` 与 `.dockerignore`），`deploy.sh`/`update.sh` 会自动复用。
 
 | 变量 | 位置 | 说明 |
 | --- | --- | --- |
