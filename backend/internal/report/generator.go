@@ -336,6 +336,23 @@ func writeFileAtomic(path string, data []byte) error {
 }
 
 func renderPDF(a Archive, fingerprint, path string) error {
+	// 先写临时文件再原子改名：并发导出/下载同一份报告时，不会读到只写了一半的 PDF。
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".report-*.pdf")
+	if err != nil {
+		return fmt.Errorf("创建报告 PDF 临时文件失败: %w", err)
+	}
+	tmpPath := tmp.Name()
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.SetMargins(15, 16, 15)
 	pdf.SetAutoPageBreak(true, 20)
@@ -445,9 +462,16 @@ func renderPDF(a Archive, fingerprint, path string) error {
 	if err := pdf.Error(); err != nil {
 		return fmt.Errorf("生成报告 PDF 失败: %w", err)
 	}
-	if err := pdf.OutputFileAndClose(path); err != nil {
+	if err := pdf.OutputFileAndClose(tmpPath); err != nil {
 		return fmt.Errorf("写出报告 PDF 失败: %w", err)
 	}
+	if err := os.Chmod(tmpPath, 0o640); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		return fmt.Errorf("写出报告 PDF 失败: %w", err)
+	}
+	committed = true
 	return nil
 }
 

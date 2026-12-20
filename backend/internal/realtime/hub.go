@@ -32,10 +32,11 @@ type Hub struct {
 }
 
 type client struct {
-	conn   *websocket.Conn
-	send   chan []byte
-	topics map[string]struct{}
-	mu     sync.RWMutex
+	conn    *websocket.Conn
+	send    chan []byte
+	topics  map[string]struct{}
+	allowed map[string]struct{}
+	mu      sync.RWMutex
 }
 
 // NewHub 构造事件中心。
@@ -95,9 +96,14 @@ func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, topics []string) {
 		h.log.Warn("websocket upgrade failed", "error", err)
 		return
 	}
-	c := &client{conn: conn, send: make(chan []byte, 64), topics: map[string]struct{}{}}
+	c := &client{
+		conn: conn, send: make(chan []byte, 64),
+		topics:  map[string]struct{}{},
+		allowed: map[string]struct{}{},
+	}
 	for _, topic := range topics {
 		c.topics[topic] = struct{}{}
+		c.allowed[topic] = struct{}{}
 	}
 
 	h.mu.Lock()
@@ -135,6 +141,10 @@ func (h *Hub) readLoop(c *client) {
 		if command.Action == "subscribe" && len(command.Topics) > 0 {
 			c.mu.Lock()
 			for _, topic := range command.Topics {
+				// 只允许订阅握手时按角色下发过的主题，客户端不能自行扩大订阅范围。
+				if _, ok := c.allowed[topic]; !ok {
+					continue
+				}
 				c.topics[topic] = struct{}{}
 			}
 			c.mu.Unlock()

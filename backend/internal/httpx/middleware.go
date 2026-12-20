@@ -48,6 +48,11 @@ func (s *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	if !ok {
 		return nil, nil, fmt.Errorf("底层 ResponseWriter 不支持连接劫持")
 	}
+	// 升级成功后响应码是 101，但 WriteHeader 不再经过本包装层，需在此补记，
+	// 否则 WebSocket 请求会被访问日志记成 200。
+	if s.status == 0 {
+		s.status = http.StatusSwitchingProtocols
+	}
 	return hijacker.Hijack()
 }
 

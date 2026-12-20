@@ -181,6 +181,49 @@ func (db *DB) MarkFailed(ctx context.Context, id uuid.UUID, reason string) error
 	return err
 }
 
+// AttachContainer 在容器创建成功后立即记录容器 ID。
+// 容器 ID 若只在实例转为 running 时才落库，进程在创建成功与落库之间退出会留下无索引的容器。
+func (db *DB) AttachContainer(ctx context.Context, id uuid.UUID, containerID string) error {
+	tag, err := db.pool.Exec(ctx, `UPDATE instances SET container_id = $2
+		WHERE id = $1 AND status IN ('pending', 'provisioning')`, id, containerID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrConflict
+	}
+	return nil
+}
+
+// FailedInstancesWithContainer 返回编排失败但仍持有容器 ID 的实例，供清扫器回收残留容器。
+func (db *DB) FailedInstancesWithContainer(ctx context.Context, limit int) ([]Instance, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	rows, err := db.pool.Query(ctx, `SELECT `+instanceColumns+` FROM instances
+		WHERE status = 'failed' AND container_id IS NOT NULL
+		ORDER BY created_at LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]Instance, 0, limit)
+	for rows.Next() {
+		instance, err := scanInstance(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, *instance)
+	}
+	return items, rows.Err()
+}
+
+// ReleaseContainer 清除失败实例的容器引用（容器已确认删除后调用）。
+func (db *DB) ReleaseContainer(ctx context.Context, id uuid.UUID) error {
+	_, err := db.pool.Exec(ctx, `UPDATE instances SET container_id = NULL WHERE id = $1 AND status = 'failed'`, id)
+	return err
+}
+
 func (db *DB) transition(ctx context.Context, id uuid.UUID, from []string, to, setClause string) error {
 	tag, err := db.pool.Exec(ctx, `UPDATE instances SET `+setClause+` WHERE id = $1 AND status = ANY($3)`, id, to, from)
 	if err != nil {

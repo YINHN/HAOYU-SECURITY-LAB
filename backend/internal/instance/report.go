@@ -172,7 +172,7 @@ func (s *Service) ReportFile(ctx context.Context, actor auth.Principal, instance
 	return *reportItem.PDFPath, base + ".pdf", nil
 }
 
-// loadReportInstance 按报告访问策略加载实例：本人、负责人或评分只读角色。
+// loadReportInstance 按报告访问策略加载实例：本人、实例管理员或归档只读角色。
 func (s *Service) loadReportInstance(ctx context.Context, actor auth.Principal, instanceID uuid.UUID) (*store.Instance, error) {
 	item, err := s.db.InstanceByID(ctx, instanceID)
 	if err != nil {
@@ -181,11 +181,15 @@ func (s *Service) loadReportInstance(ctx context.Context, actor auth.Principal, 
 		}
 		return nil, err
 	}
-	// 本人、负责人（report:review）、审计员/管理员（report:export）可读；观察者无任何报告权限。
-	if item.OwnerID != actor.UserID && !actor.Can(auth.PermReportReview) && !actor.Can(auth.PermReportExport) {
-		return nil, httpx.New(httpx.CodeAuthForbidden, nil)
+	// 本人、负责人/管理员（instance:manage:all）、复盘复核角色（report:review）、
+	// 归档检索角色（report:archive:read）可读；观察者与其它队员无报告权限。
+	// 注意不能按 report:export 放行：队员同样持有该权限（用于导出自己的报告），
+	// 仅凭它会退化为“任何队员都能读取任意实例的报告”。
+	if item.OwnerID == actor.UserID ||
+		actor.Can(auth.PermInstanceAll) || actor.Can(auth.PermReportReview) || actor.Can(auth.PermReportArchive) {
+		return item, nil
 	}
-	return item, nil
+	return nil, httpx.New(httpx.CodeAuthForbidden, nil)
 }
 
 func (s *Service) buildArchive(ctx context.Context, item *store.Instance, reportItem *store.Report) (report.Archive, error) {

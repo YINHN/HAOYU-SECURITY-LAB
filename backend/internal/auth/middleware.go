@@ -63,7 +63,7 @@ func RequireAny(perms ...Permission) func(http.Handler) http.Handler {
 					return
 				}
 			}
-			httpx.WriteError(w, r, httpx.Newf(httpx.CodeAuthForbidden, "缺少权限 %s", perms))
+			httpx.WriteError(w, r, httpx.Newf(httpx.CodeAuthForbidden, "缺少权限 %v", perms))
 		})
 	}
 }

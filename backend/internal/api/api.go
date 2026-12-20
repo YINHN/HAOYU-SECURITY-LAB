@@ -160,8 +160,10 @@ func (a *API) Router() http.Handler {
 		r.With(auth.Require(auth.PermImageManage)).Post("/api/v1/target-images/import", a.handleImportTargetImages)
 		r.With(auth.Require(auth.PermImageManage)).Get("/api/v1/target-images/jobs/{id}", a.handleTargetImageJob)
 
-		// 实时事件票据
-		r.With(auth.Require(auth.PermMetricsRead)).Post("/api/v1/realtime/ticket", a.handleRealtimeTicket)
+		// 实时事件票据：事件主题已按角色在服务端收窄，凡是能进入工作台的角色都应拿到票据。
+		// 仅用 metrics:read 拦截会把演练队员挡在外面，导致工作台实例状态无法实时刷新。
+		r.With(auth.RequireAny(auth.PermMetricsRead, auth.PermInstanceCreate, auth.PermExerciseRead)).
+			Post("/api/v1/realtime/ticket", a.handleRealtimeTicket)
 
 		// 审计（所有角色只读）
 		r.With(auth.Require(auth.PermAuditRead)).Get("/api/v1/audit", a.handleListAudit)

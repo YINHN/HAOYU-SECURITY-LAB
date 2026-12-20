@@ -133,6 +133,17 @@ func (a *API) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 
 	done := make(chan struct{}, 2)
 
+	// 录制写入失败只告警一次：磁盘异常时不能让错误在每个数据块上重复刷日志，
+	// 也不能因此中断已经建立的会话（会话仍会产生过程记录与审计）。
+	var recordWarn sync.Once
+	record := func(dir string, payload []byte) {
+		if err := rec.session.Record(dir, payload, ""); err != nil {
+			recordWarn.Do(func() {
+				a.log.Warn("session recording write failed", "instance", item.ID, "recording", rec.row.ID, "error", err)
+			})
+		}
+	}
+
 	// 浏览器 → 容器
 	go func() {
 		defer func() { done <- struct{}{} }()
@@ -161,7 +172,7 @@ func (a *API) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 			if _, err := session.Write(payload); err != nil {
 				return
 			}
-			_ = rec.session.Record(recording.DirIn, payload, "")
+			record(recording.DirIn, payload)
 		}
 	}()
 
@@ -172,7 +183,7 @@ func (a *API) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 		for {
 			n, err := session.Read(buffer)
 			if n > 0 {
-				_ = rec.session.Record(recording.DirOut, buffer[:n], "")
+				record(recording.DirOut, buffer[:n])
 				if writeErr := write(websocket.BinaryMessage, buffer[:n]); writeErr != nil {
 					return
 				}

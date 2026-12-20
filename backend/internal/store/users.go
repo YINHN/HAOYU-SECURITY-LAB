@@ -259,22 +259,25 @@ func (db *DB) CreateRefreshToken(ctx context.Context, id, userID uuid.UUID, toke
 }
 
 // RotateRefreshToken 校验并撤销旧令牌，返回对应用户。
+// 撤销与校验在同一条 UPDATE 中完成，避免并发重放同一刷新令牌时两次都通过校验。
 func (db *DB) RotateRefreshToken(ctx context.Context, tokenHash string) (*User, error) {
 	var userID uuid.UUID
-	var revokedAt *time.Time
-	err := db.pool.QueryRow(ctx, `SELECT user_id, revoked_at FROM refresh_tokens
-		WHERE token_hash = $1 AND expires_at > now()`, tokenHash).Scan(&userID, &revokedAt)
+	err := db.pool.QueryRow(ctx, `UPDATE refresh_tokens SET revoked_at = now()
+		WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()
+		RETURNING user_id`, tokenHash).Scan(&userID)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrNotFound
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return nil, err
 		}
-		return nil, err
-	}
-	if revokedAt != nil {
-		return nil, ErrTokenRevoked
-	}
-	if _, err := db.pool.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = now() WHERE token_hash = $1`, tokenHash); err != nil {
-		return nil, err
+		// 未命中时区分「已撤销/已过期」与「不存在」，但两种情况都不再签发新令牌。
+		var exists bool
+		if scanErr := db.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM refresh_tokens WHERE token_hash = $1)`, tokenHash).Scan(&exists); scanErr != nil {
+			return nil, scanErr
+		}
+		if exists {
+			return nil, ErrTokenRevoked
+		}
+		return nil, ErrNotFound
 	}
 	user, err := db.UserByID(ctx, userID)
 	if err != nil {

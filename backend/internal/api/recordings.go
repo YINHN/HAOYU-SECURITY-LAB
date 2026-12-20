@@ -196,15 +196,21 @@ func (a *API) handleInstanceReplay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	events := make([]replayEvent, 0, limit)
+	// 每次读取都扣减剩余配额：否则每个录制都按 limit 读取，会话数多时会把内存放大到 N×limit。
+	remaining := limit
 	for i := range recordings {
+		if remaining <= 0 {
+			break
+		}
 		if channel != "" && recordings[i].Channel != channel {
 			continue
 		}
-		batch, err := recording.ReadEvents(recordings[i].StoragePath, from, to, 0, limit)
+		batch, err := recording.ReadEvents(recordings[i].StoragePath, from, to, 0, remaining)
 		if err != nil {
 			a.log.Warn("read recording events failed", "recording", recordings[i].ID, "error", err)
 			continue
 		}
+		remaining -= len(batch)
 		for _, event := range batch {
 			events = append(events, replayEvent{RecordingID: recordings[i].ID, Channel: recordings[i].Channel, Event: event})
 		}

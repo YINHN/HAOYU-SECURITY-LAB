@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 )
 
@@ -74,9 +75,13 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64)
 	return nil
 }
 
-// ClientIP 解析真实客户端地址，仅在配置了可信反代时使用转发头。
+// ClientIP 解析真实客户端地址，仅在配置了可信反代且直连对端是同机/同容器网络时使用转发头。
 func ClientIP(r *http.Request, trustedHeader string) string {
-	if trustedHeader != "" {
+	peer := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		peer = host
+	}
+	if trustedHeader != "" && trustedPeer(peer) {
 		if raw := r.Header.Get(trustedHeader); raw != "" {
 			parts := strings.Split(raw, ",")
 			if ip := strings.TrimSpace(parts[0]); ip != "" {
@@ -84,9 +89,15 @@ func ClientIP(r *http.Request, trustedHeader string) string {
 			}
 		}
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	return peer
+}
+
+// trustedPeer 判断直连对端是否可信（回环或私有网段，如反代容器 172.16/12）。
+// 公网直连客户端即使伪造 X-Forwarded-For 也不会被采信，避免绕过登录限流或污染审计 ClientIP。
+func trustedPeer(peer string) bool {
+	addr, err := netip.ParseAddr(strings.TrimSpace(peer))
 	if err != nil {
-		return r.RemoteAddr
+		return false
 	}
-	return host
+	return addr.IsLoopback() || addr.IsPrivate()
 }

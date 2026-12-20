@@ -89,7 +89,18 @@ goto env_ready
 echo [error] 写入 !COMPOSE_ENV! 失败，请确认目录可写。
 goto fail
 
+:env_incomplete
+echo [error] !COMPOSE_ENV! 缺少 HYSL_PG_PASSWORD，compose 变量文件不完整。
+echo         请删除该文件后重新运行 start.cmd，或手工补齐数据库口令。
+goto fail
+
 :env_ready
+rem compose.env 含数据库与管理员口令，收紧为仅当前用户可读写，避免同机其他账户读取。
+icacls "!COMPOSE_ENV!" /inheritance:r /grant:r "%USERNAME%:F" >nul 2>&1
+if errorlevel 1 echo [warn] 未能收紧 !COMPOSE_ENV! 的访问权限，请手工确认仅当前用户可读。
+findstr /b /c:"HYSL_PG_PASSWORD=" "!COMPOSE_ENV!" >nul 2>&1
+if errorlevel 1 goto env_incomplete
+
 echo [hysl] 构建并启动容器...
 docker compose -f "!COMPOSE_FILE!" --env-file "!COMPOSE_ENV!" up -d --build
 if errorlevel 1 goto fail

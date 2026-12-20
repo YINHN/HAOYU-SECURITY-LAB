@@ -235,6 +235,12 @@ func (s *Service) provision(instanceID uuid.UUID, version *scene.Version, target
 		s.fail(ctx, instanceID, err)
 		return
 	}
+	// 容器一创建就落库 container_id，保证进程异常退出后清扫器仍能定位并回收容器。
+	if err := s.db.AttachContainer(ctx, instanceID, handle.ID); err != nil {
+		_ = s.rt.Remove(context.Background(), handle.ID)
+		s.fail(ctx, instanceID, fmt.Errorf("记录容器句柄失败: %w", err))
+		return
+	}
 	if err := s.rt.Start(ctx, handle.ID); err != nil {
 		_ = s.rt.Remove(context.Background(), handle.ID)
 		s.fail(ctx, instanceID, err)
@@ -745,6 +751,7 @@ func (s *Service) sweep(ctx context.Context) {
 	} else if stale > 0 {
 		s.log.Warn("stale provisioning marked failed", "count", stale)
 	}
+	s.reapFailedContainers(ctx)
 
 	// 授权到期先置 expired，再销毁其全部实例，最后标记 destroyed（不可续期）。
 	if _, err := s.db.ExpireAuthorizations(ctx, now); err != nil {
@@ -834,6 +841,28 @@ func (s *Service) sweep(ctx context.Context) {
 		s.recordSystemAudit(ctx, "instance.destroyed", "instance", destroyed.ID.String(), map[string]any{
 			"reason": "实例到期回收", "snapshot": SnapshotInstance(destroyed),
 		})
+	}
+}
+
+// reapFailedContainers 回收编排失败实例残留的容器，避免失败实例长期占用内存与宿主端口。
+func (s *Service) reapFailedContainers(ctx context.Context) {
+	items, err := s.db.FailedInstancesWithContainer(ctx, 200)
+	if err != nil {
+		s.log.Warn("load failed instances with container failed", "error", err)
+		return
+	}
+	for i := range items {
+		containerID := items[i].ContainerID
+		if containerID == nil {
+			continue
+		}
+		if err := s.rt.Remove(ctx, *containerID); err != nil {
+			s.log.Warn("remove failed instance container failed", "instance", items[i].ID, "error", err)
+			continue
+		}
+		if err := s.db.ReleaseContainer(ctx, items[i].ID); err != nil {
+			s.log.Warn("release failed instance container failed", "instance", items[i].ID, "error", err)
+		}
 	}
 }
 
