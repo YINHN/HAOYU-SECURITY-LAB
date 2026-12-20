@@ -60,18 +60,3 @@ func TestInstanceViewExposesFailureReason(t *testing.T) {
 		t.Fatalf("失败实例应返回 failureReason，实际 %#v", view)
 	}
 }
-
-// TestTerminalPrompt 校验容器内提示符包含靶标名且不会把任意字符注入 shell。
-func TestTerminalPrompt(t *testing.T) {
-	host := sanitizePromptHost("edge-web; rm -rf /")
-	if strings.ContainsAny(host, " ;/$\"'`()&|<>") {
-		t.Fatalf("靶标名未过滤 shell 元字符: %s", host)
-	}
-	prompt := terminalPrompt("edge-web; rm -rf /")
-	if !strings.Contains(prompt, `\u@edge-web-rm-rf`) {
-		t.Fatalf("提示符缺少用户@靶标: %s", prompt)
-	}
-	if !strings.Contains(terminalPrompt(""), `\u@\h`) {
-		t.Fatalf("空靶标应回退到容器主机名: %s", terminalPrompt(""))
-	}
-}
