@@ -103,7 +103,7 @@ func SeedDemo(ctx context.Context, cfg *config.Config, logger *slog.Logger) erro
 		if err != nil {
 			return err
 		}
-		upload, err := publisher.Upload(ctx, file, 64<<20, admin.ID)
+		upload, err := publisher.Upload(ctx, file, 64<<20, scene.DefaultLimits(), admin.ID)
 		_ = file.Close()
 		if err != nil {
 			return err

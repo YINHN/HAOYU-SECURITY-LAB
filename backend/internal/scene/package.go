@@ -13,11 +13,57 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 )
 
 // ManifestFileName 是场景包内的规范入口文件。
 const ManifestFileName = "scene.yaml"
+
+// IncomingDirName 是数据目录下专用于上传/校验落盘的子目录。
+const IncomingDirName = "incoming"
+
+// ErrTooLarge 表示上传的场景包超过压缩后大小上限。
+var ErrTooLarge = errors.New("场景包超出大小限制")
+
+// Limits 是场景包解压内容的上限，零值字段由 DefaultLimits 兜底。
+type Limits struct {
+	// MaxUncompressedBytes 限制所有条目声明大小之和，用于拦截 tar/gzip 炸弹。
+	MaxUncompressedBytes int64
+	// MaxFiles 限制条目数量。
+	MaxFiles int
+}
+
+// DefaultLimits 返回默认上限：解压后 2GiB、20000 个文件。
+func DefaultLimits() Limits {
+	return Limits{MaxUncompressedBytes: 2 << 30, MaxFiles: 20000}
+}
+
+func (l Limits) normalized() Limits {
+	out := DefaultLimits()
+	if l.MaxUncompressedBytes > 0 {
+		out.MaxUncompressedBytes = l.MaxUncompressedBytes
+	}
+	if l.MaxFiles > 0 {
+		out.MaxFiles = l.MaxFiles
+	}
+	return out
+}
+
+// IncomingDir 返回数据目录下的上传临时目录（与最终存储同盘，rename 不会跨设备）。
+func IncomingDir(packageDir string) string {
+	return filepath.Join(packageDir, IncomingDirName)
+}
+
+// EnsureDir 创建目录（0750），用于上传临时目录。
+func EnsureDir(dir string) error {
+	return os.MkdirAll(dir, 0o750)
+}
+
+// IsStorageFull 判断错误是否由磁盘写满/配额耗尽引起，便于上层返回明确提示。
+func IsStorageFull(err error) bool {
+	return errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT)
+}
 
 // Package 是校验通过的场景包。
 type Package struct {
@@ -124,8 +170,14 @@ func Pack(dir, outPath string) (*Package, error) {
 	return ReadPackage(outPath)
 }
 
-// ReadPackage 读取并校验场景包：校验和、清单、必备文件。
+// ReadPackage 读取并校验场景包：校验和、清单、必备文件。使用默认大小/文件数上限。
 func ReadPackage(path string) (*Package, error) {
+	return ReadPackageWithLimits(path, DefaultLimits())
+}
+
+// ReadPackageWithLimits 读取并校验场景包，并在解压前按 limits 拒绝超限内容。
+func ReadPackageWithLimits(path string, limits Limits) (*Package, error) {
+	limits = limits.normalized()
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -154,6 +206,7 @@ func ReadPackage(path string) (*Package, error) {
 	nestedDir := ""
 	topLevel := map[string]struct{}{}
 	files := make([]string, 0, 16)
+	var uncompressed int64
 	tr := tar.NewReader(gz)
 	for {
 		header, err := tr.Next()
@@ -162,6 +215,18 @@ func ReadPackage(path string) (*Package, error) {
 		}
 		if err != nil {
 			return nil, fmt.Errorf("场景包内容损坏: %w", err)
+		}
+		// 在读取条目内容前先按声明大小累计校验：tar 条目的长度由头部定义，
+		// 因此这里可以在解压炸弹真正展开前中止。
+		if header.Size < 0 {
+			return nil, fmt.Errorf("场景包条目大小非法: %s", header.Name)
+		}
+		uncompressed += header.Size
+		if uncompressed > limits.MaxUncompressedBytes {
+			return nil, fmt.Errorf("场景包解压后超过上限 %d 字节（已拒绝继续读取）", limits.MaxUncompressedBytes)
+		}
+		if len(files) >= limits.MaxFiles {
+			return nil, fmt.Errorf("场景包文件数超过上限 %d", limits.MaxFiles)
 		}
 		name := pathpkg.Clean(strings.TrimPrefix(filepath.ToSlash(header.Name), "./"))
 		if name == "." {
@@ -227,11 +292,18 @@ func ReadPackage(path string) (*Package, error) {
 
 // SaveUpload 流式接收上传的场景包并落盘，返回校验后的包信息。
 // 文件名由内容哈希决定，天然支持去重与完整性校验。
-func SaveUpload(r io.Reader, dir string, maxBytes int64) (*Package, error) {
+// dir 是最终包目录，tmpDir 是上传临时目录（默认与 dir 同盘，避免跨设备 rename）。
+func SaveUpload(r io.Reader, dir, tmpDir string, maxBytes int64, limits Limits) (*Package, error) {
+	if tmpDir == "" {
+		tmpDir = dir
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	tmp, err := os.CreateTemp(dir, ".upload-*")
+	if err := EnsureDir(tmpDir); err != nil {
+		return nil, err
+	}
+	tmp, err := os.CreateTemp(tmpDir, ".upload-*")
 	if err != nil {
 		return nil, err
 	}
@@ -246,7 +318,7 @@ func SaveUpload(r io.Reader, dir string, maxBytes int64) (*Package, error) {
 		return nil, err
 	}
 	if written > maxBytes {
-		return nil, fmt.Errorf("场景包超出大小限制 %d 字节", maxBytes)
+		return nil, fmt.Errorf("%w: 上限 %d 字节", ErrTooLarge, maxBytes)
 	}
 	if err := tmp.Sync(); err != nil {
 		return nil, err
@@ -256,7 +328,7 @@ func SaveUpload(r io.Reader, dir string, maxBytes int64) (*Package, error) {
 	}
 	sha := hex.EncodeToString(hasher.Sum(nil))
 
-	pkg, err := ReadPackage(tmp.Name())
+	pkg, err := ReadPackageWithLimits(tmp.Name(), limits)
 	if err != nil {
 		return nil, err
 	}
@@ -271,10 +343,14 @@ func SaveUpload(r io.Reader, dir string, maxBytes int64) (*Package, error) {
 	return pkg, nil
 }
 
-// ReadUpload 校验上传的场景包但不落盘（「只校验不上传」）。
-// 临时文件在系统临时目录创建并立即删除，不会写入场景包目录或数据库。
-func ReadUpload(r io.Reader, maxBytes int64) (*Package, error) {
-	tmp, err := os.CreateTemp("", "hysl-validate-*.hyslpkg")
+// ReadUpload 校验上传的场景包但不入库（「只校验不上传」）。
+// 临时文件落在调用方指定的数据目录（通常是 packageDir/incoming），不依赖系统 /tmp 容量，
+// 校验结束后立即删除。
+func ReadUpload(r io.Reader, tmpDir string, maxBytes int64, limits Limits) (*Package, error) {
+	if err := EnsureDir(tmpDir); err != nil {
+		return nil, err
+	}
+	tmp, err := os.CreateTemp(tmpDir, ".validate-*")
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +363,7 @@ func ReadUpload(r io.Reader, maxBytes int64) (*Package, error) {
 		return nil, err
 	}
 	if written > maxBytes {
-		return nil, fmt.Errorf("场景包超出大小限制 %d 字节", maxBytes)
+		return nil, fmt.Errorf("%w: 上限 %d 字节", ErrTooLarge, maxBytes)
 	}
 	if err := tmp.Sync(); err != nil {
 		return nil, err
@@ -295,7 +371,7 @@ func ReadUpload(r io.Reader, maxBytes int64) (*Package, error) {
 	if err := tmp.Close(); err != nil {
 		return nil, err
 	}
-	pkg, err := ReadPackage(tmp.Name())
+	pkg, err := ReadPackageWithLimits(tmp.Name(), limits)
 	if err != nil {
 		return nil, err
 	}

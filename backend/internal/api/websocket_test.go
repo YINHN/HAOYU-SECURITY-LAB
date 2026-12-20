@@ -11,6 +11,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/auth"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/httpx"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/store"
 )
@@ -55,7 +56,7 @@ func TestTerminalWebSocketUpgradeThroughMiddleware(t *testing.T) {
 
 func TestInstanceViewExposesFailureReason(t *testing.T) {
 	reason := "靶标镜像 hysl/target-web:1.0.0 未就绪（场景 demo，靶标 web）"
-	view := instanceView(&store.Instance{Status: store.InstanceFailed, DestroyReason: &reason})
+	view := instanceView(auth.Principal{Role: auth.RoleAdmin}, &store.Instance{Status: store.InstanceFailed, DestroyReason: &reason})
 	if view["failureReason"] != reason {
 		t.Fatalf("失败实例应返回 failureReason，实际 %#v", view)
 	}

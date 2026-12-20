@@ -70,6 +70,10 @@ main() {
   [[ -n "${PREV_VERSION}" && -n "${PREV_SERVER_IMAGE}" && -n "${PREV_CADDY_IMAGE}" ]] \
     || die "compose 变量缺少 HYSL_VERSION / HYSL_SERVER_IMAGE / HYSL_CADDY_IMAGE，请重新执行 deploy/deploy.sh"
 
+  # 老版本 compose.env 没有 HYSL_TARGET_BIND，更新时补齐，避免靶标端口被静默切回仅回环。
+  resolve_target_bind
+  set_env_kv "${HYSL_COMPOSE_ENV}" HYSL_TARGET_BIND "${HYSL_TARGET_BIND}"
+
   step "当前版本"
   log "提交：$(git -C "${HYSL_SRC_DIR}" rev-parse --short HEAD) $(git -C "${HYSL_SRC_DIR}" log -1 --pretty=%s)"
   log "镜像：${PREV_SERVER_IMAGE} / ${PREV_CADDY_IMAGE}"

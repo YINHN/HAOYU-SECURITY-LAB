@@ -152,7 +152,7 @@ func TestReadUploadValidatesWithoutPersisting(t *testing.T) {
 	}
 	defer func() { _ = file.Close() }()
 
-	pkg, err := ReadUpload(file, 8<<20)
+	pkg, err := ReadUpload(file, t.TempDir(), 8<<20, DefaultLimits())
 	if err != nil {
 		t.Fatalf("只校验上传失败: %v", err)
 	}

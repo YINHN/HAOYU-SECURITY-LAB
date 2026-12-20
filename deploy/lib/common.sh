@@ -49,6 +49,9 @@ HYSL_DIND_CONTAINER="${HYSL_DIND_CONTAINER:-hysl-dind}"
 HYSL_APP_PORT="${HYSL_APP_PORT:-8080}"
 HYSL_TARGET_PORT_START="${HYSL_TARGET_PORT_START:-20000}"
 HYSL_TARGET_PORT_END="${HYSL_TARGET_PORT_END:-20199}"
+# 靶标端口段发布地址：127.0.0.1 仅本机可达，0.0.0.0 对所有网卡开放。
+# 空值表示由脚本按部署场景推断（服务器部署默认放开，并在日志中告警）。
+HYSL_TARGET_BIND="${HYSL_TARGET_BIND:-}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 RELEASE_KEEP="${RELEASE_KEEP:-5}"
 
@@ -60,6 +63,32 @@ HYSL_VOL_REDIS="hysl-redis"
 HYSL_VOL_DIND="hysl-dind"
 HYSL_VOL_CADDY_DATA="hysl-caddy-data"
 HYSL_VOL_CADDY_CONFIG="hysl-caddy-config"
+
+# 解析靶标端口段发布地址（HYSL_TARGET_BIND）。
+# 服务器部署时操作者的浏览器通常不在本机，靶标端口必须对宿主机网卡可达，否则单机 IP 直连场景不可用；
+# 因此未显式设置时按 0.0.0.0 放开并告警，需要收紧时显式设置 HYSL_TARGET_BIND=127.0.0.1。
+resolve_target_bind() {
+  local value="${HYSL_TARGET_BIND}"
+  if [[ -z "${value}" && -f "${HYSL_COMPOSE_ENV}" ]]; then
+    value="$(env_value "${HYSL_COMPOSE_ENV}" HYSL_TARGET_BIND)"
+  fi
+  if [[ -z "${value}" ]]; then
+    value="0.0.0.0"
+    warn "未设置 HYSL_TARGET_BIND，靶标端口段 ${HYSL_TARGET_PORT_START}-${HYSL_TARGET_PORT_END} 将发布到 0.0.0.0"
+  fi
+  case "${value}" in
+    127.0.0.1 | 0.0.0.0) ;;
+    *)
+      die "HYSL_TARGET_BIND 仅支持 127.0.0.1（仅本机）或 0.0.0.0（所有网卡），当前：${value}"
+      ;;
+  esac
+  HYSL_TARGET_BIND="${value}"
+  if [[ "${value}" == "0.0.0.0" ]]; then
+    warn "靶标端口对宿主机所有网卡开放，可从其它主机直连靶标（绕过平台终端与录制）；仅本机访问请设置 HYSL_TARGET_BIND=127.0.0.1"
+  else
+    warn "靶标端口仅发布到 127.0.0.1，浏览器与平台不在同一台机器时将无法直连靶标；需要外部访问请设置 HYSL_TARGET_BIND=0.0.0.0"
+  fi
+}
 
 # ---------- 输出 ----------
 log() { printf '\033[1;36m[hysl]\033[0m %s\n' "$*"; }
@@ -258,6 +287,7 @@ ensure_compose_env() {
   set_env_kv "${file}" HYSL_APP_PORT "${HYSL_APP_PORT}"
   set_env_kv "${file}" HYSL_TARGET_PORT_START "${HYSL_TARGET_PORT_START}"
   set_env_kv "${file}" HYSL_TARGET_PORT_END "${HYSL_TARGET_PORT_END}"
+  set_env_kv "${file}" HYSL_TARGET_BIND "${HYSL_TARGET_BIND:-127.0.0.1}"
   set_env_kv "${file}" HYSL_ADMIN_USER "${HYSL_ADMIN_USER:-admin}"
   if [[ -n "${SEED_DEMO:-}" ]]; then
     set_env_kv "${file}" SEED_DEMO "${SEED_DEMO}"

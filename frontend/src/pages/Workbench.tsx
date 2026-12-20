@@ -347,7 +347,11 @@ export default function WorkbenchPage() {
                 </div>
               </div>
               <span className="font-mono text-[11px] tracking-[0.08em] text-mist-600">
-                {instance.accessUrl ? `入口 ${instance.accessUrl}` : "无对外入口"}
+                {instance.accessUrl
+                  ? `入口 ${instance.accessUrl}`
+                  : isRunning
+                    ? "入口地址按权限隐藏，请使用终端通道"
+                    : "无对外入口"}
               </span>
             </div>
 

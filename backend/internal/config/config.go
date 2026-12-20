@@ -51,6 +51,7 @@ type Config struct {
 	Postgres    PostgresConfig    `yaml:"postgres"`
 	Redis       RedisConfig       `yaml:"redis"`
 	Storage     StorageConfig     `yaml:"storage"`
+	Scene       SceneConfig       `yaml:"scene"`
 	Auth        AuthConfig        `yaml:"auth"`
 	Runtime     RuntimeConfig     `yaml:"runtime"`
 	Scoring     ScoringConfig     `yaml:"scoring"`
@@ -76,6 +77,13 @@ type HTTPConfig struct {
 type LogConfig struct {
 	Level  string `yaml:"level" env:"HYSL_LOG_LEVEL"`
 	Format string `yaml:"format" env:"HYSL_LOG_FORMAT"`
+}
+
+// SceneConfig 是场景包上传与校验限制。
+type SceneConfig struct {
+	MaxPackageBytes      int64 `yaml:"max_package_bytes" env:"HYSL_SCENE_MAX_PACKAGE_BYTES"`
+	MaxUncompressedBytes int64 `yaml:"max_uncompressed_bytes" env:"HYSL_SCENE_MAX_UNCOMPRESSED_BYTES"`
+	MaxPackageFiles      int   `yaml:"max_package_files" env:"HYSL_SCENE_MAX_PACKAGE_FILES"`
 }
 
 // PostgresConfig 是 PostgreSQL 配置。
@@ -191,6 +199,11 @@ func Default() *Config {
 			TrustedProxyHeader: "X-Forwarded-For",
 		},
 		Log: LogConfig{Level: "info", Format: "json"},
+		Scene: SceneConfig{
+			MaxPackageBytes:      512 << 20,
+			MaxUncompressedBytes: 2 << 30,
+			MaxPackageFiles:      20000,
+		},
 		Postgres: PostgresConfig{
 			DSN:            "postgres://hysl:hysl_dev_pass@127.0.0.1:5432/hysl?sslmode=disable",
 			MaxConns:       40,
@@ -324,6 +337,15 @@ func (c *Config) ResolvePaths() error {
 			continue
 		}
 		*dir.value = filepath.Join(c.Storage.Root, value)
+	}
+	if c.Scene.MaxPackageBytes <= 0 {
+		return fmt.Errorf("scene.max_package_bytes 必须为正数")
+	}
+	if c.Scene.MaxUncompressedBytes <= 0 {
+		return fmt.Errorf("scene.max_uncompressed_bytes 必须为正数")
+	}
+	if c.Scene.MaxPackageFiles <= 0 {
+		return fmt.Errorf("scene.max_package_files 必须为正数")
 	}
 	return nil
 }

@@ -3,6 +3,8 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"time"
 
@@ -13,6 +15,64 @@ import (
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/scene"
 	"github.com/YINHN/HAOYU-SECURITY-LAB/backend/internal/store"
 )
+
+// nextPackagePart 从 multipart 流中取第一个名为 package 的文件字段。
+// 流式读取避免 multipart 临时文件写到系统 /tmp。
+func nextPackagePart(r *http.Request) (*multipart.Part, string, error) {
+	reader, err := r.MultipartReader()
+	if err != nil {
+		return nil, "", err
+	}
+	for {
+		part, err := reader.NextPart()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil, "", errors.New("缺少 package 文件字段")
+			}
+			return nil, "", err
+		}
+		if part.FormName() == "package" && part.FileName() != "" {
+			return part, part.FileName(), nil
+		}
+		_ = part.Close()
+	}
+}
+
+// sceneLimits 把配置中的场景包上限转为校验参数。
+func (a *API) sceneLimits() scene.Limits {
+	return scene.Limits{
+		MaxUncompressedBytes: a.cfg.Scene.MaxUncompressedBytes,
+		MaxFiles:             a.cfg.Scene.MaxPackageFiles,
+	}
+}
+
+// writeMultipartError 区分“请求体超限”和“报文格式错误”，给出明确错误码。
+func writeMultipartError(w http.ResponseWriter, r *http.Request, err error) {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		httpx.WriteError(w, r, httpx.Newf(httpx.CodePayloadTooLarge, "场景包超出上限 %d 字节", tooLarge.Limit))
+		return
+	}
+	httpx.WriteError(w, r, httpx.Newf(httpx.CodeValidation, "解析上传内容失败: %v", err))
+}
+
+// sceneFailure 处理场景包读写中的“请求体超限/磁盘写满”，返回 true 表示已写出明确错误。
+func sceneFailure(w http.ResponseWriter, r *http.Request, err error) bool {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		httpx.WriteError(w, r, httpx.Newf(httpx.CodePayloadTooLarge, "场景包超出上限 %d 字节", tooLarge.Limit))
+		return true
+	}
+	if errors.Is(err, scene.ErrTooLarge) {
+		httpx.WriteError(w, r, httpx.Newf(httpx.CodePayloadTooLarge, "%v", err))
+		return true
+	}
+	if scene.IsStorageFull(err) {
+		httpx.WriteError(w, r, httpx.New(httpx.CodeStorageFull, nil))
+		return true
+	}
+	return false
+}
 
 func (a *API) handleListScenes(w http.ResponseWriter, r *http.Request) {
 	rows, err := a.db.ListScenes(r.Context())
@@ -100,23 +160,23 @@ func (a *API) handleGetScene(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleUploadScene 接收 multipart 场景包（字段名 package）。
+// 使用流式 MultipartReader 直接接收文件，不在系统临时目录展开 multipart 临时文件。
 func (a *API) handleUploadScene(w http.ResponseWriter, r *http.Request) {
 	principal := a.principal(r)
-	r.Body = http.MaxBytesReader(w, r.Body, a.cfg.HTTP.MaxBodyBytes)
-	if err := r.ParseMultipartForm(16 << 20); err != nil {
-		httpx.WriteError(w, r, httpx.Newf(httpx.CodeValidation, "解析上传内容失败: %v", err))
-		return
-	}
-	file, header, err := r.FormFile("package")
+	r.Body = http.MaxBytesReader(w, r.Body, a.cfg.Scene.MaxPackageBytes)
+	part, filename, err := nextPackagePart(r)
 	if err != nil {
-		httpx.WriteError(w, r, httpx.Newf(httpx.CodeValidation, "缺少 package 文件字段"))
+		writeMultipartError(w, r, err)
 		return
 	}
-	defer func() { _ = file.Close() }()
+	defer func() { _ = part.Close() }()
 
-	result, err := a.publisher.Upload(r.Context(), file, a.cfg.HTTP.MaxBodyBytes, principal.UserID)
+	result, err := a.publisher.Upload(r.Context(), part, a.cfg.Scene.MaxPackageBytes, a.sceneLimits(), principal.UserID)
 	if err != nil {
-		a.audit(r, &principal, "scene.upload", "scene", header.Filename, "failure", map[string]any{"error": err.Error()})
+		a.audit(r, &principal, "scene.upload", "scene", filename, "failure", map[string]any{"error": err.Error()})
+		if sceneFailure(w, r, err) {
+			return
+		}
 		httpx.WriteError(w, r, err)
 		return
 	}
@@ -137,30 +197,29 @@ func (a *API) handleUploadScene(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleValidateScenePackage 只校验场景包，不落盘、不入库、不改变场景状态。
+// handleValidateScenePackage 只校验场景包，不入库、不改变场景状态。
 func (a *API) handleValidateScenePackage(w http.ResponseWriter, r *http.Request) {
 	principal := a.principal(r)
-	r.Body = http.MaxBytesReader(w, r.Body, a.cfg.HTTP.MaxBodyBytes)
-	if err := r.ParseMultipartForm(16 << 20); err != nil {
-		httpx.WriteError(w, r, httpx.Newf(httpx.CodeValidation, "解析上传内容失败: %v", err))
-		return
-	}
-	file, header, err := r.FormFile("package")
+	r.Body = http.MaxBytesReader(w, r.Body, a.cfg.Scene.MaxPackageBytes)
+	part, filename, err := nextPackagePart(r)
 	if err != nil {
-		httpx.WriteError(w, r, httpx.Newf(httpx.CodeValidation, "缺少 package 文件字段"))
+		writeMultipartError(w, r, err)
 		return
 	}
-	defer func() { _ = file.Close() }()
+	defer func() { _ = part.Close() }()
 
-	pkg, err := scene.ReadUpload(file, a.cfg.HTTP.MaxBodyBytes)
+	pkg, err := scene.ReadUpload(part, scene.IncomingDir(a.cfg.Storage.PackageDir), a.cfg.Scene.MaxPackageBytes, a.sceneLimits())
 	if err != nil {
-		a.audit(r, &principal, "scene.package_validate", "scene", header.Filename, "failure", map[string]any{"error": err.Error()})
+		a.audit(r, &principal, "scene.package_validate", "scene", filename, "failure", map[string]any{"error": err.Error()})
+		if sceneFailure(w, r, err) {
+			return
+		}
 		httpx.WriteError(w, r, httpx.Newf(httpx.CodeSceneInvalid, "场景包校验失败: %s", err.Error()))
 		return
 	}
 	summary := buildManifestSummary(pkg.Manifest.Key, pkg.Manifest)
 	a.audit(r, &principal, "scene.package_validate", "scene", pkg.Manifest.Key, "success", map[string]any{
-		"filename": header.Filename, "semver": pkg.Manifest.Semver, "sha256": pkg.SHA256, "size": pkg.Size,
+		"filename": filename, "semver": pkg.Manifest.Semver, "sha256": pkg.SHA256, "size": pkg.Size,
 	})
 	httpx.Write(w, r, http.StatusOK, map[string]any{
 		"valid": true, "stored": false,

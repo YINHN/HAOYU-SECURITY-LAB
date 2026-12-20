@@ -107,6 +107,9 @@ HYSL_PUBLIC_HOST=localhost
 HYSL_APP_PORT=8080
 HYSL_TARGET_PORT_START=20000
 HYSL_TARGET_PORT_END=20199
+# 靶标端口发布地址：127.0.0.1 仅本机可达；浏览器在其它机器上时需改为 0.0.0.0。
+# 留空由 deploy.sh 按服务器场景自动放开（0.0.0.0）并告警。
+HYSL_TARGET_BIND=
 HYSL_ADMIN_USER=admin
 HYSL_ADMIN_PASSWORD=${admin_password}
 HYSL_PG_PASSWORD=${pg_password}
@@ -164,6 +167,12 @@ echo
 log "启动完成"
 echo "  门户：http://localhost/"
 echo "  大屏：http://localhost/screen"
+target_bind="$(sed -n 's/^HYSL_TARGET_BIND=//p' "${COMPOSE_ENV}" 2>/dev/null | tail -1)"
+if [[ "${target_bind}" == "0.0.0.0" ]]; then
+  echo "  靶标端口：20000-20199 对宿主机所有网卡开放（可从其它机器直连，已记录为可绕过录制的通道）"
+else
+  echo "  靶标端口：20000-20199 仅本机可直连；需要从其它机器访问靶标，请设置 HYSL_TARGET_BIND=0.0.0.0 后重跑"
+fi
 print_credentials
 echo
 echo "日志：docker logs -f hysl-server"

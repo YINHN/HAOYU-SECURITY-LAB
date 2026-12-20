@@ -3,8 +3,12 @@ package scene
 import (
 	"archive/tar"
 	"compress/gzip"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -88,4 +92,90 @@ func TestPackSingleTopDirectory(t *testing.T) {
 	if _, err := ReadPackage(out); err != nil {
 		t.Fatalf("打包结果无法回读: %v", err)
 	}
+}
+
+func TestReadPackageRejectsOversizedUncompressed(t *testing.T) {
+	path := writePackage(t, map[string]string{
+		"scene.yaml":  manifestSample,
+		"payload.bin": string(make([]byte, 4096)),
+	})
+	_, err := ReadPackageWithLimits(path, Limits{MaxUncompressedBytes: 1024, MaxFiles: 100})
+	if err == nil {
+		t.Fatal("超解压上限的场景包应被拒绝")
+	}
+	if !strings.Contains(err.Error(), "超过上限") {
+		t.Fatalf("错误信息应说明超限，实际：%v", err)
+	}
+}
+
+func TestReadPackageRejectsTooManyFiles(t *testing.T) {
+	path := writePackage(t, map[string]string{
+		"scene.yaml": manifestSample,
+		"a.txt":      "a",
+		"b.txt":      "b",
+	})
+	_, err := ReadPackageWithLimits(path, Limits{MaxUncompressedBytes: 1 << 20, MaxFiles: 2})
+	if err == nil {
+		t.Fatal("文件数超限的场景包应被拒绝")
+	}
+	if !strings.Contains(err.Error(), "文件数超过上限") {
+		t.Fatalf("错误信息应说明文件数超限，实际：%v", err)
+	}
+}
+
+func TestReadPackageUsesDefaultLimitsWhenUnset(t *testing.T) {
+	path := writePackage(t, map[string]string{"scene.yaml": manifestSample})
+	if _, err := ReadPackageWithLimits(path, Limits{}); err != nil {
+		t.Fatalf("零值上限应回落到默认值: %v", err)
+	}
+}
+
+func TestSaveUploadWritesTempUnderIncomingDir(t *testing.T) {
+	root := t.TempDir()
+	packageDir := filepath.Join(root, "packages")
+	incoming := IncomingDir(packageDir)
+
+	src := filepath.Join(t.TempDir(), "upload.hyslpkg")
+	if _, err := Pack(writeSceneDir(t), src); err != nil {
+		t.Fatalf("打包失败: %v", err)
+	}
+	f, err := os.Open(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+
+	pkg, err := SaveUpload(f, packageDir, incoming, 8<<20, DefaultLimits())
+	if err != nil {
+		t.Fatalf("上传落盘失败: %v", err)
+	}
+	if filepath.Dir(pkg.Path) != packageDir {
+		t.Fatalf("最终包应落在 %s，实际 %s", packageDir, pkg.Path)
+	}
+	entries, err := os.ReadDir(incoming)
+	if err != nil {
+		t.Fatalf("读取临时目录失败: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("临时目录应已清空，剩余 %d 个文件", len(entries))
+	}
+}
+
+func TestIsStorageFull(t *testing.T) {
+	if !IsStorageFull(fmt.Errorf("write failed: %w", syscall.ENOSPC)) {
+		t.Fatal("ENOSPC 应被识别为存储写满")
+	}
+	if IsStorageFull(errors.New("boom")) {
+		t.Fatal("普通错误不应被识别为存储写满")
+	}
+}
+
+// writeSceneDir 生成含合法 scene.yaml 的场景目录，用于 SaveUpload 测试。
+func writeSceneDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ManifestFileName), []byte(manifestSample), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }

@@ -54,6 +54,8 @@ const (
 
 	CodeInternal Code = "HYSL-SYS-9001" // 内部错误
 	CodeUnready  Code = "HYSL-SYS-9002" // 依赖未就绪
+	// CodeStorageFull 表示平台数据目录所在文件系统已满（写入场景包/证据等失败）。
+	CodeStorageFull Code = "HYSL-SYS-9003"
 )
 
 type spec struct {
@@ -95,6 +97,7 @@ var catalog = map[Code]spec{
 	CodeImageFailed:        {http.StatusBadGateway, "镜像构建或导入失败"},
 	CodeInternal:           {http.StatusInternalServerError, "内部错误"},
 	CodeUnready:            {http.StatusServiceUnavailable, "依赖未就绪"},
+	CodeStorageFull:        {http.StatusInsufficientStorage, "服务端存储空间不足，请联系管理员清理数据目录"},
 }
 
 // Error 是带错误码的平台错误。

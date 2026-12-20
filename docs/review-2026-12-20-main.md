@@ -127,15 +127,15 @@
 
 | 编号 | 级别 | 位置 | 问题 | 建议 |
 | --- | --- | --- | --- | --- |
-| D-01 | 中 | `instanceView`（[instances.go](../backend/internal/api/instances.go#L393-L408)）、`instance.running` 广播（[service.go](../backend/internal/instance/service.go#L255-L257)） | 观察者/审计员可读全部实例并拿到 `accessUrl`；实时通道也把 `accessUrl` 广播给所有订阅者 | 靶标本身无鉴权，拿到 URL 即可绕过终端录制直接作业，与“全程留痕”目标冲突。是否对无 `terminal:attach` 的角色脱敏 `accessUrl`、实时事件是否按 owner 过滤，属产品决策 |
+| D-01（已修复，见 F-33） | 中 | `instanceView`（[instances.go](../backend/internal/api/instances.go#L393-L408)）、`instance.running` 广播（[service.go](../backend/internal/instance/service.go#L255-L257)） | 观察者/审计员可读全部实例并拿到 `accessUrl`；实时通道也把 `accessUrl` 广播给所有订阅者 | 靶标本身无鉴权，拿到 URL 即可绕过终端录制直接作业，与“全程留痕”目标冲突。是否对无 `terminal:attach` 的角色脱敏 `accessUrl`、实时事件是否按 owner 过滤，属产品决策 |
 | D-02 | 低 | `realtimeTopicsFor`（[ws.go](../backend/internal/api/ws.go#L12-L19)） | 给负责人下发 `audit` 主题，但角色矩阵里负责人没有 `audit:read` | 当前无审计主题广播，暂无数据泄露；需确认“负责人是否可看实时审计”，再统一矩阵与主题 |
-| D-03 | 中 | `ReadPackage`（[package.go](../backend/internal/scene/package.go#L128-L226)）、`handleUploadScene`（[scenes.go](../backend/internal/api/scenes.go#L103-L138)） | 场景包只限制压缩后大小（`MaxBodyBytes` 默认 512MB），解压后总量无上限（tar/gzip 炸弹，仅管理员可触发）；上传用 `ParseMultipartForm` 会把大文件落到 `/tmp`，而 compose 中 `/tmp` 是 256MB tmpfs | **推测**（无 Docker 未实测）：接近上限的包可能在 tmpfs 写满后失败。建议改流式 `MultipartReader` 并增加解压总量上限 |
+| D-03（已修复，见 F-35） | 中 | `ReadPackage`（[package.go](../backend/internal/scene/package.go#L128-L226)）、`handleUploadScene`（[scenes.go](../backend/internal/api/scenes.go#L103-L138)） | 场景包只限制压缩后大小（`MaxBodyBytes` 默认 512MB），解压后总量无上限（tar/gzip 炸弹，仅管理员可触发）；上传用 `ParseMultipartForm` 会把大文件落到 `/tmp`，而 compose 中 `/tmp` 是 256MB tmpfs | **推测**（无 Docker 未实测）：接近上限的包可能在 tmpfs 写满后失败。建议改流式 `MultipartReader` 并增加解压总量上限 |
 | D-04 | 低 | `Create`（[service.go](../backend/internal/instance/service.go#L136-L149)） | 配额检查是 `CountActiveInstances` + 后续 `INSERT`，非原子 | 并发开局可短时超出 `max_instances`。可用事务内计数或数据库约束收敛 |
 | D-05 | 低 | `targetimage.Service`（[service.go](../backend/internal/targetimage/service.go#L112-L136)） | `jobs` map 只增不减，构建队列满时任务也留在内存 | 长期运行内存缓慢增长，建议对已完成任务做 LRU/过期淘汰 |
 | D-06 | 低 | `Publisher.Upload`（[publisher.go](../backend/internal/scene/publisher.go#L41-L107)） | 包先落盘、后入库，入库失败时包文件残留 | 失败时删除 `pkg.Path`，或由清理任务按“未被版本引用的包”回收 |
 | D-07 | 低 | `Create`（[docker.go](../backend/internal/runtime/docker.go#L170-L189)） | 靶标容器未设置 `PidsLimit`、`MemorySwap`、`ReadonlyRootfs` | 当前依赖 compose 中 dind 的 `pids_limit: 8192` 兜底，属可接受的纵深防御缺口；是否加严需评估靶标兼容性 |
 | D-08 | 低 | `hysl-init.sh`（[hysl-init.sh](../deploy/docker/hysl-init.sh#L134-L157)） | 每次部署都用 `set_kv` 重写 `HYSL_DOCKER_HOST`、`HYSL_RUNTIME_*`、端口段等运行参数 | 运维手工修改 `hysl.env` 后会被覆盖。若需要保留自定义，可改为 `ensure_kv` 或显式标记“由部署脚本托管” |
-| D-09 | 中 | compose `dind.ports`（[docker-compose.yml](../deploy/docker-compose.yml#L120-L122)） | 20000-20199 端口段发布到 `0.0.0.0` | 靶标可从宿主/LAN 直接访问，绕过平台鉴权、审计与录制。是否改为仅平台容器可达（去掉宿主机发布、经 Caddy/代理暴露）属架构决策 |
+| D-09（已修复，见 F-34） | 中 | compose `dind.ports`（[docker-compose.yml](../deploy/docker-compose.yml#L120-L122)） | 20000-20199 端口段发布到 `0.0.0.0` | 靶标可从宿主/LAN 直接访问，绕过平台鉴权、审计与录制。是否改为仅平台容器可达（去掉宿主机发布、经 Caddy/代理暴露）属架构决策 |
 | D-10 | 低 | `FileBaseName`（[generator.go](../backend/internal/report/generator.go#L142-L155)） | 归档文件名按 `[A-Za-z0-9_-]` 过滤，理论上不同 `archive_no` 可能映射到同一文件名 | `archive_no` 由平台生成，实际风险低；如需强约束可在归档编号上做唯一性校验 |
 | D-11 | 低 | `terminal.go` 录制失败处理 | 录制写失败后会话继续（本次仅补日志） | 是否需要“录制失败即拒绝/中断会话”属可用性与合规取舍 |
 | D-12 | 低 | `start.sh`（[start.sh](../start.sh#L148-L171)） | 实际由 `deploy/deploy.sh` 从 `/opt/hysl/src` 克隆 main 后部署，不是当前工作树 | 若期望“本地代码一键起栈”需显式 `HYSL_SRC_DIR`，请确认产品预期 |
@@ -157,3 +157,42 @@
 - `backend/internal/httpx/middleware.go`：Hijack 记录 101（F-30）
 - `backend/internal/auth/middleware.go`：403 消息格式化（F-31）
 - `backend/internal/api/terminal.go`：录制写失败告警（F-32）
+
+
+---
+
+## 第二批修复（2026-12-20，用户确认 D-01 / D-03 / D-09）
+
+### F-33 靶标 accessUrl 按权限下发（原 D-01）
+
+- **级别**：中
+- **位置**：[instances.go](../backend/internal/api/instances.go#L396-L419) `instanceView` / `canViewAccessURL`；[service.go](../backend/internal/instance/service.go#L263-L265、#L350) 实时广播
+- **根因**：实例视图与 `instance.running` / `instance.started` 广播都无条件带 `accessUrl`。靶标自身无鉴权，拿到 URL 即可绕过平台终端与录制直接作业；只读角色（观察者、审计员）和任意订阅实时事件的登录用户都能拿到他人实例入口。
+- **修复**：
+  1. `instanceView` 改为按调用方判权，仅 **实例所有者 / `instance:manage:all`（负责人、管理员）** 返回 `accessUrl`；其它角色连字段都不下发（前端据此显示“按权限隐藏”）。
+  2. 实时广播去掉 `accessUrl`，只保留 `instanceId` / `sceneKey`，入口地址统一走带鉴权的实例详情接口获取。
+  3. 前端 `Console.tsx`、`Workbench.tsx` 在无 `accessUrl` 且实例运行时显示“按权限隐藏，请通过终端通道作业”，不再展示空入口。
+- **测试**：[instances_view_test.go](../backend/internal/api/instances_view_test.go) 覆盖六类角色 + 未就绪实例。
+
+### F-34 靶标端口段发布范围可配置（原 D-09）
+
+- **级别**：中
+- **位置**：[docker-compose.yml](../deploy/docker-compose.yml#L120-L124)、[common.sh](../deploy/lib/common.sh#L52-L55、#L70-L90、#L286-L288)、[deploy.sh](../deploy/deploy.sh#L139-L142)、[start.sh](../start.sh#L108-L112、#L168-L175)、[start.cmd](../start.cmd#L77-L80、#L134-L138)、[DEPLOY.md](../deploy/DEPLOY.md#L61-L74)
+- **根因**：dind 把 20000-20199 无条件发布到 `0.0.0.0`，靶标可从宿主机/LAN 直连，等价于绕过平台鉴权与录制。
+- **修复**：
+  1. compose 改为 `${HYSL_TARGET_BIND:-127.0.0.1}:<start>-<end>:<start>-<end>`，默认只绑回环。
+  2. 部署脚本新增 `resolve_target_bind`：只接受 `127.0.0.1` / `0.0.0.0`，非法值直接失败；显式设置优先，其次沿用 `compose.env` 已有值；服务器部署未设置时取 `0.0.0.0`（保证“服务器 + 外部浏览器”场景可用）并输出安全告警。
+  3. `start.cmd` 生成的 `deploy\compose.env` 默认 `HYSL_TARGET_BIND=127.0.0.1`，启动完成后打印“需要局域网访问时改为 0.0.0.0”的提示。
+  4. `DEPLOY.md` 增加“靶标端口发布范围”表，写清本机评估与服务器两种用法。
+
+### F-35 场景包解压/上传上限与专用落盘目录（原 D-03）
+
+- **级别**：中
+- **位置**：[package.go](../backend/internal/scene/package.go#L26-L59、#L179-L227、#L296-L376)、[Scenes 配置](../backend/internal/config/config.go#L83-L87、#L202-L206、#L342-L351)、[scenes.go](../backend/internal/api/scenes.go#L16-L113)、[httpx/errors.go](../backend/internal/httpx/errors.go#L57-L58)
+- **根因**：只限制压缩后大小，解压后总量与文件数无上限（tar/gzip 炸弹）；上传与校验都经 `ParseMultipartForm` / `os.CreateTemp("")` 落到系统 `/tmp`，而 compose 中 `/tmp` 是 256MB tmpfs，与 512MB 上传上限冲突，且写满时错误不可读。
+- **修复**：
+  1. 新增 `scene.Limits{MaxUncompressedBytes, MaxFiles}`，在 `tar.Next()` 返回头部后、读取内容前累计校验，超限立即拒绝；默认 2GB / 20000 个文件。
+  2. 配置新增 `scene.max_package_bytes` / `max_uncompressed_bytes` / `max_package_files`（`HYSL_SCENE_*` 环境变量可覆盖），并在加载时校验必须为正数。
+  3. 上传改流式 `r.MultipartReader()`，不再产生 multipart 临时文件；上传与校验的临时文件统一落在 `<package_dir>/incoming`（与最终包同盘，`rename` 不跨设备），校验结束即删除。
+  4. 新增错误码 `HYSL-SYS-9003`（507）：`ENOSPC`/`EDQUOT` 映射为“存储空间不足”；请求体超出上限返回 413 而非笼统的 400。
+- **测试**：[package_test.go](../backend/internal/scene/package_test.go) 新增解压总量超限、文件数超限、零值回落默认、临时目录落盘与清理、ENOSPC 识别五组用例。

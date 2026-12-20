@@ -84,7 +84,7 @@ print_plan() {
   log "compose 变量：${HYSL_COMPOSE_ENV}（0600）"
   log "持久化：命名卷 ${HYSL_VOL_ETC} / ${HYSL_VOL_DATA} / ${HYSL_VOL_PG} / ${HYSL_VOL_REDIS} / ${HYSL_VOL_DIND} / ${HYSL_VOL_CADDY_DATA}"
   log "容器运行时：dind（${HYSL_DIND_CONTAINER}，privileged，独立卷与资源限制）"
-  log "靶标端口段：${HYSL_TARGET_PORT_START}-${HYSL_TARGET_PORT_END}（${range_size} 个）"
+  log "靶标端口段：${HYSL_TARGET_PORT_START}-${HYSL_TARGET_PORT_END}（${range_size} 个，绑定 ${HYSL_TARGET_BIND}）"
   log "主站：${SITE_URL}/"
   log "大屏：$(screen_site_url)"
   if [[ "${ENABLE_DOMAINS}" == "1" ]]; then
@@ -97,6 +97,11 @@ print_plan() {
     log "站点模式：无域名（IP 直连，不申请证书；443 不对外）"
   fi
   log "IP 兜底：http://${LOCAL_IP}/ 始终可用"
+  if [[ "${HYSL_TARGET_BIND}" == "0.0.0.0" ]]; then
+    log "靶标端口：${HYSL_TARGET_PORT_START}-${HYSL_TARGET_PORT_END} 对宿主机所有网卡开放（HYSL_TARGET_BIND=0.0.0.0）"
+  else
+    log "靶标端口：${HYSL_TARGET_PORT_START}-${HYSL_TARGET_PORT_END} 仅本机可直连（HYSL_TARGET_BIND=127.0.0.1）"
+  fi
 }
 
 summary() {
@@ -104,6 +109,7 @@ summary() {
   log "主站：${SITE_URL}/"
   log "大屏：$(screen_site_url)"
   log "IP 兜底：http://${LOCAL_IP}/"
+  log "靶标端口：${HYSL_TARGET_PORT_START}-${HYSL_TARGET_PORT_END} 绑定 ${HYSL_TARGET_BIND}"
   if [[ "${ENABLE_DOMAINS}" == "1" && -n "${SCREEN_DOMAIN}" ]]; then
     log "独立大屏域名需单独登录；主站 ${SITE_URL}/screen 同样可访问"
   fi
@@ -132,6 +138,7 @@ main() {
   require_cmd ss
   resolve_site_config
   detect_public_addr
+  resolve_target_bind
   preflight
   print_plan
 

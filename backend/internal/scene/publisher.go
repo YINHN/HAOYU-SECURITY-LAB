@@ -38,8 +38,9 @@ type UploadResult struct {
 }
 
 // Upload 接收场景包：校验 → 版本递增 → 落库（uploaded）。
-func (p *Publisher) Upload(ctx context.Context, r io.Reader, maxBytes int64, uploaderID uuid.UUID) (*UploadResult, error) {
-	pkg, err := SaveUpload(r, p.packageDir, maxBytes)
+// 上传临时文件落在包目录下的 incoming 子目录，不占用系统 /tmp。
+func (p *Publisher) Upload(ctx context.Context, r io.Reader, maxBytes int64, limits Limits, uploaderID uuid.UUID) (*UploadResult, error) {
+	pkg, err := SaveUpload(r, p.packageDir, IncomingDir(p.packageDir), maxBytes, limits)
 	if err != nil {
 		return nil, httpx.Wrap(httpx.CodeSceneInvalid, err, nil)
 	}

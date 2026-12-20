@@ -607,6 +607,11 @@ export default function ConsolePage() {
                         <dt>入口</dt>
                         <dd className="truncate font-mono text-cyber-300/80">{instance.accessUrl}</dd>
                       </div>
+                    ) : instance.status === "running" ? (
+                      <div className="flex justify-between gap-3">
+                        <dt>入口</dt>
+                        <dd className="text-mist-600">按权限隐藏，请通过浏览器终端作业</dd>
+                      </div>
                     ) : null}
                   </dl>
                   <div className="mt-4 flex flex-wrap gap-2">

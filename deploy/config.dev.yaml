@@ -26,6 +26,11 @@ storage:
   report_dir: "var/lib/hysl/reports"
   recording_dir: "var/lib/hysl/recordings"
 
+scene:
+  max_package_bytes: 536870912       # 压缩后 512MB
+  max_uncompressed_bytes: 2147483648 # 解压后 2GB
+  max_package_files: 20000
+
 recording:
   retention: 720h
 

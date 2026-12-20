@@ -42,7 +42,7 @@ func (a *API) handleCreateInstance(w http.ResponseWriter, r *http.Request) {
 		"sceneKey": item.SceneKey, "exerciseId": item.ExerciseID, "expiresAt": item.ExpiresAt,
 		"role": principal.Role, "ownerId": item.OwnerID, "snapshot": instance.SnapshotInstance(item),
 	})
-	httpx.Write(w, r, http.StatusCreated, map[string]any{"instance": instanceView(item)})
+	httpx.Write(w, r, http.StatusCreated, map[string]any{"instance": instanceView(principal, item)})
 }
 
 func (a *API) handleListInstances(w http.ResponseWriter, r *http.Request) {
@@ -54,7 +54,7 @@ func (a *API) handleListInstances(w http.ResponseWriter, r *http.Request) {
 	}
 	views := make([]map[string]any, 0, len(items))
 	for i := range items {
-		views = append(views, instanceView(&items[i]))
+		views = append(views, instanceView(principal, &items[i]))
 	}
 	httpx.Write(w, r, http.StatusOK, map[string]any{"instances": views, "total": len(views)})
 }
@@ -76,7 +76,7 @@ func (a *API) handleGetInstance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.Write(w, r, http.StatusOK, map[string]any{
-		"instance": instanceView(item), "participants": participants, "participantTotal": len(participants),
+		"instance": instanceView(a.principal(r), item), "participants": participants, "participantTotal": len(participants),
 	})
 }
 
@@ -97,7 +97,7 @@ func (a *API) handleStopInstance(w http.ResponseWriter, r *http.Request) {
 	a.audit(r, &principal, "instance.stop", "instance", id.String(), "success", map[string]any{
 		"before": instance.SnapshotInstance(before), "after": instance.SnapshotInstance(item),
 	})
-	httpx.Write(w, r, http.StatusOK, map[string]any{"instance": instanceView(item)})
+	httpx.Write(w, r, http.StatusOK, map[string]any{"instance": instanceView(principal, item)})
 }
 
 func (a *API) handleStartInstance(w http.ResponseWriter, r *http.Request) {
@@ -117,7 +117,7 @@ func (a *API) handleStartInstance(w http.ResponseWriter, r *http.Request) {
 	a.audit(r, &principal, "instance.start", "instance", id.String(), "success", map[string]any{
 		"before": instance.SnapshotInstance(before), "after": instance.SnapshotInstance(item),
 	})
-	httpx.Write(w, r, http.StatusOK, map[string]any{"instance": instanceView(item)})
+	httpx.Write(w, r, http.StatusOK, map[string]any{"instance": instanceView(principal, item)})
 }
 
 func (a *API) handleDestroyInstance(w http.ResponseWriter, r *http.Request) {
@@ -145,7 +145,7 @@ func (a *API) handleDestroyInstance(w http.ResponseWriter, r *http.Request) {
 	a.audit(r, &principal, "instance.destroy", "instance", id.String(), "success", map[string]any{
 		"reason": reason, "before": instance.SnapshotInstance(before), "after": instance.SnapshotInstance(item),
 	})
-	httpx.Write(w, r, http.StatusOK, map[string]any{"instance": instanceView(item)})
+	httpx.Write(w, r, http.StatusOK, map[string]any{"instance": instanceView(principal, item)})
 }
 
 func (a *API) handleSubmitFlag(w http.ResponseWriter, r *http.Request) {
@@ -390,13 +390,18 @@ func (a *API) handleJumpboxCredentials(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func instanceView(item *store.Instance) map[string]any {
+func instanceView(principal auth.Principal, item *store.Instance) map[string]any {
 	view := map[string]any{
 		"id": item.ID, "exerciseId": item.ExerciseID, "sceneKey": item.SceneKey,
 		"targetKey": item.TargetKey, "ownerId": item.OwnerID, "status": item.Status,
-		"accessUrl": item.AccessURL, "expiresAt": item.ExpiresAt, "createdAt": item.CreatedAt,
+		"expiresAt": item.ExpiresAt, "createdAt": item.CreatedAt,
 		"startedAt": item.StartedAt, "stoppedAt": item.StoppedAt, "destroyedAt": item.DestroyedAt,
 		"destroyReason": item.DestroyReason, "jumpboxAvailable": item.JumpboxPassword != nil,
+	}
+	// 靶标入口地址等价于绕过平台终端直连靶标的能力，只下发给实例所有者与实例管理角色；
+	// 审计员/观察者等只读角色不下发，避免规避终端录制与过程留痕。
+	if canViewAccessURL(principal, item) {
+		view["accessUrl"] = item.AccessURL
 	}
 	if item.Status == store.InstanceRunning {
 		view["terminalPath"] = "/ws/v1/terminal/" + item.ID.String()
@@ -405,6 +410,11 @@ func instanceView(item *store.Instance) map[string]any {
 		view["failureReason"] = *item.DestroyReason
 	}
 	return view
+}
+
+// canViewAccessURL 判断调用方是否可以拿到靶标入口地址：实例所有者、具备全局实例管理权限（负责人/管理员）。
+func canViewAccessURL(principal auth.Principal, item *store.Instance) bool {
+	return item.OwnerID == principal.UserID || principal.Can(auth.PermInstanceAll)
 }
 
 func scoreView(sheet *store.ScoreSheet) map[string]any {

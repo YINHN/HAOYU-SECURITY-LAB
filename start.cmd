@@ -76,6 +76,8 @@ if not defined ADMIN_PASS set "ADMIN_PASS=%RANDOM%%RANDOM%%RANDOM%%RANDOM%%RANDO
   echo HYSL_APP_PORT=8080
   echo HYSL_TARGET_PORT_START=20000
   echo HYSL_TARGET_PORT_END=20199
+  echo # 靶标端口发布地址：127.0.0.1 仅本机可达；需从局域网其它机器访问靶标时改为 0.0.0.0
+  echo HYSL_TARGET_BIND=127.0.0.1
   echo HYSL_ADMIN_USER=admin
   echo HYSL_ADMIN_PASSWORD=!ADMIN_PASS!
   echo HYSL_PG_PASSWORD=!PG_PASS!
@@ -132,6 +134,8 @@ echo.
 echo [hysl] 启动完成
 echo   门户：http://localhost/
 echo   大屏：http://localhost/screen
+echo   靶标端口：20000-20199 默认仅本机可直连（HYSL_TARGET_BIND=127.0.0.1）
+echo             需要从局域网其它机器访问靶标时，把 !COMPOSE_ENV! 中 HYSL_TARGET_BIND 改为 0.0.0.0 后重跑
 echo.
 echo 初始账号凭据（请立即保存，首次登录后改密）：
 docker exec hysl-server cat /etc/hysl/initial-admin.txt

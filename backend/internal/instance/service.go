@@ -258,8 +258,10 @@ func (s *Service) provision(instanceID uuid.UUID, version *scene.Version, target
 		return
 	}
 	s.log.Info("instance running", "instance", instanceID, "address", address)
+	// 广播只带实例标识与场景，不带靶标入口地址：事件主题是全员可见的，
+	// 入口地址只通过带鉴权的实例详情接口下发（见 api.canViewAccessURL）。
 	s.hub.Broadcast("instances", "instance.running", map[string]any{
-		"instanceId": instanceID, "sceneKey": version.SceneKey, "accessUrl": address,
+		"instanceId": instanceID, "sceneKey": version.SceneKey,
 	})
 }
 
@@ -345,7 +347,7 @@ func (s *Service) Start(ctx context.Context, actor auth.Principal, instanceID uu
 	if err := s.db.MarkRunning(ctx, instanceID, *item.ContainerID, *item.AccessURL, jumpboxPassword); err != nil {
 		return nil, err
 	}
-	s.hub.Broadcast("instances", "instance.started", map[string]any{"instanceId": instanceID, "accessUrl": *item.AccessURL})
+	s.hub.Broadcast("instances", "instance.started", map[string]any{"instanceId": instanceID})
 	return s.db.InstanceByID(ctx, instanceID)
 }
 

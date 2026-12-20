@@ -54,9 +54,22 @@ hysl-server（Go API + WS + 实例编排）
 | --- | --- | --- |
 | `caddy` | `80/tcp`、`443/tcp`、`443/udp` | 唯一公网入口 |
 | `hysl-server` | `127.0.0.1:8080` | 健康检查与运维；公网只经 Caddy |
-| `dind` | `20000-20199/tcp` | 靶标端口段，平台在段内分配，dind 统一发布 |
+| `dind` | `${HYSL_TARGET_BIND}:20000-20199` | 靶标端口段，平台在段内分配，dind 统一发布；默认只绑 `127.0.0.1` |
 | `postgres` | 不发布 | 仅 `hysl-backend` |
 | `redis` | 不发布 | 仅 `hysl-backend` |
+
+### 靶标端口发布范围（`HYSL_TARGET_BIND`）
+
+靶标容器自身没有鉴权，能直连靶标端口就等于绕过平台终端与过程录制。端口段的发布地址由 `HYSL_TARGET_BIND` 控制：
+
+| 场景 | 取值 | 说明 |
+| --- | --- | --- |
+| 本机评估（浏览器与 Docker 同机） | `127.0.0.1` | 仅本机可直连靶标，compose 默认值 |
+| 服务器部署（浏览器在其它机器） | `0.0.0.0` | 靶标端口对宿主机所有网卡开放，建议配合安全组/防火墙限制来源 |
+
+- `deploy.sh` / `start.sh` 在未显式设置时按服务器场景取 `0.0.0.0`，并在日志中告警；要收紧就在执行时显式指定：`HYSL_TARGET_BIND=127.0.0.1 sudo ./deploy.sh`。
+- `start.cmd` 生成的 `deploy\compose.env` 默认 `HYSL_TARGET_BIND=127.0.0.1`；需要局域网其它机器访问靶标时改为 `0.0.0.0` 后重跑。
+- 收紧为 `127.0.0.1` 后，浏览器必须与平台同机才能直连靶标；否则请改用平台内的终端通道。
 
 ### 命名卷
 
@@ -185,6 +198,10 @@ compose 变量位于 `/opt/hysl/state/compose.env`（0600），容器内运行�
 | `ENABLE_DOMAINS` / `TLS_MODE` | compose.env | 不填时按是否提供域名自动判断；无域名模式强制 `TLS_MODE=off` |
 | `HYSL_SITE_URL` / `HYSL_PUBLIC_HOST` | compose.env | 写入 `HYSL_HTTP_PUBLIC_BASE_URL` 与靶标访问地址主机；无域名时为服务器 IP |
 | `HYSL_TARGET_PORT_START/END` | compose.env | 靶标端口段，必须与 dind `ports` 一致 |
+| `HYSL_TARGET_BIND` | compose.env | 靶标端口段发布地址：`127.0.0.1`（默认，仅本机可直连）或 `0.0.0.0`（所有网卡） |
+| `HYSL_SCENE_MAX_PACKAGE_BYTES` | `/etc/hysl/hysl.env` | 场景包上传大小上限（压缩后），默认 512MB |
+| `HYSL_SCENE_MAX_UNCOMPRESSED_BYTES` | `/etc/hysl/hysl.env` | 场景包解压后总大小上限，默认 2GB；超限直接拒绝 |
+| `HYSL_SCENE_MAX_PACKAGE_FILES` | `/etc/hysl/hysl.env` | 场景包内文件数上限，默认 20000 |
 | `HYSL_DIND_CPUS` / `HYSL_DIND_MEMORY` | 环境变量 | dind 资源限制，默认 4 / 8g |
 | `HYSL_DOCKER_HOST` | `/etc/hysl/hysl.env` | 平台连接的 Docker endpoint，默认 `tcp://dind:2375` |
 | `HYSL_RUNTIME_PORT_RANGE_START/END` | `/etc/hysl/hysl.env` | 运行时端口分配范围，默认 20000-20199 |
